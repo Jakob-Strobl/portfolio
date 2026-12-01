@@ -49,7 +49,7 @@ export const PRODUCT_ENTITIES: JsonLdNode[] = [
     name: "Polish Pic",
     url: "https://polishpic.com/",
     sameAs: "https://polishpic.com/",
-    description: "A privacy-first image-processing SaaS with AI image generation.",
+    description: "A privacy-first, local-first photo editor that runs in the browser.",
     creator: { "@id": PERSON_ID },
   },
 ];
