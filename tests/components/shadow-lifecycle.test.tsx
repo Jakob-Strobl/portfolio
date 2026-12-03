@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { render } from "@solidjs/testing-library";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 
 import Shadow from "../../src/components/shadow/shadow";
 import Umbra, { setState, state } from "../../src/components/shadow/umbra";
@@ -113,5 +113,30 @@ describe("Shadow entrance lifecycle", () => {
 
     await vi.advanceTimersByTimeAsync(125);
     expect(state.shadows.map((shadow) => shadow.shadowState())).toEqual(["mounted", "mounted", "mounted"]);
+  });
+
+  test("grows the next page's first shadow out of the old page's top shadow, whatever order it unmounted in", async () => {
+    // Each card sits at the page height written in its text, so the list's top card is the 100 one.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const top = Number(this.textContent?.match(/\d+/)?.[0] ?? 0);
+      return { x: 0, y: top, left: 0, top, width: 200, height: 80, right: 200, bottom: top + 80 } as DOMRect;
+    });
+    const [route, setRoute] = createSignal<"days" | "menu">("days");
+    render(() => (
+      <>
+        <Show when={route() === "days"}>
+          {/* A <For> disposes its rows top-down, the opposite of the order addShadow assumes. */}
+          <For each={[100, 500, 900]}>{(top) => <Shadow warmupDelayMs={0}>Card {top}</Shadow>}</For>
+        </Show>
+        <Show when={route() === "menu"}>
+          <Shadow warmupDelayMs={0}>Menu 40</Shadow>
+        </Show>
+      </>
+    ));
+
+    setRoute("menu");
+
+    expect(state.shadows).toHaveLength(1);
+    expect(state.shadows[0].origin.position.y).toBe(100);
   });
 });

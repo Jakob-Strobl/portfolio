@@ -264,6 +264,10 @@ export const addShadow = (
   return true;
 };
 
+function compareBottomUp(first: ShadowRect, second: ShadowRect) {
+  return second.position().y - first.position().y || second.position().x - first.position().x;
+}
+
 export const removeShadow = (shadowToRemoveId: string) => {
   if (typeof window === "undefined") return false;
   const removedShadow = state.shadows.find((shadow) => shadow.shadowedEl.dataset["shadow"] === shadowToRemoveId);
@@ -274,7 +278,10 @@ export const removeShadow = (shadowToRemoveId: string) => {
 
   setState({
     shadows: filteredShadows,
-    removedShadows: [...state.removedShadows, removedShadow],
+    // Owners unmount their shadows in no single order: a <For> disposes its rows top-down, nested owners
+    // bottom-up. Keep removed shadows ordered bottom-up by where they sat on the page, as addShadow expects, so
+    // the next page's first shadow grows out of the old page's top shadow rather than whichever unmounted last.
+    removedShadows: [...state.removedShadows, removedShadow].sort(compareBottomUp),
   });
   return true;
 };
