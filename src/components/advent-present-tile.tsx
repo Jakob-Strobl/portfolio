@@ -22,11 +22,13 @@ const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: s
     knot: "bg-xmas-gold shadow-[0_0_5px_var(--color-xmas-gold)]",
     number: "text-white/80",
   },
+  // Days further out aren't live yet: wrapped in the site's own night violet, without the Christmas colors that
+  // mark the days that are open, today's, tomorrow's and Christmas Day.
   later: {
-    box: "border-white/10 bg-night-900/80",
-    ribbon: "bg-xmas-red/35",
-    knot: "bg-xmas-gold/40",
-    number: "text-white/45",
+    box: "border-night-300/12 bg-night-900/80",
+    ribbon: "bg-night-300/22",
+    knot: "bg-night-200/35",
+    number: "text-white/40",
   },
   finale: {
     box: "border-xmas-red/55 bg-[#3a0f1c]",
