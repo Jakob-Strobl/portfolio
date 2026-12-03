@@ -155,16 +155,20 @@ function getXHandle(href: string) {
 function XPostCard(props: { video: AdventVideoLink }) {
   const handle = getXHandle(props.video.href);
   return (
-    <figure class="m-0 w-full rounded-lg border border-white/10 bg-night-900/70 p-4 sm:p-5">
-      <figcaption class="flex items-center gap-2 text-sm text-white/60">
-        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-4 fill-white/80">
-          <path d={X_LOGO_PATH} />
-        </svg>
+    // A soft card with a quote's accent rule: it stands a little apart from the summary without competing with the
+    // video beside it.
+    <figure class="m-0 rounded-lg border border-l-2 border-white/8 border-l-night-300/50 bg-night-900/45 px-4 py-3.5 sm:px-5 sm:py-4">
+      <figcaption class="flex items-center gap-2 text-sm text-white/55">
+        <span aria-hidden="true" class="flex size-6 items-center justify-center rounded-full bg-white/8">
+          <svg viewBox="0 0 24 24" class="size-3 fill-white/85">
+            <path d={X_LOGO_PATH} />
+          </svg>
+        </span>
         <span>
           <Show when={handle} fallback="Posted on X">
             {(name) => (
               <>
-                <span class="font-medium text-white/80">@{name()}</span> on X
+                <span class="font-medium text-white/75">@{name()}</span> on X
               </>
             )}
           </Show>
@@ -174,7 +178,7 @@ function XPostCard(props: { video: AdventVideoLink }) {
         {(text) => (
           <blockquote
             cite={props.video.href}
-            class="m-0 mt-3 text-base leading-relaxed whitespace-pre-line text-white/85"
+            class="m-0 mt-2.5 text-base leading-relaxed whitespace-pre-line text-white/85"
           >
             {text()}
           </blockquote>
@@ -184,7 +188,7 @@ function XPostCard(props: { video: AdventVideoLink }) {
         href={props.video.href}
         target="_blank"
         rel="noopener noreferrer"
-        class={`${SOURCE_LINK_CLASS} mt-3 border border-night-300/40 px-3 hover:border-night-200 hover:bg-white/8`}
+        class={`${SOURCE_LINK_CLASS} mt-3 min-h-9 border border-night-300/35 px-3 hover:border-night-200 hover:bg-white/8`}
       >
         {props.video.text ? "View the post on X" : sourceActionLabel(props.video)}
         <ArrowUpRight size={15} aria-hidden="true" />
@@ -195,7 +199,7 @@ function XPostCard(props: { video: AdventVideoLink }) {
 
 function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
   return (
-    <figure class="m-0 mt-5 w-full max-w-[21rem]">
+    <figure class="m-0 w-full">
       <img
         src={props.still.src}
         alt={props.still.alt}
@@ -211,32 +215,47 @@ function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
 }
 
 /**
- * A day's videos: the YouTube Short plays inline, and its X post sits beside it (below it on narrow screens) as text
- * with a link, so both show at once without a second tall player.
+ * A day's words and media. On wider screens the summary and the X post read down one column while the video stands
+ * beside them, so the text fills the video's height; on phones they stack as summary, video, post. `showMedia`
+ * holds the video back, for a present that hasn't been unwrapped yet.
  */
-export default function AdventMedia(props: { entry: AdventDay }) {
-  const youtube = () => props.entry.videos.filter((video) => video.platform === "youtube");
+export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boolean }) {
+  const youtube = () => props.entry.videos.find((video) => video.platform === "youtube");
   const posts = () => props.entry.videos.filter((video) => video.platform === "x");
+  const hasMedia = () => youtube() != null || props.entry.still != null;
 
   return (
-    <Show
-      when={props.entry.videos.length > 0}
-      fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
+    <div
+      class="mt-4 grid gap-5 [grid-template-areas:'summary'_'media'_'posts']"
+      classList={{
+        "md:grid-rows-[auto_1fr] md:gap-x-8 md:[grid-template-areas:'summary_media'_'posts_media']": hasMedia(),
+        // With a post beside it, the video gets a full column; with only the summary, a narrower one.
+        "md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,17.5rem)]":
+          hasMedia() && posts().length > 0,
+        "md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]": hasMedia() && posts().length === 0,
+      }}
     >
-      <div class="mt-5 grid items-start gap-4 md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] md:gap-6">
-        <For each={youtube()}>
-          {(video) => (
-            <div class="w-full max-w-[21rem]">
-              <YouTubeEmbed video={video} title={props.entry.title} />
-            </div>
-          )}
-        </For>
-        <Show when={posts().length > 0}>
-          <div class="flex max-w-[26rem] flex-col gap-4">
-            <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
-          </div>
-        </Show>
-      </div>
-    </Show>
+      <p
+        style={{ "--i": "2" }}
+        class="advent-reveal m-0 max-w-prose text-base leading-relaxed text-white/80 [grid-area:summary]"
+      >
+        {props.entry.summary}
+      </p>
+      <Show when={hasMedia() && props.showMedia !== false}>
+        <div style={{ "--i": "3" }} class="advent-reveal w-full max-w-[20rem] [grid-area:media] md:max-w-none">
+          <Show
+            when={youtube()}
+            fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
+          >
+            {(video) => <YouTubeEmbed video={video()} title={props.entry.title} />}
+          </Show>
+        </div>
+      </Show>
+      <Show when={posts().length > 0}>
+        <div style={{ "--i": "4" }} class="advent-reveal flex max-w-prose flex-col gap-4 self-start [grid-area:posts]">
+          <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
+        </div>
+      </Show>
+    </div>
   );
 }

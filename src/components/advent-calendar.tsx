@@ -3,7 +3,7 @@ import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "s
 import type { JSX } from "solid-js";
 
 import { GIFT_UNWRAP_MS, type GiftState, type LatestGift } from "~/components/advent-gift";
-import AdventMedia from "~/components/advent-media";
+import AdventDayBody from "~/components/advent-media";
 import AdventProjectLabel from "~/components/advent-project-label";
 import { getAdventEntryId } from "~/components/advent-scroll";
 import AdventSleigh from "~/components/advent-sleigh";
@@ -217,28 +217,13 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
             </div>
           </div>
 
-          <Show
-            when={isLatest}
-            fallback={
-              <>
-                <p class="mt-4 max-w-prose text-base leading-relaxed text-white/80">{props.entry.summary}</p>
-                <AdventMedia entry={props.entry} />
-              </>
-            }
-          >
+          <Show when={isLatest} fallback={<AdventDayBody entry={props.entry} />}>
             <Fold open={state() !== "open"}>
               <Present day={props.entry.day} controls={contentId} onOpen={open} />
             </Fold>
             <Fold open={state() === "open"} id={contentId}>
-              <p style={{ "--i": "2" }} class="advent-reveal mt-4 max-w-prose text-base leading-relaxed text-white/80">
-                {props.entry.summary}
-              </p>
               {/* Embeds wait until the paper starts coming off. */}
-              <Show when={!isWrapped()}>
-                <div style={{ "--i": "3" }} class="advent-reveal">
-                  <AdventMedia entry={props.entry} />
-                </div>
-              </Show>
+              <AdventDayBody entry={props.entry} showMedia={!isWrapped()} />
             </Fold>
           </Show>
         </article>
