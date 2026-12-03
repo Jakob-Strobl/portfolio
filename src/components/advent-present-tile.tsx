@@ -1,4 +1,6 @@
-import { Show } from "solid-js";
+import { onCleanup, onMount, Show } from "solid-js";
+
+import { prefersReducedMotion } from "~/components/page-bar";
 
 /** Plays a one-off animation again, even if it is still running from the last time. */
 export function restartAnimation(element: HTMLElement, className: string) {
@@ -110,13 +112,52 @@ export function AdventOpenedStar(props: { class: string }) {
   );
 }
 
+/** How soon a door's wrapping lifts once it scrolls into view, and how far apart doors that arrive together go. */
+const IN_VIEW_LID_DELAY_MS = 90;
+const IN_VIEW_LID_STEP_MS = 60;
+let lidsArriving = 0;
+
 /**
  * The wrapping an opened day's door still wears when the page loads: it lifts off, a beat after the door appears,
- * to show the day is open. Purely decorative, and not drawn when the visitor prefers reduced motion.
+ * to show the day is open. A door out of sight keeps its wrapping on until it scrolls into view, so days further down
+ * the month unwrap as the visitor reaches them. Purely decorative, and not drawn when the visitor prefers reduced
+ * motion.
  */
 export function AdventOpenedLid(props: { day: number; delayMs: number; large?: boolean }) {
+  let lid: HTMLSpanElement | undefined;
+
+  onMount(() => {
+    const door = lid?.parentElement;
+    if (lid == null || door == null || typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
+    const element = lid;
+    let firstLook = true;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const wasFirstLook = firstLook;
+        firstLook = false;
+        if (!entry.isIntersecting) {
+          // Out of sight on load: hold the wrapping on until the door comes into view.
+          if (wasFirstLook) element.dataset.lid = "waiting";
+          return;
+        }
+        observer.disconnect();
+        // In sight on load: the lift already runs on the page's own timing.
+        if (wasFirstLook) return;
+        // Doors that come into view in the same frame unwrap one after another.
+        if (lidsArriving === 0) requestAnimationFrame(() => (lidsArriving = 0));
+        element.style.setProperty("--lid-delay", `${IN_VIEW_LID_DELAY_MS + lidsArriving++ * IN_VIEW_LID_STEP_MS}ms`);
+        delete element.dataset.lid;
+      },
+      { threshold: 0.6 },
+    );
+    // Watch the door, not the wrapping: the wrapping moves as it lifts.
+    observer.observe(door);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
     <span
+      ref={lid}
       aria-hidden="true"
       class="advent-lid pointer-events-none absolute inset-0 z-10 rounded-[inherit]"
       style={{ "--lid-delay": `${props.delayMs}ms` }}

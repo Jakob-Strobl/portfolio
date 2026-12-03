@@ -354,6 +354,16 @@
       animation-delay: calc(var(--lid-delay, 0ms) + 260ms);
     }
 
+    /* A door out of sight keeps its wrapping on, star hidden, until it scrolls into view. */
+    .advent-lid[data-lid="waiting"] {
+      animation: none;
+    }
+
+    .advent-opened-star:has(+ .advent-lid[data-lid="waiting"]) {
+      animation: none;
+      opacity: 0;
+    }
+
     /* Trying to open a present early: it hops and wobbles, and stays shut. */
     :is(.advent-upcoming, .advent-layer) .advent-tile-present.advent-nudge {
       animation: advent-nudge 720ms cubic-bezier(0.3, 0.7, 0.4, 1);
