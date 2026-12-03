@@ -13,6 +13,7 @@ import {
   UPCOMING_ADVENT_DAYS,
 } from "../../src/data/advent-of-building";
 import AdventOfBuilding from "../../src/routes/advent-of-building/[[day]]";
+import { PAGE_SECTION_ATTRIBUTE } from "../../src/components/page-bar";
 import { waitForShadowAnimations } from "../helpers/test-utils";
 
 const OPENED_DAY_KEY = "advent-of-building:opened-day";
@@ -140,23 +141,56 @@ describe("Advent of Building calendar", () => {
     expect(giftState()).toBe("open");
   });
 
-  it("ends with a card for the next day", async () => {
+  it("runs the days so far oldest first, then tomorrow's card", async () => {
     const page = await renderAdvent();
+
+    const days = page.getByRole("list", { name: "Days so far" });
+    const order = [...days.querySelectorAll<HTMLElement>(`[${PAGE_SECTION_ATTRIBUTE}]`)].map((card) => card.id);
+    expect(order).toEqual([...ADVENT_DAYS.map(({ day }) => `day-${day}`), `day-${LATEST_ADVENT_DAY.day + 1}`]);
 
     const next = page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day + 1}[data-advent-door]`);
     expect(next).toHaveTextContent(`Up next · Day ${LATEST_ADVENT_DAY.day + 1}`);
     expect(next).toHaveTextContent("Opens Friday, December 4");
   });
 
-  it("stacks the next few days under tomorrow's card, each one fainter", async () => {
+  it("layers the next few days behind tomorrow's card and fans them out", async () => {
     const page = await renderAdvent();
 
-    const cards = UPCOMING_ADVENT_DAYS.map((day) => page.container.querySelector<HTMLElement>(`#day-${day}`)!);
-    expect(UPCOMING_ADVENT_DAYS[0]).toBe(LATEST_ADVENT_DAY.day + 1);
-    expect(cards[1]).toHaveTextContent("Saturday, December 5");
-    const widths = cards.map((card) => parseFloat(card.style.width));
-    expect(widths).toEqual([...widths].sort((a, b) => b - a));
-    expect(new Set(widths).size).toBe(widths.length);
+    const stack = page.getByRole("list", { name: "Days to come" });
+    const behind = UPCOMING_ADVENT_DAYS.slice(1);
+    const layers = [...stack.querySelectorAll<HTMLElement>(".advent-layer")];
+    // Nearest first, each one further back peeking out no more than the one in front of it.
+    expect(layers.map((layer) => layer.id)).toEqual(behind.map((day) => `day-${day}`));
+    const peeks = layers.map((layer) => parseFloat(layer.style.getPropertyValue("--peek")));
+    expect(peeks).toEqual([...peeks].sort((a, b) => b - a));
+    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent("Day 5, opens Saturday, December 5");
+
+    // The count covers every day left, not only the ones in the stack, so the rows trail off.
+    const daysLeft = ADVENT_DAY_COUNT - (LATEST_ADVENT_DAY.day + 1);
+    const toggle = page.getByRole("button", { name: `Show ${daysLeft} more days to come` });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(stack.closest(".advent-stack")).toHaveAttribute("data-expanded");
+    const fades = layers.map((layer) => parseFloat(layer.style.getPropertyValue("--fade")));
+    expect(fades).toEqual([...fades].sort((a, b) => b - a));
+    expect(fades.at(-1)).toBeLessThan(0.5);
+  });
+
+  it("nudges a present that isn't ready instead of opening it", async () => {
+    const page = await renderAdvent();
+    const next = LATEST_ADVENT_DAY.day + 1;
+
+    const present = page.getByRole("button", { name: new RegExp(`^Day ${next} isn't ready yet`) });
+    fireEvent.click(present);
+    const card = page.container.querySelector(`#day-${next}`)!;
+    expect(card.querySelector(".advent-tile-present")).toHaveClass("advent-nudge");
+    const first = card.querySelector("[aria-live]")!.textContent;
+    expect(first).toContain("Friday");
+    fireEvent.click(present);
+    // Trying again gets a different line.
+    expect(card.querySelector("[aria-live]")!.textContent).not.toBe(first);
+    expect(localStorage.getItem(OPENED_DAY_KEY)).toBeNull();
   });
 
   it("gives each hidden project its own spoiler", async () => {

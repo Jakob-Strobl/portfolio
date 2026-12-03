@@ -72,10 +72,10 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
 
 export const LATEST_ADVENT_DAY = ADVENT_DAYS.reduce((latest, day) => (day.day > latest.day ? day : latest));
 
-/** How many days still to come get a card under tomorrow's, receding as they go. */
-const UPCOMING_PREVIEW_COUNT = 5;
+/** Tomorrow and the days that can fan out behind it in the stack of days to come. */
+const UPCOMING_PREVIEW_COUNT = 7;
 
-/** Tomorrow and the few days after it, which get cards at the end of the page. */
+/** Tomorrow and the few days after it, stacked at the end of the page. */
 export const UPCOMING_ADVENT_DAYS = Array.from(
   { length: Math.max(0, Math.min(UPCOMING_PREVIEW_COUNT, ADVENT_DAY_COUNT - LATEST_ADVENT_DAY.day)) },
   (_, index) => LATEST_ADVENT_DAY.day + 1 + index,

@@ -4,10 +4,10 @@ import type { JSX } from "solid-js";
 
 import { GIFT_UNWRAP_MS, type GiftState, type LatestGift } from "~/components/advent-gift";
 import AdventMedia from "~/components/advent-media";
-import AdventPresentTile from "~/components/advent-present-tile";
 import AdventProjectLabel from "~/components/advent-project-label";
-import { ADVENT_CLOSED_DOOR_ATTRIBUTE, getAdventEntryId } from "~/components/advent-scroll";
+import { getAdventEntryId } from "~/components/advent-scroll";
 import AdventSleigh from "~/components/advent-sleigh";
+import AdventUpcomingStack from "~/components/advent-upcoming-stack";
 import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE, prefersReducedMotion } from "~/components/page-bar";
 import Shadow from "~/components/shadow/shadow";
 import {
@@ -17,7 +17,6 @@ import {
   getAdventDayPath,
   getAdventLongDate,
   LATEST_ADVENT_DAY,
-  UPCOMING_ADVENT_DAYS,
 } from "~/data/advent-of-building";
 
 const BAUBLE_CLASS = "absolute -top-1 -right-1 rounded-full bg-xmas-red shadow-[0_0_8px_var(--color-xmas-red)]";
@@ -171,7 +170,7 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
   return (
     <li id={entryId} {...{ [PAGE_SECTION_ATTRIBUTE]: props.entry.day }} class={PAGE_ANCHOR_SCROLL_MARGIN}>
       <Shadow
-        warmupDelayMs={150 + props.index * 125}
+        warmupDelayMs={entranceDelay(props.index)}
         contentFadeInDelayMs={400}
         paddingOverride="p-4 sm:p-6"
         shadowOpacity={isLatest ? () => 0.72 : undefined}
@@ -249,64 +248,16 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
 }
 
 /**
- * How the cards for days to come recede: tomorrow's is full size, and each one after it is narrower and fainter,
- * easing off into the background like a stack of presents still to open.
+ * When a card's shadow grows in. Each card waits a little longer than the one above it, up to a point, so a page
+ * deep into December doesn't keep its later cards waiting.
  */
-function recede(step: number) {
-  const ease = 1 - Math.pow(1 - step / UPCOMING_ADVENT_DAYS.length, 2);
-  return {
-    width: `${100 - ease * 22}%`,
-    content: 1 - ease * 0.85,
-    shadow: 0.6 - ease * 0.48,
-  };
+function entranceDelay(index: number) {
+  return 120 + Math.min(index, 4) * 90;
 }
 
-/** A day still to come: wrapped, with the date it opens. Tomorrow's card leads; later ones recede behind it. */
-function UpcomingCard(props: { day: number; step: number; index: number }) {
-  const isNext = props.step === 0;
-  const isFinale = props.day === ADVENT_FINALE_DAY;
-  const look = recede(props.step);
-
-  return (
-    <li
-      id={getAdventEntryId(props.day)}
-      {...{ [PAGE_SECTION_ATTRIBUTE]: props.day, [ADVENT_CLOSED_DOOR_ATTRIBUTE]: "" }}
-      style={{ width: look.width }}
-      class={`advent-upcoming mx-auto rounded-lg ${PAGE_ANCHOR_SCROLL_MARGIN}`}
-      classList={{ "-mt-3 sm:-mt-5": !isNext }}
-    >
-      <Shadow
-        warmupDelayMs={150 + props.index * 125}
-        contentFadeInDelayMs={400}
-        paddingOverride={isNext ? "p-4 sm:p-5" : "px-4 py-2.5 sm:px-5 sm:py-3"}
-        shadowOpacity={() => look.shadow}
-      >
-        <div class="flex items-center gap-4 sm:gap-5" style={{ opacity: String(look.content) }}>
-          <div class="relative shrink-0" classList={{ "size-14 sm:size-16": isNext, "size-8 sm:size-9": !isNext }}>
-            <AdventPresentTile day={props.day} look={isFinale ? "finale" : isNext ? "next" : "later"} large={isNext} />
-          </div>
-          <Show
-            when={isNext}
-            fallback={
-              <p class="min-w-0 text-sm text-white/85 sm:text-base">
-                {isFinale ? "Christmas Day" : getAdventLongDate(props.day)}
-              </p>
-            }
-          >
-            <div class="min-w-0">
-              <p class="text-sm font-medium tracking-wide text-xmas-gold/90">Up next · Day {props.day}</p>
-              <p class="mt-1 text-lg leading-snug text-white/85 sm:text-xl">
-                {isFinale ? "The last door opens on Christmas Day" : `Opens ${getAdventLongDate(props.day)}`}
-              </p>
-            </div>
-          </Show>
-        </div>
-      </Shadow>
-    </li>
-  );
-}
-
-/** Every day so far as a card, oldest first, then tomorrow's. Christmas Day ends with a sleigh ride. */
+/**
+ * Every day so far as a card, oldest first, then the stack of days to come. Christmas Day ends with a sleigh ride.
+ */
 export default function AdventCalendar(props: { gift: LatestGift }) {
   const [flying, setFlying] = createSignal(false);
   let sleighTimer: number | undefined;
@@ -327,9 +278,7 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
     <>
       <ol class="flex list-none flex-col gap-6 p-0 sm:gap-8" aria-label="Days so far">
         <For each={ADVENT_DAYS}>{(entry, index) => <DayCard entry={entry} index={index()} gift={props.gift} />}</For>
-        <For each={UPCOMING_ADVENT_DAYS}>
-          {(day, step) => <UpcomingCard day={day} step={step()} index={ADVENT_DAYS.length + step()} />}
-        </For>
+        <AdventUpcomingStack warmupDelayMs={entranceDelay(ADVENT_DAYS.length)} />
       </ol>
       <AdventSleigh flying={flying()} onLanded={() => setFlying(false)} />
     </>

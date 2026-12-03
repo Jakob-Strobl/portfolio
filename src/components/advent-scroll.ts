@@ -1,6 +1,7 @@
 import { createEffect, on, onCleanup } from "solid-js";
 
-import { PAGE_ROOT_ATTRIBUTE, scrollToAnchor } from "~/components/page-bar";
+import { restartAnimation } from "~/components/advent-present-tile";
+import { PAGE_ROOT_ATTRIBUTE, PAGE_SECTION_ATTRIBUTE, scrollToAnchor } from "~/components/page-bar";
 
 const HOLD_ENTRY_MS = 6_000;
 const RELEASE_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
@@ -12,14 +13,20 @@ export function getAdventEntryId(day: number) {
 /** Marks the card for a day still to come. */
 export const ADVENT_CLOSED_DOOR_ATTRIBUTE = "data-advent-door";
 
-/** Scrolls to a day's card. The card for a day still to come also flashes, to show which one is meant. */
+/** Sent from a day's card to the stack of days to come, to fan it out so that day can be seen. */
+export const ADVENT_STACK_EXPAND_EVENT = "advent-stack-expand";
+
+/**
+ * Scrolls to a day's card. The card for a day still to come also flashes, to show which one is meant; a day tucked
+ * behind tomorrow's fans the stack out first, and the page scrolls to the stack's top, which stays put as it opens.
+ */
 export function scrollToAdventDay(day: number, behavior: ScrollBehavior = "smooth") {
-  const target = scrollToAnchor(getAdventEntryId(day), behavior);
-  if (target?.hasAttribute(ADVENT_CLOSED_DOOR_ATTRIBUTE)) {
-    target.classList.remove("advent-flash");
-    void target.offsetWidth; // Restart the animation when the same card is chosen twice.
-    target.classList.add("advent-flash");
-  }
+  const card = document.getElementById(getAdventEntryId(day));
+  if (card == null) return;
+  const stack = card.hasAttribute(PAGE_SECTION_ATTRIBUTE) ? null : card.closest<HTMLElement>("[id].advent-stack");
+  stack?.dispatchEvent(new CustomEvent(ADVENT_STACK_EXPAND_EVENT));
+  const target = scrollToAnchor(stack?.id ?? card.id, behavior);
+  if (card.hasAttribute(ADVENT_CLOSED_DOOR_ATTRIBUTE)) restartAnimation(card, "advent-flash");
   return target;
 }
 

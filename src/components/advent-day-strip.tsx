@@ -2,7 +2,7 @@ import { A, useLocation } from "@solidjs/router";
 import { For, Match, Show, Switch } from "solid-js";
 
 import type { LatestGift } from "~/components/advent-gift";
-import AdventPresentTile from "~/components/advent-present-tile";
+import AdventPresentTile, { restartAnimation } from "~/components/advent-present-tile";
 import { scrollToAdventDay } from "~/components/advent-scroll";
 import { createActiveCentering, createScrollSpy, PAGE_BAR_STRIP_CLASS, pageBarItemStyle } from "~/components/page-bar";
 import {
@@ -21,13 +21,6 @@ const NEXT_DAY = LATEST_ADVENT_DAY.day + 1;
 
 const TILE_CLASS =
   "page-bar-item relative block size-8 shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-xmas-gold";
-
-/** Restart the bigger shake a later present gives when clicked: it can't be opened yet. */
-function rattle(element: HTMLElement) {
-  element.classList.remove("advent-tile-rattle");
-  void element.offsetWidth;
-  element.classList.add("advent-tile-rattle");
-}
 
 /**
  * All 25 days of December for the page bar. Opened days are unwrapped and link to their permalink; the newest is
@@ -61,7 +54,10 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                     aria-label={`Day ${day}, opens ${getAdventLongDate(day)}`}
                     title={`Opens ${getAdventLongDate(day)}`}
                     style={pageBarItemStyle(day + 1)}
-                    onClick={(event) => rattle(event.currentTarget.firstElementChild as HTMLElement)}
+                    // A bigger shake than on hover: it can't be opened yet.
+                    onClick={(event) =>
+                      restartAnimation(event.currentTarget.firstElementChild as HTMLElement, "advent-tile-rattle")
+                    }
                     class={`${tileClass} advent-tile-shake`}
                   >
                     <AdventPresentTile day={day} look={day === ADVENT_FINALE_DAY ? "finale" : "later"} />

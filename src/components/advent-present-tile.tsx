@@ -1,5 +1,12 @@
 import { Show } from "solid-js";
 
+/** Plays a one-off animation again, even if it is still running from the last time. */
+export function restartAnimation(element: HTMLElement, className: string) {
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
+}
+
 export type PresentLook = "fresh" | "next" | "later" | "finale";
 
 const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: string; number: string }> = {
