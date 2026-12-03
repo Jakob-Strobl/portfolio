@@ -206,11 +206,6 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
               <div inert={isWrapped() || undefined} class="advent-gift-heading self-center [grid-area:heading]">
                 <p class="advent-reveal flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium tracking-wide text-xmas-pine">
                   <AdventProjectLabel project={props.entry.project} spoiler={props.entry.spoiler} />
-                  <Show when={isLatest}>
-                    <span class="rounded-full border border-xmas-gold/45 bg-xmas-gold/12 px-2 py-px text-xs text-xmas-gold-soft">
-                      Latest
-                    </span>
-                  </Show>
                 </p>
                 <h2
                   id={headingId}

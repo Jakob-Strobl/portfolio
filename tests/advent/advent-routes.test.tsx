@@ -88,13 +88,6 @@ describe("Advent of Building calendar", () => {
     }
   });
 
-  it("marks only the latest opened day as latest", async () => {
-    const page = await renderAdvent();
-
-    expect(page.getAllByText("Latest")).toHaveLength(1);
-    expect(page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day}`)).toHaveTextContent("Latest");
-  });
-
   it("starts each week in the day bar on a Sunday", async () => {
     const page = await renderAdvent();
 
