@@ -2,7 +2,11 @@ import { A, useLocation } from "@solidjs/router";
 import { For, Match, Show, Switch } from "solid-js";
 
 import type { LatestGift } from "~/components/advent-gift";
-import AdventPresentTile, { restartAnimation } from "~/components/advent-present-tile";
+import AdventPresentTile, {
+  AdventOpenedLid,
+  AdventOpenedStar,
+  restartAnimation,
+} from "~/components/advent-present-tile";
 import { scrollToAdventDay } from "~/components/advent-scroll";
 import { createActiveCentering, createScrollSpy, PAGE_BAR_STRIP_CLASS, pageBarItemStyle } from "~/components/page-bar";
 import {
@@ -18,6 +22,10 @@ import {
 
 const CALENDAR_DAYS = Array.from({ length: ADVENT_DAY_COUNT }, (_, index) => index + 1);
 const NEXT_DAY = LATEST_ADVENT_DAY.day + 1;
+
+/** Opened days lift their wrapping in order once the bar has come in, a quick cascade along the month. */
+const OPENING_START_MS = 380;
+const OPENING_STEP_MS = 45;
 
 const TILE_CLASS =
   "page-bar-item relative block size-8 shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-xmas-gold";
@@ -86,10 +94,14 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                             <AdventPresentTile day={day} look={day === ADVENT_FINALE_DAY ? "finale" : "fresh"} />
                           }
                         >
-                          {/* Unwrapped: plain pine, gold while its card is in view. */}
-                          <span class="absolute inset-0 flex items-center justify-center rounded-[inherit] border border-xmas-pine/45 bg-xmas-pine-deep/70 text-[0.8rem] leading-none font-semibold text-white/90 tabular-nums transition-colors duration-200 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:bg-xmas-gold group-data-active:text-night-900">
+                          {/* Unwrapped: pine paper, gold while its card is in view. Its wrapping lifts off on load. */}
+                          <span class="advent-opened-paper absolute inset-0 flex items-center justify-center rounded-[inherit] border border-xmas-pine/45 text-[0.8rem] leading-none font-semibold text-white/90 tabular-nums transition-colors duration-200 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:bg-xmas-gold group-data-active:bg-none group-data-active:text-night-900">
                             {day}
                           </span>
+                          <Show when={day !== LATEST_ADVENT_DAY.day}>
+                            <AdventOpenedStar class="-top-1 -right-1 size-2.5" />
+                          </Show>
+                          <AdventOpenedLid day={day} delayMs={OPENING_START_MS + day * OPENING_STEP_MS} />
                         </Show>
                         <Show when={day === LATEST_ADVENT_DAY.day}>
                           <span

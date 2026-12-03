@@ -4,6 +4,7 @@ import type { JSX } from "solid-js";
 
 import { GIFT_UNWRAP_MS, type GiftState, type LatestGift } from "~/components/advent-gift";
 import AdventDayBody from "~/components/advent-media";
+import { AdventOpenedLid, AdventOpenedStar } from "~/components/advent-present-tile";
 import AdventProjectLabel from "~/components/advent-project-label";
 import { getAdventEntryId } from "~/components/advent-scroll";
 import AdventSleigh from "~/components/advent-sleigh";
@@ -35,7 +36,7 @@ const SPARKS = [
 ];
 
 /** The numbered tile at the head of a day's card. Links to the day's permalink. */
-function EntryDoor(props: { entry: AdventDay; isLatest: boolean }) {
+function EntryDoor(props: { entry: AdventDay; isLatest: boolean; openingDelayMs: number }) {
   const location = useLocation();
   return (
     <A
@@ -46,11 +47,19 @@ function EntryDoor(props: { entry: AdventDay; isLatest: boolean }) {
       classList={{
         "border-xmas-gold-soft/80 bg-xmas-gold text-night-900 shadow-[0_0_1.25rem_rgb(243_210_126/0.45)] hover:shadow-[0_0_1.75rem_rgb(243_210_126/0.7)]":
           props.isLatest,
-        "border-xmas-pine/45 bg-xmas-pine-deep/75 text-white hover:border-xmas-pine hover:shadow-[0_0_0.9rem_rgb(116_214_164/0.35)]":
+        "advent-opened-paper border-xmas-pine/45 text-white hover:border-xmas-pine hover:shadow-[0_0_0.9rem_rgb(116_214_164/0.35)]":
           !props.isLatest,
       }}
     >
-      <Show when={props.isLatest}>
+      <Show
+        when={props.isLatest}
+        fallback={
+          <>
+            <AdventOpenedStar class="-top-1.5 -right-1.5 size-3.5" />
+            <AdventOpenedLid day={props.entry.day} delayMs={props.openingDelayMs} large />
+          </>
+        }
+      >
         <span aria-hidden="true" class={`${BAUBLE_CLASS} size-2.5`} />
       </Show>
       <span
@@ -182,7 +191,8 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
           class="advent-gift"
         >
           <div class="flex items-center gap-4 sm:gap-5">
-            <EntryDoor entry={props.entry} isLatest={isLatest} />
+            {/* The door's wrapping lifts off once the card's content has faded in. */}
+            <EntryDoor entry={props.entry} isLatest={isLatest} openingDelayMs={entranceDelay(props.index) + 750} />
             {/* The teaser and the real heading share one cell and cross-fade. */}
             <div class="grid min-w-0 flex-1 [grid-template-areas:'heading']">
               <Show when={isLatest}>

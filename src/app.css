@@ -246,6 +246,20 @@
   }
 
   /* Bar presents: the jiggle sits on the inner present so the bar's entrance animation is left alone. */
+  /* An opened day: pine present paper with the same diagonal stripes as the wrapping on today's present. */
+  .advent-opened-paper {
+    background-color: var(--color-xmas-pine-deep);
+    background-image:
+      repeating-linear-gradient(135deg, rgb(116 214 164 / 0.09) 0 0.3rem, transparent 0.3rem 0.6rem),
+      linear-gradient(160deg, #1b5c44, var(--color-xmas-pine-deep) 70%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
+  }
+
+  /* Without motion the wrapping is already off. */
+  .advent-lid {
+    display: none;
+  }
+
   /* Days layered behind tomorrow's card: only their bottom edge peeks out until the stack fans out. */
   .advent-layer {
     width: var(--layer-width);
@@ -310,6 +324,18 @@
     .advent-upcoming:hover .advent-tile-present,
     .advent-stack[data-expanded] .advent-layer:hover .advent-tile-present {
       animation: advent-jiggle 480ms ease-in-out;
+    }
+
+    /* On load, an opened day's wrapping lifts off and its star twinkles in. */
+    .advent-lid {
+      display: block;
+      animation: advent-lid-off 460ms cubic-bezier(0.5, 0, 0.75, 0) both;
+      animation-delay: var(--lid-delay, 0ms);
+    }
+
+    .advent-opened-star:has(+ .advent-lid) {
+      animation: advent-star-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+      animation-delay: calc(var(--lid-delay, 0ms) + 260ms);
     }
 
     /* Trying to open a present early: it hops and wobbles, and stays shut. */
@@ -625,6 +651,35 @@
   }
   70% {
     transform: rotate(-3deg);
+  }
+}
+
+@keyframes advent-lid-off {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  30% {
+    transform: translateY(-6%) rotate(-3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-70%) rotate(-16deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes advent-star-in {
+  0% {
+    transform: scale(0) rotate(-90deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.35) rotate(10deg);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
   }
 }
 

@@ -7,7 +7,9 @@ export function restartAnimation(element: HTMLElement, className: string) {
   element.classList.add(className);
 }
 
-export type PresentLook = "fresh" | "next" | "later" | "finale";
+const STAR_PATH = "M5 0 L6.2 3.8 L10 5 L6.2 6.2 L5 10 L3.8 6.2 L0 5 L3.8 3.8 Z";
+
+export type PresentLook = "fresh" | "next" | "later" | "finale" | "lid";
 
 const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: string; number: string }> = {
   fresh: {
@@ -29,6 +31,13 @@ const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: s
     ribbon: "bg-night-300/22",
     knot: "bg-night-200/35",
     number: "text-white/40",
+  },
+  // The wrapping an opened day's door wore, lifted off as the page loads.
+  lid: {
+    box: "border-xmas-gold/60 bg-[#4a1424]",
+    ribbon: "bg-xmas-gold",
+    knot: "bg-xmas-gold-soft",
+    number: "text-white",
   },
   finale: {
     box: "border-xmas-red/55 bg-[#3a0f1c]",
@@ -72,7 +81,7 @@ export default function AdventPresentTile(props: { day: number; look: PresentLoo
           class="absolute top-[70%] left-[70%] -translate-1/2 fill-xmas-gold drop-shadow-[0_0_3px_var(--color-xmas-gold)]"
           classList={{ "size-2.5": !props.large, "size-4": props.large }}
         >
-          <path d="M5 0 L6.2 3.8 L10 5 L6.2 6.2 L5 10 L3.8 6.2 L0 5 L3.8 3.8 Z" />
+          <path d={STAR_PATH} />
         </svg>
       </Show>
       <span
@@ -84,6 +93,35 @@ export default function AdventPresentTile(props: { day: number; look: PresentLoo
       >
         {props.day}
       </span>
+    </span>
+  );
+}
+
+/** The small gold star an opened day wears in its corner, like the one on top of a tree. */
+export function AdventOpenedStar(props: { class: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 10 10"
+      class={`advent-opened-star pointer-events-none absolute fill-xmas-gold drop-shadow-[0_0_3px_var(--color-xmas-gold)] ${props.class}`}
+    >
+      <path d={STAR_PATH} />
+    </svg>
+  );
+}
+
+/**
+ * The wrapping an opened day's door still wears when the page loads: it lifts off, a beat after the door appears,
+ * to show the day is open. Purely decorative, and not drawn when the visitor prefers reduced motion.
+ */
+export function AdventOpenedLid(props: { day: number; delayMs: number; large?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      class="advent-lid pointer-events-none absolute inset-0 z-10 rounded-[inherit]"
+      style={{ "--lid-delay": `${props.delayMs}ms` }}
+    >
+      <AdventPresentTile day={props.day} look="lid" large={props.large} />
     </span>
   );
 }
