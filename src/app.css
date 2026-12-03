@@ -93,6 +93,18 @@
 }
 
 @layer components {
+  /* Page bar: a quick fade of the bar, then its items in a fast stagger (index in --i). Independent of Umbra. */
+  @media (prefers-reduced-motion: no-preference) {
+    .page-bar-enter {
+      animation: page-bar-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .page-bar-item {
+      animation: page-bar-item 260ms ease-out both;
+      animation-delay: calc(90ms + var(--i, 0) * 18ms);
+    }
+  }
+
   .experience-section-title {
     @apply text-4xl leading-10 text-white;
   }
@@ -250,5 +262,19 @@
   .scrollbar-custom::-webkit-scrollbar-thumb:hover {
     background: rgba(253, 251, 254, 0.4);
     background-clip: content-box;
+  }
+}
+
+@keyframes page-bar-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+@keyframes page-bar-item {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
   }
 }

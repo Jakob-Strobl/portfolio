@@ -1,39 +1,27 @@
 import { JSX } from "solid-js";
-import Shadow from "../components/shadow/shadow";
+
+import PageBar, { PAGE_ROOT_ATTRIBUTE } from "../components/page-bar";
 
 export type TimelineLayout = {
-  navBack?: () => JSX.Element;
+  /** Page navigation shown in the sticky bar beside Home, such as a `SectionNav`. */
+  nav?: JSX.Element;
+  /** Extra classes for the page bar, such as negative margins to give a long nav more room. */
+  barClass?: string;
   content: JSX.Element;
-  focus?: JSX.Element;
   contentGap?: string;
 };
 
+/** A scrolling page: the sticky page bar on top, then one wide column of content. */
 export default function TimelineLayout(props: TimelineLayout) {
   const contentGap = props.contentGap ?? "gap-8";
-  // Keep the top content margin in sync with the shared timeline gradient height.
-  const topMargin = "lg:mt-80 md:mt-64 sm:mt-48 mt-32";
 
   return (
-    <div class="min-w-0 w-full flex flex-row h-screen items-center xs:justify-center justify-start">
-      {/* LEFT Gutter */}
-      <div class={`md:w-1/5 w-2/12 h-full flex flex-col items-end justify-start px-2  ${topMargin}`}>
-        <div class="fixed md:max-w-3/4 max-w-1/2 w-fit">
-          <Shadow warmupDelayMs={0} contentFadeInDelayMs={500} fixed>
-            <div class="hover:text-shadow-lg duration-300 transition-text *:flex *:gap-1 *:items-center">
-              {props.navBack?.()}
-            </div>
-          </Shadow>
-        </div>
-      </div>
-      {/* CENTER Content */}
-      <div class={`min-w-0 w-10/12 md:w-3/5 max-w-4xl h-full ${topMargin}`}>
-        <div class={`min-w-0 w-full flex flex-col ${contentGap} mb-4`}>
-          {props.content}
-          <div class="max-h-[48vh] min-h-[16vh] h-dvh"></div>
-        </div>
-      </div>
-      {/* RIGHT Gutter */}
-      <div class={`w-2 xs:w-4 md:w-1/5 h-full ${topMargin}`}>{props.focus}</div>
+    <div
+      {...{ [PAGE_ROOT_ATTRIBUTE]: "" }}
+      class="w-full max-w-[62rem] min-w-0 self-start px-3 pt-2 pb-[40vh] sm:px-6 sm:pt-3"
+    >
+      <PageBar class={props.barClass}>{props.nav}</PageBar>
+      <div class={`mt-12 flex min-w-0 flex-col sm:mt-16 lg:mt-20 ${contentGap}`}>{props.content}</div>
     </div>
   );
 }

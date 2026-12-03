@@ -1,7 +1,6 @@
 import Shadow from "../../components/shadow/shadow";
-import ArrowBigLeft from "lucide-solid/icons/arrow-big-left";
 import TimelineLayout from "../../layouts/timeline-layout";
-import { A } from "@solidjs/router";
+import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE, SectionNav } from "~/components/page-bar";
 import { LevelUpSection } from "./sections/+level-up";
 import { CoxAutomotiveSection } from "./sections/+cox-automotive";
 import { UpittTaSection } from "./sections/+pitt-ta";
@@ -14,6 +13,18 @@ import { SkillsSection } from "./sections/+skills";
 import Seo from "~/components/seo";
 import { PRODUCT_ENTITIES } from "~/data/seo";
 
+const SECTIONS = [
+  { id: "experience", label: "Experience" },
+  { id: "education", label: "Education" },
+  { id: "skills", label: "Skills" },
+  { id: "projects", label: "Projects" },
+] as const;
+
+/** Where a section starts: the jump target for the page bar. */
+function sectionAnchor(id: (typeof SECTIONS)[number]["id"]) {
+  return { id, [PAGE_SECTION_ATTRIBUTE]: id, class: PAGE_ANCHOR_SCROLL_MARGIN };
+}
+
 export default function Experience() {
   return (
     <>
@@ -25,15 +36,10 @@ export default function Experience() {
       />
       <TimelineLayout
         contentGap="gap-4"
-        navBack={() => (
-          <A href="/">
-            <ArrowBigLeft size={20} />
-            <span class="hidden sm:inline">Home</span>
-          </A>
-        )}
+        nav={<SectionNav label="Experience sections" sections={SECTIONS} />}
         content={
           <>
-            <div>
+            <div {...sectionAnchor("experience")}>
               <h1 class="experience-section-title">Experience</h1>
               <hr class="mt-2 border-night-300" />
             </div>
@@ -47,12 +53,12 @@ export default function Experience() {
               {UpittTaSection()}
             </Shadow>
             {/* Education */}
-            <div>
+            <div {...sectionAnchor("education")}>
               <h2 class="experience-section-title">Education</h2>
               <hr class="mt-2 border-night-300" />
             </div>
             {EducationSection()}
-            <div>
+            <div {...sectionAnchor("skills")}>
               <h2 class="experience-section-title">Technical Skills</h2>
               <hr class="mt-2 border-night-300" />
             </div>
@@ -60,7 +66,7 @@ export default function Experience() {
               {SkillsSection()}
             </Shadow>
             {/* Projects */}
-            <div>
+            <div {...sectionAnchor("projects")}>
               <h2 class="experience-section-title">Project Highlights</h2>
               <hr class="mt-2 border-night-300" />
             </div>

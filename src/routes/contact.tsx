@@ -2,8 +2,6 @@ import { createSignal } from "solid-js";
 import { copyToClipboard } from "../actions/clipboard-actions";
 import NotifyBubble from "../components/notify-bubble";
 import Shadow from "../components/shadow/shadow";
-import { A } from "@solidjs/router";
-import ArrowBigLeft from "lucide-solid/icons/arrow-big-left";
 import CenteredLayout from "../layouts/centered-layout";
 import Seo from "~/components/seo";
 
@@ -26,14 +24,7 @@ export default function Contact() {
         description="Connect with Jakob Strobl, a full-stack developer and indie builder, via GitHub, LinkedIn, or email."
         path="/contact"
       />
-      <CenteredLayout
-        navBack={() => (
-          <A href="/">
-            <ArrowBigLeft size={20} class="hover:stroke-night-300 transition-colors duration-300" />
-            <span class="hidden sm:inline">Home</span>
-          </A>
-        )}
-      >
+      <CenteredLayout>
         <Shadow warmupDelayMs={0} contentFadeInDelayMs={400}>
           <div class="flex w-full flex-col text-base md:text-lg">
             <div>
