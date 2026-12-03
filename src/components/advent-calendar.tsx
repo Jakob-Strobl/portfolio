@@ -273,6 +273,12 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
     <>
       <ol class="flex list-none flex-col gap-6 p-0 sm:gap-8" aria-label="Days so far">
         <For each={ADVENT_DAYS}>{(entry, index) => <DayCard entry={entry} index={index()} gift={props.gift} />}</For>
+        {/* A gold line between the days so far and the days to come, drawn out as tomorrow's card arrives. */}
+        <li
+          aria-hidden="true"
+          style={{ "--divider-delay": `${entranceDelay(ADVENT_DAYS.length)}ms` }}
+          class="advent-divider"
+        />
         <AdventUpcomingStack warmupDelayMs={entranceDelay(ADVENT_DAYS.length)} />
       </ol>
       <AdventSleigh flying={flying()} onLanded={() => setFlying(false)} />
