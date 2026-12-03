@@ -155,9 +155,9 @@ function getXHandle(href: string) {
 function XPostCard(props: { video: AdventVideoLink }) {
   const handle = getXHandle(props.video.href);
   return (
-    // A soft card with a quote's accent rule: it stands a little apart from the summary without competing with the
-    // video beside it.
-    <figure class="m-0 rounded-lg border border-l-2 border-white/8 border-l-night-300/50 bg-night-900/45 px-4 py-3.5 sm:px-5 sm:py-4">
+    // A darker panel than the card around it, with a gold ribbon of light along the top: it stands a little apart from
+    // the summary without competing with the video beside it.
+    <figure class="advent-post m-0 rounded-lg border border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
       <figcaption class="flex items-center gap-2 text-sm text-white/55">
         <span aria-hidden="true" class="flex size-6 items-center justify-center rounded-full bg-white/8">
           <svg viewBox="0 0 24 24" class="size-3 fill-white/85">
@@ -188,7 +188,7 @@ function XPostCard(props: { video: AdventVideoLink }) {
         href={props.video.href}
         target="_blank"
         rel="noopener noreferrer"
-        class={`${SOURCE_LINK_CLASS} mt-3 min-h-9 border border-night-300/35 px-3 hover:border-night-200 hover:bg-white/8`}
+        class="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-xmas-gold/35 px-3 text-sm font-medium text-xmas-gold-soft transition-colors hover:border-xmas-gold/70 hover:bg-xmas-gold/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold"
       >
         {props.video.text ? "View the post on X" : sourceActionLabel(props.video)}
         <ArrowUpRight size={15} aria-hidden="true" />
