@@ -16,12 +16,12 @@ describe("Menu Component", () => {
     const experienceLink = page.getByRole("link", { name: "Experience" });
     const contactLink = page.getByRole("link", { name: "Contact" });
     const photographyLink = page.getByRole("link", { name: "Photography" });
-    const tbdLink = page.getByRole("link", { name: "TBD" });
+    const adventLink = page.getByRole("link", { name: "Advent of Building" });
 
     expect(experienceLink).toBeInTheDocument();
     expect(contactLink).toBeInTheDocument();
     expect(photographyLink).toBeInTheDocument();
-    expect(tbdLink).toBeInTheDocument();
+    expect(adventLink).toBeInTheDocument();
   });
 
   it("Experience link points to /experience", async () => {
@@ -60,7 +60,7 @@ describe("Menu Component", () => {
     expect(photographyLink).toHaveAttribute("href", NAV_LINKS.gallery);
   });
 
-  it("TBD link is present", async () => {
+  it("Advent of Building links to the series", async () => {
     const page = render(() => (
       <Router>
         <Route path="/" component={() => <Menu />} />
@@ -68,8 +68,7 @@ describe("Menu Component", () => {
     ));
     await waitForShadowAnimations();
 
-    const tbdLink = page.getByRole("link", { name: "TBD" });
-    expect(tbdLink).toBeInTheDocument();
-    expect(tbdLink).toHaveAttribute("href", NAV_LINKS.home);
+    const adventLink = page.getByRole("link", { name: "Advent of Building" });
+    expect(adventLink).toHaveAttribute("href", "/advent-of-building");
   });
 });

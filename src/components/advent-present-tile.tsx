@@ -1,0 +1,80 @@
+import { Show } from "solid-js";
+
+export type PresentLook = "fresh" | "next" | "later" | "finale";
+
+const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: string; number: string }> = {
+  fresh: {
+    box: "border-xmas-gold/70 bg-[#4a1424] shadow-[0_0_0.7rem_rgb(243_210_126/0.45)]",
+    ribbon: "bg-xmas-gold",
+    knot: "bg-xmas-gold-soft shadow-[0_0_6px_var(--color-xmas-gold)]",
+    number: "text-white",
+  },
+  next: {
+    box: "border-xmas-gold/50 bg-night-900",
+    ribbon: "bg-xmas-red/75",
+    knot: "bg-xmas-gold shadow-[0_0_5px_var(--color-xmas-gold)]",
+    number: "text-white/80",
+  },
+  later: {
+    box: "border-white/10 bg-night-900/80",
+    ribbon: "bg-xmas-red/35",
+    knot: "bg-xmas-gold/40",
+    number: "text-white/45",
+  },
+  finale: {
+    box: "border-xmas-red/55 bg-[#3a0f1c]",
+    ribbon: "bg-xmas-gold/70",
+    knot: "bg-xmas-gold shadow-[0_0_6px_var(--color-xmas-gold)]",
+    number: "text-xmas-gold-soft",
+  },
+};
+
+/**
+ * A small wrapped present. The ribbon crosses toward the lower right, leaving the top left for the day's number.
+ * It jiggles on hover, like a present being given a shake.
+ */
+export default function AdventPresentTile(props: { day: number; look: PresentLook; large?: boolean }) {
+  const style = () => PRESENT_STYLES[props.look];
+  return (
+    <span
+      class={`advent-tile-present absolute inset-0 overflow-hidden rounded-[inherit] border ${style().box}`}
+      classList={{ "advent-tile-fresh": props.look === "fresh" }}
+    >
+      <span
+        aria-hidden="true"
+        class={`absolute inset-y-0 left-[70%] -translate-x-1/2 ${props.large ? "w-1.5" : "w-[3px]"} ${style().ribbon}`}
+      />
+      <span
+        aria-hidden="true"
+        class={`absolute inset-x-0 top-[70%] -translate-y-1/2 ${props.large ? "h-1.5" : "h-[3px]"} ${style().ribbon}`}
+      />
+      <Show
+        when={props.look === "finale"}
+        fallback={
+          <span
+            aria-hidden="true"
+            class={`absolute top-[70%] left-[70%] -translate-1/2 rounded-full ${props.large ? "size-3" : "size-[7px]"} ${style().knot}`}
+          />
+        }
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 10 10"
+          class="absolute top-[70%] left-[70%] -translate-1/2 fill-xmas-gold drop-shadow-[0_0_3px_var(--color-xmas-gold)]"
+          classList={{ "size-2.5": !props.large, "size-4": props.large }}
+        >
+          <path d="M5 0 L6.2 3.8 L10 5 L6.2 6.2 L5 10 L3.8 6.2 L0 5 L3.8 3.8 Z" />
+        </svg>
+      </Show>
+      <span
+        class={`absolute leading-none font-semibold tabular-nums ${style().number}`}
+        classList={{
+          "top-[3px] left-[4px] text-[0.72rem]": !props.large,
+          "top-2 left-2 text-lg sm:top-2.5 sm:left-2.5 sm:text-xl": props.large,
+        }}
+      >
+        {props.day}
+      </span>
+    </span>
+  );
+}

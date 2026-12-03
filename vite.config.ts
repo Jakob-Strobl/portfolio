@@ -6,7 +6,12 @@ import Package from "./package.json" with { type: "json" };
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [tailwindcss(), glsl(), solidStart({ solid: { ssr: true } }), nitro()],
+  plugins: [
+    tailwindcss(),
+    glsl(),
+    solidStart({ devOverlay: process.env.VITE_PORTFOLIO_CAPTURE !== "1", solid: { ssr: true } }),
+    nitro(),
+  ],
   resolve: { conditions: ["development", "browser"] },
   define: {
     "process.env.PROJECT_VERSION": JSON.stringify(Package.version),

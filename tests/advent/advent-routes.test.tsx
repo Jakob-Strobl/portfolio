@@ -1,0 +1,227 @@
+// @vitest-environment happy-dom
+import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router";
+import { fireEvent, render } from "@solidjs/testing-library";
+
+import {
+  ADVENT_DAY_COUNT,
+  ADVENT_DAYS,
+  findAdventDay,
+  getAdventWeekday,
+  getXPostId,
+  getYouTubeVideoId,
+  LATEST_ADVENT_DAY,
+  UPCOMING_ADVENT_DAYS,
+} from "../../src/data/advent-of-building";
+import AdventOfBuilding from "../../src/routes/advent-of-building/[[day]]";
+import { waitForShadowAnimations } from "../helpers/test-utils";
+
+const OPENED_DAY_KEY = "advent-of-building:opened-day";
+
+function giftState() {
+  return articleFor(LATEST_ADVENT_DAY.day)?.getAttribute("data-gift");
+}
+
+function articleFor(day: number) {
+  return document.querySelector(`#day-${day} article`);
+}
+
+async function renderAdvent(route = "/advent-of-building") {
+  const history = createMemoryHistory();
+  history.set({ value: route, replace: false, scroll: false, state: undefined });
+
+  const page = render(() => (
+    <MemoryRouter history={history}>
+      <Route path="/advent-of-building/:day?" component={AdventOfBuilding} />
+    </MemoryRouter>
+  ));
+  await waitForShadowAnimations();
+  return page;
+}
+
+describe("Advent of Building calendar", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("keeps the title with In public underneath", async () => {
+    const page = await renderAdvent();
+
+    const heading = page.getByRole("heading", { level: 1, name: "Advent of Building" });
+    expect(heading.nextElementSibling).toHaveTextContent("In public");
+  });
+
+  it("has a Home link in the day bar", async () => {
+    const page = await renderAdvent();
+
+    expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  });
+
+  it("offers every December day in the sticky day bar", async () => {
+    const page = await renderAdvent();
+
+    const nav = page.getByRole("navigation", { name: "December days" });
+    expect(nav.querySelectorAll("a, button, [role=img]")).toHaveLength(ADVENT_DAY_COUNT);
+    for (const entry of ADVENT_DAYS) {
+      expect(nav.querySelector(`a[href="/advent-of-building/day-${entry.day}"]`)).toBeInTheDocument();
+    }
+  });
+
+  it("shows each opened day's title and description inline", async () => {
+    const page = await renderAdvent();
+
+    for (const entry of ADVENT_DAYS) {
+      const article = page.container.querySelector(`#day-${entry.day} article`);
+      expect(article).toHaveTextContent(entry.title);
+      expect(article).toHaveTextContent(entry.summary);
+    }
+  });
+
+  it("hides unrevealed project names behind a spoiler", async () => {
+    const page = await renderAdvent();
+
+    for (const entry of ADVENT_DAYS.filter(({ project }) => project == null)) {
+      const article = page.container.querySelector(`#day-${entry.day} article`)!;
+      const spoiler = [...article.querySelectorAll("[aria-hidden=true]")].find(
+        (el) => el.textContent === entry.spoiler,
+      );
+      expect(spoiler).toHaveClass("blur-[3px]", "select-none");
+      expect(article).toHaveTextContent("name revealed later this month");
+    }
+  });
+
+  it("marks only the latest opened day as latest", async () => {
+    const page = await renderAdvent();
+
+    expect(page.getAllByText("Latest")).toHaveLength(1);
+    expect(page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day}`)).toHaveTextContent("Latest");
+  });
+
+  it("starts each week in the day bar on a Sunday", async () => {
+    const page = await renderAdvent();
+
+    const nav = page.getByRole("navigation", { name: "December days" });
+    const tiles = [...nav.querySelectorAll("a, button, [role=img]")];
+    const weekStarts = tiles.flatMap((tile, index) => (tile.classList.contains("ml-2") ? [index + 1] : []));
+    expect(weekStarts).toEqual([6, 13, 20]);
+    expect(weekStarts.map(getAdventWeekday)).toEqual(["Sun", "Sun", "Sun"]);
+  });
+
+  it("keeps earlier days open and wraps the newest one until it is opened", async () => {
+    const page = await renderAdvent();
+
+    for (const entry of ADVENT_DAYS.filter(({ day }) => day !== LATEST_ADVENT_DAY.day)) {
+      expect(articleFor(entry.day)).not.toHaveAttribute("data-gift", "wrapped");
+    }
+    expect(giftState()).toBe("wrapped");
+    expect(page.getByText("A new present is ready")).toBeInTheDocument();
+
+    const present = page.getByRole("button", { name: `Open Day ${LATEST_ADVENT_DAY.day}` });
+    expect(present.closest("[inert]")).toBeNull();
+    fireEvent.click(present);
+    expect(giftState()).toBe("opening");
+    expect(localStorage.getItem(OPENED_DAY_KEY)).toBe(String(LATEST_ADVENT_DAY.day));
+
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(giftState()).toBe("open");
+    // The paper folds away and can no longer be reached; the day's content can.
+    expect(present.closest("[inert]")).not.toBeNull();
+    expect(page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day}-content`)).not.toHaveAttribute("inert");
+  });
+
+  it("remembers a present this browser already opened", async () => {
+    localStorage.setItem(OPENED_DAY_KEY, String(LATEST_ADVENT_DAY.day));
+    await renderAdvent();
+
+    expect(giftState()).toBe("open");
+  });
+
+  it("opens the newest present when its permalink is followed", async () => {
+    await renderAdvent(`/advent-of-building/day-${LATEST_ADVENT_DAY.day}`);
+
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+    expect(giftState()).toBe("open");
+  });
+
+  it("ends with a card for the next day", async () => {
+    const page = await renderAdvent();
+
+    const next = page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day + 1}[data-advent-door]`);
+    expect(next).toHaveTextContent(`Up next · Day ${LATEST_ADVENT_DAY.day + 1}`);
+    expect(next).toHaveTextContent("Opens Friday, December 4");
+  });
+
+  it("stacks the next few days under tomorrow's card, each one fainter", async () => {
+    const page = await renderAdvent();
+
+    const cards = UPCOMING_ADVENT_DAYS.map((day) => page.container.querySelector<HTMLElement>(`#day-${day}`)!);
+    expect(UPCOMING_ADVENT_DAYS[0]).toBe(LATEST_ADVENT_DAY.day + 1);
+    expect(cards[1]).toHaveTextContent("Saturday, December 5");
+    const widths = cards.map((card) => parseFloat(card.style.width));
+    expect(widths).toEqual([...widths].sort((a, b) => b - a));
+    expect(new Set(widths).size).toBe(widths.length);
+  });
+
+  it("gives each hidden project its own spoiler", async () => {
+    const page = await renderAdvent();
+
+    const spoilers = ADVENT_DAYS.map(
+      (entry) =>
+        [...page.container.querySelectorAll(`#day-${entry.day} article [aria-hidden=true]`)].find((element) =>
+          element.className.includes("blur"),
+        )?.textContent,
+    );
+    expect(spoilers).toEqual(ADVENT_DAYS.map(({ spoiler }) => spoiler));
+    expect(new Set(spoilers).size).toBeGreaterThan(1);
+  });
+
+  it("only shows source links as the embed fallback", async () => {
+    const page = await renderAdvent();
+
+    expect(page.queryByRole("list", { name: "Sources" })).toBeNull();
+    // Without IntersectionObserver the embeds never start, so each slot keeps its fallback link.
+    for (const entry of ADVENT_DAYS) {
+      for (const video of entry.videos) {
+        const link = page.container.querySelector(`#day-${entry.day} a[href="${video.href}"]`);
+        expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      }
+    }
+  });
+
+  it("opens a day permalink on the full page with that day current", async () => {
+    const page = await renderAdvent("/advent-of-building/day-2");
+
+    expect(page.getByRole("list", { name: "Days so far" })).toBeInTheDocument();
+    const nav = page.getByRole("navigation", { name: "December days" });
+    expect(nav.querySelector('[aria-current="page"]')).toHaveAttribute("href", "/advent-of-building/day-2");
+    expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+  });
+
+  it("reports unpublished and unknown days as unavailable", async () => {
+    for (const route of ["/advent-of-building/day-25", "/advent-of-building/nope"]) {
+      const page = await renderAdvent(route);
+      expect(page.getByRole("heading", { level: 1, name: "This door isn’t open yet" })).toBeInTheDocument();
+      expect(page.getByRole("link", { name: "See the calendar" })).toHaveAttribute("href", "/advent-of-building");
+      page.unmount();
+    }
+  });
+});
+
+describe("Advent data", () => {
+  it("matches day segments to published days", () => {
+    expect(findAdventDay("day-1")?.title).toBe("Making voxel terrain look natural");
+    expect(findAdventDay("day-01")?.day).toBe(1);
+    expect(findAdventDay("day-24")).toBeUndefined();
+    expect(findAdventDay("1")).toBeUndefined();
+    expect(findAdventDay(undefined)).toBeUndefined();
+  });
+
+  it("dates days in December 2026", () => {
+    expect(getAdventWeekday(1)).toBe("Tue");
+    expect(getAdventWeekday(25)).toBe("Fri");
+  });
+
+  it("reads embed ids from platform links", () => {
+    expect(getYouTubeVideoId("https://youtube.com/shorts/XRalmRAS1DM")).toBe("XRalmRAS1DM");
+    expect(getYouTubeVideoId("https://www.youtube.com/watch?v=Pz0mMMAXMWs")).toBe("Pz0mMMAXMWs");
+    expect(getXPostId("https://x.com/jstroblll/status/2127973156782493938")).toBe("2127973156782493938");
+    expect(getXPostId("not a url")).toBeUndefined();
+  });
+});

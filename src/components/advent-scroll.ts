@@ -1,0 +1,83 @@
+import { createEffect, on, onCleanup } from "solid-js";
+
+import { PAGE_ROOT_ATTRIBUTE, scrollToAnchor } from "~/components/page-bar";
+
+const HOLD_ENTRY_MS = 6_000;
+const RELEASE_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+export function getAdventEntryId(day: number) {
+  return `day-${day}`;
+}
+
+/** Marks the card for a day still to come. */
+export const ADVENT_CLOSED_DOOR_ATTRIBUTE = "data-advent-door";
+
+/** Scrolls to a day's card. The card for a day still to come also flashes, to show which one is meant. */
+export function scrollToAdventDay(day: number, behavior: ScrollBehavior = "smooth") {
+  const target = scrollToAnchor(getAdventEntryId(day), behavior);
+  if (target?.hasAttribute(ADVENT_CLOSED_DOOR_ATTRIBUTE)) {
+    target.classList.remove("advent-flash");
+    void target.offsetWidth; // Restart the animation when the same card is chosen twice.
+    target.classList.add("advent-flash");
+  }
+  return target;
+}
+
+/**
+ * Embeds above the entry can finish loading after the jump and push it down. Keep the entry in place while the
+ * page settles, and let go as soon as the visitor scrolls or interacts.
+ */
+function holdEntryInView(target: HTMLElement, behavior: ScrollBehavior) {
+  // Observe the page container: the body stays viewport-sized while the content overflows it.
+  const page = target.closest(`[${PAGE_ROOT_ATTRIBUTE}]`);
+  if (page == null || typeof ResizeObserver === "undefined") return () => {};
+
+  let isFirstObservation = true;
+  const observer = new ResizeObserver(() => {
+    // ResizeObserver reports once on observe; only later size changes move the entry.
+    if (isFirstObservation) return void (isFirstObservation = false);
+    target.scrollIntoView({ block: "start", behavior });
+  });
+  const release = () => {
+    observer.disconnect();
+    window.clearTimeout(timeout);
+    for (const type of RELEASE_EVENTS) window.removeEventListener(type, release);
+  };
+  const timeout = window.setTimeout(release, HOLD_ENTRY_MS);
+  for (const type of RELEASE_EVENTS) window.addEventListener(type, release, { passive: true });
+  observer.observe(page);
+  return release;
+}
+
+/** After landing on a day, wait this long before acting on it, so the visitor sees what happens next. */
+const AFTER_LANDING_MS = 450;
+
+/**
+ * A day permalink lands on its entry. The first landing is instant; later in-page jumps glide. `onLanded` runs
+ * once the entry is in view.
+ */
+export function createAdventLanding(focusDay: () => number | undefined, onLanded?: (day: number) => void) {
+  let hasScrolled = false;
+  let releaseHold = () => {};
+  let landedTimer: number | undefined;
+  onCleanup(() => {
+    releaseHold();
+    clearTimeout(landedTimer); // Runs on the server too, where there is no window.
+  });
+
+  createEffect(
+    on(focusDay, (day) => {
+      releaseHold();
+      window.clearTimeout(landedTimer);
+      if (day == null) return;
+
+      const behavior: ScrollBehavior = hasScrolled ? "smooth" : "auto";
+      hasScrolled = true;
+      requestAnimationFrame(() => {
+        const target = scrollToAdventDay(day, behavior);
+        if (target != null) releaseHold = holdEntryInView(target, behavior);
+        if (onLanded != null) landedTimer = window.setTimeout(() => onLanded(day), AFTER_LANDING_MS);
+      });
+    }),
+  );
+}

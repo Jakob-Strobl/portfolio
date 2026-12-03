@@ -31,8 +31,8 @@ test("app smoke test", async () => {
   expect(links.length).toEqual(5);
   expect(links[0]).toHaveTextContent("Experience");
   expect(links[1]).toHaveTextContent("Contact");
-  expect(links[2]).toHaveTextContent("Photography");
-  expect(links[3]).toHaveTextContent("TBD");
+  expect(links[2]).toHaveTextContent("Advent of Building");
+  expect(links[3]).toHaveTextContent("Photography");
   expect(links[4]).toHaveAttribute("href", "https://github.com/Jakob-Strobl/portfolio/releases");
 });
 

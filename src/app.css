@@ -37,6 +37,13 @@
   --color-night-100: #fdfbfe;
   --color-night-white: #fdfbfe;
 
+  /* Advent of Building: Christmas accents, tuned to glow against the night palette. */
+  --color-xmas-gold: #f3d27e;
+  --color-xmas-gold-soft: #f8e6b8;
+  --color-xmas-red: #e8596f;
+  --color-xmas-pine: #74d6a4;
+  --color-xmas-pine-deep: #0f3a2b;
+
   /* Custom transition properties */
   --transition-property-text: text-shadow;
 
@@ -102,6 +109,223 @@
     .page-bar-item {
       animation: page-bar-item 260ms ease-out both;
       animation-delay: calc(90ms + var(--i, 0) * 18ms);
+    }
+  }
+
+  /* Advent of Building: one warm, seasonal accent in an otherwise violet menu. */
+  .advent-menu-link:hover,
+  .advent-menu-link:focus-visible {
+    text-shadow: var(--color-xmas-gold) 0 0 0.7rem;
+  }
+
+  .advent-star {
+    filter: drop-shadow(0 0 0.2rem rgb(243 210 126 / 0.75));
+  }
+
+  .advent-menu-link:hover .advent-star,
+  .advent-menu-link:focus-visible .advent-star {
+    filter: drop-shadow(0 0 0.35rem rgb(243 210 126 / 0.95));
+  }
+
+  /* Advent presents. The newest day's card is wrapped until opened: the ribbon slips off, the paper parts on a
+     warm light, and the day's content unfolds beneath. data-gift is wrapped, opening or open. */
+  .advent-present-paper {
+    position: absolute;
+    inset-block: 0;
+    width: 50.5%;
+    border: 1px solid rgb(243 210 126 / 0.28);
+    background-color: #45111f;
+    background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.045) 0 0.5rem, transparent 0.5rem 1.25rem);
+    transition:
+      transform 520ms cubic-bezier(0.5, 0, 0.2, 1) 180ms,
+      opacity 420ms ease-out 260ms;
+  }
+
+  .advent-present-paper-left {
+    left: 0;
+    border-right: 0;
+    border-radius: 0.75rem 0 0 0.75rem;
+  }
+
+  .advent-present-paper-right {
+    right: 0;
+    border-left: 0;
+    border-radius: 0 0.75rem 0.75rem 0;
+  }
+
+  .advent-present-ribbon {
+    position: absolute;
+    background: linear-gradient(90deg, #d9b45c, var(--color-xmas-gold) 30% 70%, #d9b45c);
+    box-shadow: 0 0 0.75rem rgb(243 210 126 / 0.3);
+    transition: transform 380ms cubic-bezier(0.6, 0, 0.4, 1);
+  }
+
+  .advent-present-ribbon-y {
+    inset-block: 0;
+    left: 50%;
+    width: 1.25rem;
+    translate: -50% 0;
+  }
+
+  .advent-present-ribbon-x {
+    inset-inline: 0;
+    top: 50%;
+    height: 1.25rem;
+    translate: 0 -50%;
+    background: linear-gradient(180deg, #d9b45c, var(--color-xmas-gold) 30% 70%, #d9b45c);
+  }
+
+  .advent-present-bow {
+    translate: -50% -58%;
+    transition:
+      transform 420ms cubic-bezier(0.3, 0, 0.3, 1),
+      opacity 320ms ease-out 100ms;
+  }
+
+  .advent-present-glow {
+    opacity: 0.15;
+    transition: opacity 500ms ease-out 200ms;
+  }
+
+  .advent-present-cta {
+    transition: opacity 200ms ease-out;
+  }
+
+  .advent-present-spark {
+    position: absolute;
+    left: -0.1875rem;
+    top: -0.1875rem;
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: var(--color-xmas-gold-soft);
+    box-shadow: 0 0 0.5rem var(--color-xmas-gold);
+    opacity: 0;
+  }
+
+  [data-gift="opening"] .advent-present-ribbon-y {
+    transform: scaleY(0);
+  }
+
+  [data-gift="opening"] .advent-present-ribbon-x {
+    transform: scaleX(0);
+  }
+
+  [data-gift="opening"] .advent-present-bow {
+    transform: translateY(-1.75rem) rotate(-10deg) scale(1.15);
+    opacity: 0;
+  }
+
+  [data-gift="opening"] .advent-present-paper-left {
+    transform: translateX(-35%) rotate(-5deg);
+    opacity: 0;
+  }
+
+  [data-gift="opening"] .advent-present-paper-right {
+    transform: translateX(35%) rotate(5deg);
+    opacity: 0;
+  }
+
+  [data-gift="opening"] .advent-present-glow {
+    opacity: 1;
+  }
+
+  [data-gift="opening"] .advent-present-cta {
+    opacity: 0;
+  }
+
+  /* The teaser gives way to the day's real heading. */
+  .advent-gift-teaser,
+  .advent-gift-heading {
+    transition: opacity 400ms ease-out;
+  }
+
+  [data-gift="wrapped"] .advent-gift-heading,
+  .advent-gift:not([data-gift="wrapped"]) .advent-gift-teaser {
+    opacity: 0;
+  }
+
+  /* Bar presents: the jiggle sits on the inner present so the bar's entrance animation is left alone. */
+  .advent-tile-present {
+    transform-origin: 50% 90%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .advent-present:hover .advent-present-bow,
+    .advent-present:focus-visible .advent-present-bow {
+      animation: advent-bow-wiggle 600ms ease-in-out;
+    }
+
+    .advent-present:hover .advent-present-glow {
+      opacity: 0.3;
+    }
+
+    [data-gift="opening"] .advent-present-spark {
+      animation: advent-spark 700ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+      animation-delay: calc(160ms + var(--i) * 25ms);
+    }
+
+    /* Once a visitor opens the present, the day's content rises in, one piece after another. */
+    [data-unwrapped][data-gift="open"] .advent-reveal {
+      animation: advent-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-delay: calc(var(--i, 0) * 90ms);
+    }
+
+    .advent-tile-shake:hover > .advent-tile-present,
+    .advent-tile-shake:focus-visible > .advent-tile-present {
+      animation: advent-jiggle 480ms ease-in-out;
+    }
+
+    .advent-upcoming:hover .advent-tile-present {
+      animation: advent-jiggle 480ms ease-in-out;
+    }
+
+    .advent-tile-shake > .advent-tile-rattle.advent-tile-present {
+      animation: advent-rattle 420ms ease-in-out;
+    }
+
+    .advent-tile-fresh {
+      animation: advent-fresh-glow 2.4s ease-in-out infinite;
+    }
+
+    /* Christmas Day: the sleigh crosses the sky once, reindeer galloping and Rudolph's nose aglow. */
+    .advent-sleigh-flight {
+      animation: advent-sleigh-flight 6.5s cubic-bezier(0.35, 0.1, 0.55, 0.9) both;
+    }
+
+    .advent-sleigh-bob {
+      animation: advent-sleigh-bob 900ms ease-in-out infinite alternate;
+    }
+
+    .advent-sleigh-legs {
+      transform-box: fill-box;
+      transform-origin: 50% 0;
+      animation: advent-gallop 360ms ease-in-out infinite alternate;
+    }
+
+    .advent-sleigh-legs-back {
+      animation-direction: alternate-reverse;
+    }
+
+    .advent-sleigh-nose {
+      filter: drop-shadow(0 0 3px var(--color-xmas-red));
+      animation: advent-twinkle 1.2s ease-in-out infinite;
+    }
+
+    .advent-sleigh-sparkle {
+      animation: advent-sleigh-sparkle 900ms ease-out infinite;
+    }
+
+    .advent-flash {
+      animation: advent-flash 1.6s ease-out;
+    }
+
+    .advent-star {
+      animation: advent-twinkle 4.8s ease-in-out infinite;
+    }
+
+    .advent-halo {
+      animation: advent-halo 3.2s ease-out infinite;
     }
   }
 
@@ -276,5 +500,165 @@
   from {
     opacity: 0;
     transform: translateY(0.25rem);
+  }
+}
+
+@keyframes advent-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.55;
+  }
+  55% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes advent-halo {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes advent-bow-wiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-6deg) scale(1.04);
+  }
+  65% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes advent-spark {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) scale(1.2);
+  }
+}
+
+@keyframes advent-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes advent-jiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-8deg) translateY(-1px);
+  }
+  45% {
+    transform: rotate(6deg) translateY(-2px);
+  }
+  70% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes advent-rattle {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  55% {
+    transform: translateX(-2px) rotate(-6deg);
+  }
+  35%,
+  75% {
+    transform: translateX(2px) rotate(6deg);
+  }
+}
+
+@keyframes advent-fresh-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0.25rem rgb(243 210 126 / 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0.6rem rgb(243 210 126 / 0.8);
+  }
+}
+
+@keyframes advent-sleigh-flight {
+  0% {
+    opacity: 0;
+    transform: translate(100vw, 3.5rem) rotate(-4deg);
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(calc(50vw - 50%), 0) rotate(-1deg);
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-110%, 2rem) rotate(3deg);
+  }
+}
+
+@keyframes advent-sleigh-bob {
+  from {
+    transform: translateY(-1.5px);
+  }
+  to {
+    transform: translateY(1.5px);
+  }
+}
+
+@keyframes advent-gallop {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes advent-sleigh-sparkle {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes advent-flash {
+  0%,
+  35% {
+    box-shadow:
+      0 0 0 2px var(--color-xmas-gold),
+      0 0 1.25rem rgb(243 210 126 / 0.7);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
   }
 }

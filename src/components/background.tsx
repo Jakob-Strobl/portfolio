@@ -1,5 +1,6 @@
 import { clientOnly } from "@solidjs/start";
 
+import type { BackgroundConfig } from "~/backgrounds/types";
 import { useBackground } from "~/providers/background";
 
 const ClientOnlyBackgroundComponent = clientOnly(() => import("../backgrounds/waves"));
@@ -8,16 +9,16 @@ const ClientOnlyBackgroundComponent = clientOnly(() => import("../backgrounds/wa
  * Isomorphic background loads the background component only on the client side
  * @returns background compatible with client/server
  */
-export default function IsomorphicBackground() {
+export default function IsomorphicBackground(props: { config?: Partial<BackgroundConfig> }) {
   const background = useBackground();
 
   return (
     <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#130d20]" aria-hidden="true">
       <ClientOnlyBackgroundComponent
-        kind={background.kind()}
-        seed={background.seed()}
-        speed={background.speed()}
-        intensity={background.intensity()}
+        kind={props.config?.kind ?? background.kind()}
+        seed={props.config?.seed ?? background.seed()}
+        speed={props.config?.speed ?? background.speed()}
+        intensity={props.config?.intensity ?? background.intensity()}
         quality={background.quality()}
         frameRate={background.frameRate()}
       />
