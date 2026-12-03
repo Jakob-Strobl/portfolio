@@ -6,6 +6,11 @@ export const TESSELLATION_DAY_PATH = `${ADVENT_PATH}/day-3`;
 export type AdventVideoLink = {
   platform: "youtube" | "x";
   href: string;
+  /**
+   * An X post's own words, copied exactly. The page shows them as text, so they read without X's script and count
+   * as the page's content for search. Never paste a post that names an unrevealed project.
+   */
+  text?: string;
 };
 
 export type AdventStill = {
@@ -42,7 +47,11 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
     summary: "A look at how I shape voxel terrain so it feels like a landscape you could walk through.",
     videos: [
       { platform: "youtube", href: "https://youtube.com/shorts/XRalmRAS1DM" },
-      { platform: "x", href: "https://x.com/jstroblll/status/2127973156782493938" },
+      {
+        platform: "x",
+        href: "https://x.com/jstroblll/status/2127973156782493938",
+        text: "Day 1/25: a terrain/voxel study\n\nI got curious: can voxel terrain look natural, mesh deterministically, and still run fast enough for an open world?\n\nHere's where I've landed after a lot of iteration, in my own engine. Happy with the progress so far. Does it read as natural?",
+      },
     ],
   },
   {
@@ -52,7 +61,11 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
     summary: "A replay from one agent’s point of view, with only the information it had when it made its decision.",
     videos: [
       { platform: "youtube", href: "https://youtube.com/shorts/Pz0mMMAXMWs" },
-      { platform: "x", href: "https://x.com/jstroblll/status/2128365741925933514" },
+      {
+        platform: "x",
+        href: "https://x.com/jstroblll/status/2128365741925933514",
+        text: "Day 2/25: an AI in command of a battlefield, with incomplete info.\n\nI wanted an interesting eval: a war room where models make their own strategic decisions. Intel goes stale, so they have to scout enemy positions and movement before they attack or defend.\n\nEvals coming soon.",
+      },
     ],
   },
   {

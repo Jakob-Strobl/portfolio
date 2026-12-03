@@ -219,6 +219,18 @@ describe("Advent of Building calendar", () => {
     }
   });
 
+  it("shows each X post as text beside its video, with no source switcher", async () => {
+    const page = await renderAdvent();
+
+    expect(page.queryByRole("group", { name: "Video source" })).toBeNull();
+    for (const entry of ADVENT_DAYS) {
+      for (const post of entry.videos.filter((video) => video.platform === "x")) {
+        const quote = page.container.querySelector(`#day-${entry.day} blockquote[cite="${post.href}"]`);
+        expect(quote?.textContent).toBe(post.text);
+      }
+    }
+  });
+
   it("opens a day permalink on the full page with that day current", async () => {
     const page = await renderAdvent("/advent-of-building/day-2");
 

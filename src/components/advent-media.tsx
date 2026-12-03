@@ -1,11 +1,10 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
-import type { Accessor, JSX } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import type { Accessor } from "solid-js";
 
 import {
   type AdventDay,
   type AdventVideoLink,
-  getXPostId,
   getYouTubeVideoId,
   VIDEO_PLATFORM_LABELS,
 } from "~/data/advent-of-building";
@@ -16,50 +15,9 @@ type EmbedStatus = "idle" | "loading" | "ready" | "unavailable";
 const EMBED_ROOT_MARGIN = "600px 0px";
 const YOUTUBE_ORIGIN = "https://www.youtube-nocookie.com";
 const YOUTUBE_TIMEOUT_MS = 15_000;
-const X_TIMEOUT_MS = 12_000;
-const X_WIDGETS_SRC = "https://platform.twitter.com/widgets.js";
 
 const SOURCE_LINK_CLASS =
   "inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-medium text-night-200 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-night-300";
-
-type XWidgets = {
-  ready(callback: (twttr: XWidgets) => void): void;
-  widgets: {
-    createTweet(id: string, target: HTMLElement, options?: Record<string, unknown>): Promise<HTMLElement | undefined>;
-  };
-};
-
-declare global {
-  interface Window {
-    twttr?: XWidgets;
-  }
-}
-
-let xWidgetsPromise: Promise<XWidgets> | undefined;
-
-function loadXWidgets(): Promise<XWidgets> {
-  if (window.twttr?.widgets != null) return Promise.resolve(window.twttr);
-
-  xWidgetsPromise ??= new Promise<XWidgets>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = X_WIDGETS_SRC;
-    script.async = true;
-    script.charset = "utf-8";
-    script.onload = () => {
-      if (window.twttr == null) return reject(new Error("X widgets did not initialize"));
-      window.twttr.ready(resolve);
-    };
-    script.onerror = () => {
-      // Allow a later embed to retry, for example after a flaky connection recovers.
-      xWidgetsPromise = undefined;
-      script.remove();
-      reject(new Error("X widgets failed to load"));
-    };
-    document.head.append(script);
-  });
-
-  return xWidgetsPromise;
-}
 
 /** Becomes true once the element comes near the viewport, then stays true. */
 function createNearViewport(element: Accessor<HTMLElement | undefined>) {
@@ -179,59 +137,59 @@ function YouTubeEmbed(props: { video: AdventVideoLink; title: string }) {
   );
 }
 
-function XEmbed(props: { video: AdventVideoLink }) {
-  let frame: HTMLDivElement | undefined;
-  let target: HTMLDivElement | undefined;
-  const postId = getXPostId(props.video.href);
-  const isNear = createNearViewport(() => frame);
-  const [status, setStatus] = createSignal<EmbedStatus>(postId == null ? "unavailable" : "idle");
+const X_LOGO_PATH =
+  "M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z";
 
-  // Keyed on proximity only: the status changes below must not re-run (and cancel) the load.
-  createEffect(
-    on(isNear, (near) => {
-      if (!near || postId == null || target == null) return;
-      setStatus("loading");
+function getXHandle(href: string) {
+  try {
+    return new URL(href).pathname.split("/")[1] || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
-      let disposed = false;
-      const timeout = window.setTimeout(() => !disposed && setStatus("unavailable"), X_TIMEOUT_MS);
-      onCleanup(() => {
-        disposed = true;
-        window.clearTimeout(timeout);
-      });
-
-      loadXWidgets()
-        .then((twttr) =>
-          twttr.widgets.createTweet(postId, target!, {
-            theme: "dark",
-            dnt: true,
-            conversation: "none",
-            align: "center",
-          }),
-        )
-        .then((element) => {
-          if (disposed) return;
-          window.clearTimeout(timeout);
-          setStatus(element == null ? "unavailable" : "ready");
-        })
-        .catch((error) => {
-          console.error(error);
-          if (!disposed) setStatus("unavailable");
-        });
-    }),
-  );
-
+/**
+ * An X post, drawn in the page's own style instead of X's embed: its words as real text on the page, so they read
+ * without X's script and count for search, and a link to the post itself, where its video plays too.
+ */
+function XPostCard(props: { video: AdventVideoLink }) {
+  const handle = getXHandle(props.video.href);
   return (
-    // The reserved height matches the YouTube frame beside it so the entry keeps its shape while the post loads.
-    <div ref={frame} class="relative w-full" classList={{ "min-h-[min(40rem,_80vh)]": status() !== "ready" }}>
-      <div
-        ref={target}
-        class="[&_.twitter-tweet]:my-0! [&_.twitter-tweet]:mx-auto!"
-        classList={{ invisible: status() === "unavailable" }}
-      />
-      <Show when={status() !== "ready"}>
-        <EmbedPlaceholder video={props.video} status={status()} />
+    <figure class="m-0 w-full rounded-lg border border-white/10 bg-night-900/70 p-4 sm:p-5">
+      <figcaption class="flex items-center gap-2 text-sm text-white/60">
+        <svg aria-hidden="true" viewBox="0 0 24 24" class="size-4 fill-white/80">
+          <path d={X_LOGO_PATH} />
+        </svg>
+        <span>
+          <Show when={handle} fallback="Posted on X">
+            {(name) => (
+              <>
+                <span class="font-medium text-white/80">@{name()}</span> on X
+              </>
+            )}
+          </Show>
+        </span>
+      </figcaption>
+      <Show when={props.video.text}>
+        {(text) => (
+          <blockquote
+            cite={props.video.href}
+            class="m-0 mt-3 text-base leading-relaxed whitespace-pre-line text-white/85"
+          >
+            {text()}
+          </blockquote>
+        )}
       </Show>
-    </div>
+      <a
+        href={props.video.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        class={`${SOURCE_LINK_CLASS} mt-3 border border-night-300/40 px-3 hover:border-night-200 hover:bg-white/8`}
+      >
+        {props.video.text ? "View the post on X" : sourceActionLabel(props.video)}
+        <ArrowUpRight size={15} aria-hidden="true" />
+      </a>
+    </figure>
   );
 }
 
@@ -252,67 +210,32 @@ function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
   );
 }
 
+/**
+ * A day's videos: the YouTube Short plays inline, and its X post sits beside it (below it on narrow screens) as text
+ * with a link, so both show at once without a second tall player.
+ */
 export default function AdventMedia(props: { entry: AdventDay }) {
-  const [selected, setSelected] = createSignal(0);
-  const videos = () => props.entry.videos;
-  const hasSwitcher = () => videos().length > 1;
-
-  const videoFrame = (video: AdventVideoLink): JSX.Element => (
-    <Switch>
-      <Match when={video.platform === "youtube"}>
-        <YouTubeEmbed video={video} title={props.entry.title} />
-      </Match>
-      <Match when={video.platform === "x"}>
-        <XEmbed video={video} />
-      </Match>
-    </Switch>
-  );
+  const youtube = () => props.entry.videos.filter((video) => video.platform === "youtube");
+  const posts = () => props.entry.videos.filter((video) => video.platform === "x");
 
   return (
     <Show
-      when={videos().length > 0}
+      when={props.entry.videos.length > 0}
       fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
     >
-      <div class="mt-5">
-        {/* Below lg the column is too narrow for two vertical videos, so show one source at a time. */}
-        <Show when={hasSwitcher()}>
-          <div
-            role="group"
-            aria-label="Video source"
-            class="mb-3 inline-flex rounded-md border border-white/12 bg-night-900/70 p-0.5 lg:hidden"
-          >
-            <For each={videos()}>
-              {(video, index) => (
-                <button
-                  type="button"
-                  aria-pressed={selected() === index()}
-                  onClick={() => setSelected(index())}
-                  class="min-h-9 cursor-pointer rounded px-3 text-sm font-medium text-white/65 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-xmas-gold aria-pressed:bg-xmas-pine-deep aria-pressed:text-white"
-                >
-                  {VIDEO_PLATFORM_LABELS[video.platform]}
-                </button>
-              )}
-            </For>
+      <div class="mt-5 grid items-start gap-4 md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] md:gap-6">
+        <For each={youtube()}>
+          {(video) => (
+            <div class="w-full max-w-[21rem]">
+              <YouTubeEmbed video={video} title={props.entry.title} />
+            </div>
+          )}
+        </For>
+        <Show when={posts().length > 0}>
+          <div class="flex max-w-[26rem] flex-col gap-4">
+            <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
           </div>
         </Show>
-
-        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,21rem)_minmax(0,26rem)] lg:gap-6">
-          <For each={videos()}>
-            {(video, index) => (
-              <div
-                class="w-full max-w-[21rem]"
-                classList={{
-                  hidden: hasSwitcher() && selected() !== index(),
-                  "lg:block": hasSwitcher(),
-                  // X posts are at least 250px wide: on phones, let them use the card's padding.
-                  "max-w-[26rem]! -mx-3 w-[calc(100%+1.5rem)]! sm:mx-0 sm:w-full!": video.platform === "x",
-                }}
-              >
-                {videoFrame(video)}
-              </div>
-            )}
-          </For>
-        </div>
       </div>
     </Show>
   );
