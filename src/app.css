@@ -277,6 +277,11 @@
     filter: drop-shadow(0 0 0.25rem rgb(243 210 126 / 0.7));
   }
 
+  /* An X thread's line, from the post down to the next one: quiet at the top, warming to gold where the thread goes on. */
+  .advent-thread-line {
+    background: linear-gradient(rgb(255 255 255 / 0.14), rgb(243 210 126 / 0.55));
+  }
+
   /* Without motion the wrapping is already off. */
   .advent-lid {
     display: none;

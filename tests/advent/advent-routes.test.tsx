@@ -227,6 +227,8 @@ describe("Advent of Building calendar", () => {
       for (const post of entry.videos.filter((video) => video.platform === "x")) {
         const quote = page.container.querySelector(`#day-${entry.day} blockquote[cite="${post.href}"]`);
         expect(quote?.textContent).toBe(post.text);
+        const link = quote?.closest("figure")?.querySelector(`a[href="${post.href}"]`);
+        expect(link).toHaveTextContent(post.thread ? "Read the thread on X" : "View the post on X");
       }
     }
   });

@@ -150,15 +150,16 @@ function getXHandle(href: string) {
 
 /**
  * An X post, drawn in the page's own style instead of X's embed: its words as real text on the page, so they read
- * without X's script and count for search, and a link to the post itself, where its video plays too.
+ * without X's script and count for search, and a link to the post itself, where its video plays too. A post that opens
+ * a thread draws X's own thread line down from the avatar to the link, so it reads as the first of more.
  */
 function XPostCard(props: { video: AdventVideoLink }) {
   const handle = getXHandle(props.video.href);
   return (
     // A darker panel than the card around it, with a gold ribbon of light along the top: it stands a little apart from
     // the summary without competing with the video beside it.
-    <figure class="advent-post m-0 rounded-lg border border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
-      <figcaption class="flex items-center gap-2 text-sm text-white/55">
+    <figure class="advent-post m-0 grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 rounded-lg border border-white/10 px-4 py-3.5 sm:px-5 sm:py-4">
+      <figcaption class="col-span-2 grid grid-cols-subgrid items-center text-sm text-white/55">
         <span aria-hidden="true" class="flex size-6 items-center justify-center rounded-full bg-white/8">
           <svg viewBox="0 0 24 24" class="size-3 fill-white/85">
             <path d={X_LOGO_PATH} />
@@ -174,11 +175,18 @@ function XPostCard(props: { video: AdventVideoLink }) {
           </Show>
         </span>
       </figcaption>
+      <Show when={props.video.thread}>
+        {/* The thread line runs from the avatar past the post's words to the next post, level with the link to it. */}
+        <span aria-hidden="true" class="col-start-1 row-span-2 row-start-2 flex flex-col items-center pt-1.5 pb-3">
+          <span class="advent-thread-line w-0.5 flex-1 rounded-full" />
+          <span class="mt-1 size-3 shrink-0 rounded-full border border-xmas-gold/60 bg-night-900 shadow-[0_0_0.4rem_rgb(243_210_126/0.35)]" />
+        </span>
+      </Show>
       <Show when={props.video.text}>
         {(text) => (
           <blockquote
             cite={props.video.href}
-            class="m-0 mt-2.5 text-base leading-relaxed whitespace-pre-line text-white/85"
+            class="col-start-2 m-0 mt-2.5 text-base leading-relaxed whitespace-pre-line text-white/85"
           >
             {text()}
           </blockquote>
@@ -188,9 +196,13 @@ function XPostCard(props: { video: AdventVideoLink }) {
         href={props.video.href}
         target="_blank"
         rel="noopener noreferrer"
-        class="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-xmas-gold/35 px-3 text-sm font-medium text-xmas-gold-soft transition-colors hover:border-xmas-gold/70 hover:bg-xmas-gold/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold"
+        class="col-start-2 mt-3 inline-flex min-h-9 items-center gap-1.5 justify-self-start rounded-md border border-xmas-gold/35 px-3 text-sm font-medium text-xmas-gold-soft transition-colors hover:border-xmas-gold/70 hover:bg-xmas-gold/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold"
       >
-        {props.video.text ? "View the post on X" : sourceActionLabel(props.video)}
+        {props.video.thread
+          ? "Read the thread on X"
+          : props.video.text
+            ? "View the post on X"
+            : sourceActionLabel(props.video)}
         <ArrowUpRight size={15} aria-hidden="true" />
       </a>
     </figure>

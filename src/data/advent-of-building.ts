@@ -11,6 +11,8 @@ export type AdventVideoLink = {
    * as the page's content for search. Never paste a post that names an unrevealed project.
    */
   text?: string;
+  /** The post opens a thread: at least one more post follows it on X. */
+  thread?: boolean;
 };
 
 export type AdventStill = {
@@ -51,6 +53,7 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
         platform: "x",
         href: "https://x.com/jstroblll/status/2127973156782493938",
         text: "Day 1/25: a terrain/voxel study\n\nI got curious: can voxel terrain look natural, mesh deterministically, and still run fast enough for an open world?\n\nHere's where I've landed after a lot of iteration, in my own engine. Happy with the progress so far. Does it read as natural?",
+        thread: true,
       },
     ],
   },
@@ -65,6 +68,7 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
         platform: "x",
         href: "https://x.com/jstroblll/status/2128365741925933514",
         text: "Day 2/25: an AI in command of a battlefield, with incomplete info.\n\nI wanted an interesting eval: a war room where models make their own strategic decisions. Intel goes stale, so they have to scout enemy positions and movement before they attack or defend.\n\nEvals coming soon.",
+        thread: true,
       },
     ],
   },
