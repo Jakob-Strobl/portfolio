@@ -231,6 +231,21 @@ describe("Advent of Building calendar", () => {
     }
   });
 
+  it("describes a day's video to search engines on its permalink", async () => {
+    await renderAdvent("/advent-of-building/day-1");
+
+    const graph = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(
+      (script) => JSON.parse(script.textContent ?? "{}")["@graph"] ?? [],
+    );
+    const video = graph.find((node: { "@type"?: string }) => node["@type"] === "VideoObject");
+    expect(video).toMatchObject({
+      name: `Day 1: ${ADVENT_DAYS[0].title}`,
+      uploadDate: "2026-12-01",
+      embedUrl: "https://www.youtube.com/embed/XRalmRAS1DM",
+      thumbnailUrl: "https://i.ytimg.com/vi/XRalmRAS1DM/hqdefault.jpg",
+    });
+  });
+
   it("opens a day permalink on the full page with that day current", async () => {
     const page = await renderAdvent("/advent-of-building/day-2");
 

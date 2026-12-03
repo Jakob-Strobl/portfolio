@@ -8,11 +8,46 @@ import AdventDayStrip from "~/components/advent-day-strip";
 import { createLatestGift, type LatestGift } from "~/components/advent-gift";
 import { createAdventLanding } from "~/components/advent-scroll";
 import Seo from "~/components/seo";
-import { ADVENT_PATH, findAdventDay, getAdventDayPath, LATEST_ADVENT_DAY } from "~/data/advent-of-building";
+import {
+  ADVENT_PATH,
+  type AdventDay,
+  findAdventDay,
+  getAdventDayPath,
+  getAdventIsoDate,
+  getYouTubeVideoId,
+  LATEST_ADVENT_DAY,
+} from "~/data/advent-of-building";
+import { getCanonicalUrl, type JsonLdNode, PERSON_ID } from "~/data/seo";
 import CenteredLayout from "~/layouts/centered-layout";
 import TimelineLayout from "~/layouts/timeline-layout";
 
 const SERIES_DESCRIPTION = "A December series by Jakob Strobl on making games, tools, and this portfolio in public.";
+
+/**
+ * Describes a day's YouTube Short to search engines, so its permalink can show up in video results. Days without a
+ * video yet have none.
+ */
+function getDayVideoStructuredData(day: AdventDay): JsonLdNode[] {
+  const page = getCanonicalUrl(getAdventDayPath(day.day));
+  return day.videos.flatMap((video) => {
+    const videoId = video.platform === "youtube" ? getYouTubeVideoId(video.href) : undefined;
+    if (videoId == null) return [];
+    return [
+      {
+        "@type": "VideoObject",
+        "@id": `${page}#video`,
+        name: `Day ${day.day}: ${day.title}`,
+        description: day.summary,
+        thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        uploadDate: getAdventIsoDate(day.day),
+        embedUrl: `https://www.youtube.com/embed/${videoId}`,
+        url: video.href,
+        author: { "@id": PERSON_ID },
+        isPartOf: { "@id": `${page}#webpage` },
+      },
+    ];
+  });
+}
 
 function AdventPage(props: { gift: LatestGift; children: JSX.Element }) {
   return (
@@ -86,6 +121,7 @@ export default function AdventOfBuilding() {
             title={`Day ${day().day}: ${day().title} | Advent of Building`}
             description={day().summary}
             path={getAdventDayPath(day().day)}
+            structuredData={getDayVideoStructuredData(day())}
           />
         )}
       </Show>

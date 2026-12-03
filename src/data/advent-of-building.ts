@@ -118,6 +118,11 @@ export function getAdventLongDate(day: number) {
   return LONG_DATE_FORMAT.format(new Date(Date.UTC(ADVENT_YEAR, 11, day)));
 }
 
+/** A day's date as YYYY-MM-DD, for structured data. */
+export function getAdventIsoDate(day: number) {
+  return new Date(Date.UTC(ADVENT_YEAR, 11, day)).toISOString().slice(0, 10);
+}
+
 /** Christmas Day, the last door. */
 export const ADVENT_FINALE_DAY = ADVENT_DAY_COUNT;
 
