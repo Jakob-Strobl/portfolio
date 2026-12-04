@@ -271,6 +271,19 @@ describe("Advent of Building calendar", () => {
     expect(page.container.querySelector("#day-2")).toHaveClass("advent-flash");
   });
 
+  it("goes back to the day already in the URL when the day bar picks it again", async () => {
+    const page = await renderAdvent("/advent-of-building/day-1");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const card = page.container.querySelector("#day-1")!;
+    const scrollIntoView = vi.spyOn(card, "scrollIntoView");
+
+    const nav = page.getByRole("navigation", { name: "December days" });
+    fireEvent.click(nav.querySelector('a[href="/advent-of-building/day-1"]')!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(card).toHaveClass("advent-flash");
+  });
+
   it("points a visitor seeing Waves at the Tessellation day's own page, and only there", async () => {
     const prompt = /Click to see Tessellation/;
     const promptIn = (page: Awaited<ReturnType<typeof renderAdvent>>) =>

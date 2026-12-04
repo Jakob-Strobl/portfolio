@@ -101,6 +101,10 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                         <A
                           href={`${getAdventDayPath(day)}${location.search}`}
                           noScroll
+                          // The URL already names this day, so the page won't move on its own: go back to its card.
+                          onClick={() => {
+                            if (location.pathname === getAdventDayPath(day)) scrollToAdventDay(day, "smooth", true);
+                          }}
                           ref={(element) => tiles.set(key, element)}
                           style={{
                             ...pageBarItemStyle(day + 1),
