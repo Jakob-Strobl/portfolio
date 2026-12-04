@@ -345,6 +345,38 @@ function StringOfLights(props: { gap: number }) {
 /**
  * Every day so far as a card, oldest first, then the stack of days to come. Christmas Day ends with a sleigh ride.
  */
+/** How soon the line before the days to come draws out once it scrolls into view, and its lights after that. */
+const IN_VIEW_DIVIDER_DELAY_MS = 90;
+const DIVIDER_LIGHTS_AFTER_MS = 550;
+
+/**
+ * Holds the line before the days to come, and its lights, while it's out of sight on load, and plays them once it
+ * scrolls into view, as the doors' wrapping does. In sight on load, they run on the page's own timing.
+ */
+function holdDividerUntilInView(divider: HTMLElement) {
+  if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
+  let firstLook = true;
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      const wasFirstLook = firstLook;
+      firstLook = false;
+      if (!entry.isIntersecting) {
+        if (wasFirstLook) divider.dataset.waiting = "";
+        return;
+      }
+      observer.disconnect();
+      if (wasFirstLook) return;
+      divider.style.setProperty("--divider-delay", `${IN_VIEW_DIVIDER_DELAY_MS}ms`);
+      divider.style.setProperty("--string-delay", `${IN_VIEW_DIVIDER_DELAY_MS + DIVIDER_LIGHTS_AFTER_MS}ms`);
+      delete divider.dataset.waiting;
+    },
+    // Once the line is a little way up from the bottom of the screen, so it's seen drawing out.
+    { rootMargin: "0px 0px -12% 0px" },
+  );
+  observer.observe(divider);
+  onCleanup(() => observer.disconnect());
+}
+
 export default function AdventCalendar(props: { gift: LatestGift }) {
   const [flying, setFlying] = createSignal(false);
   let sleighTimer: number | undefined;
@@ -375,8 +407,9 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
           aria-hidden="true"
           style={{
             "--divider-delay": `${cardEntranceDelay(ADVENT_DAYS.length)}ms`,
-            "--string-delay": `${cardEntranceDelay(ADVENT_DAYS.length) + 550}ms`,
+            "--string-delay": `${cardEntranceDelay(ADVENT_DAYS.length) + DIVIDER_LIGHTS_AFTER_MS}ms`,
           }}
+          ref={(element) => onMount(() => holdDividerUntilInView(element))}
           // Two gaps around one line would set the days to come too far apart.
           class="advent-divider relative -my-2.5 sm:-my-3.5"
         >

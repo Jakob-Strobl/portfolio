@@ -524,6 +524,14 @@
       animation-delay: var(--divider-delay, 0ms);
     }
 
+    /* Out of sight on load, the line and its lights wait, undrawn and unlit, until it scrolls into view; then they
+       start over from the beginning. */
+    .advent-divider[data-waiting],
+    .advent-divider[data-waiting] .advent-light {
+      animation: none;
+      opacity: 0;
+    }
+
     /* Trying to open a present early: it hops and wobbles, and stays shut. */
     :is(.advent-upcoming, .advent-layer) .advent-tile-present.advent-nudge {
       animation: advent-nudge 720ms cubic-bezier(0.3, 0.7, 0.4, 1);
