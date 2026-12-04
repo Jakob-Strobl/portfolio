@@ -1,5 +1,5 @@
 import Fullscreen from "lucide-solid/icons/fullscreen";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import type { Accessor } from "solid-js";
 
 /** How long the way back stays on screen before it fades, leaving only the background. */
@@ -62,7 +62,9 @@ export function createBackgroundOnly(onLeave: () => void): BackgroundOnly {
     leave();
   }
 
-  onCleanup(stopListening);
+  // Only in the browser: on the server, cleanup runs as the page finishes rendering, where there's no window or
+  // document to tidy up.
+  onMount(() => onCleanup(stopListening));
 
   return {
     active,
