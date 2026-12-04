@@ -211,6 +211,9 @@ describe("Advent of Building calendar", () => {
 
   it("only shows source links as the embed fallback", async () => {
     const page = await renderAdvent();
+    // The newest day's videos are inside its present: open it first.
+    fireEvent.click(page.getByRole("button", { name: `Open Day ${LATEST_ADVENT_DAY.day}` }));
+    await new Promise((resolve) => setTimeout(resolve, 800));
 
     expect(page.queryByRole("list", { name: "Sources" })).toBeNull();
     // Without IntersectionObserver the embeds never start, so each slot keeps its fallback link.
