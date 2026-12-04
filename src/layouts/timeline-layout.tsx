@@ -4,10 +4,7 @@ import PageBar, { PAGE_ROOT_ATTRIBUTE } from "../components/page-bar";
 import PageHeader, { type PageHeading } from "../components/page-header";
 
 export type TimelineLayout = {
-  /**
-   * The page's title, at the top of the column and, once scrolled away, in the page bar; unless the header is itself
-   * the first section of the bar's nav, which already names it.
-   */
+  /** The page's title, at the top of the column and, once scrolled away, in the page bar. */
   header: PageHeading;
   /** Page navigation shown in the sticky bar beside Home, such as a `SectionNav`. */
   nav?: JSX.Element;
@@ -43,12 +40,7 @@ export default function TimelineLayout(props: TimelineLayout) {
       {...{ [PAGE_ROOT_ATTRIBUTE]: "" }}
       class="w-full max-w-[70rem] min-w-0 self-start px-3 pt-2 pb-[40vh] sm:px-6 sm:pt-3"
     >
-      <PageBar
-        class="xl:-mx-16"
-        title={props.header.sectionId == null ? props.header.title : undefined}
-        accent={props.header.accent}
-        titleShown={titleUnderBar()}
-      >
+      <PageBar class="xl:-mx-16" title={props.header.title} accent={props.header.accent} titleShown={titleUnderBar()}>
         {props.nav}
       </PageBar>
       <div class="mt-12 min-w-0 sm:mt-16 lg:mt-20">

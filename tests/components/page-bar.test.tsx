@@ -27,12 +27,12 @@ describe("Page bar", () => {
 
     const nav = page.getByRole("navigation", { name: "Experience sections" });
     expect([...nav.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
-      "Experience",
+      "Work",
       "Education",
       "Skills",
       "Projects",
     ]);
-    for (const id of ["experience", "education", "skills", "projects"]) {
+    for (const id of ["work", "education", "skills", "projects"]) {
       expect(page.container.querySelector(`#${id}[data-page-section="${id}"]`)).toBeInTheDocument();
     }
   });

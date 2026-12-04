@@ -58,7 +58,13 @@ describe("Experience Page", () => {
         header.textContent?.trim(),
       );
 
-      expect(headers).toEqual(["Experience", "Education", "Technical Skills", "Project Highlights"]);
+      expect(headers).toEqual([
+        "Experience",
+        "Professional Work",
+        "Education",
+        "Technical Skills",
+        "Project Highlights",
+      ]);
     });
 
     it("does not render a scroll-linked year indicator", async () => {

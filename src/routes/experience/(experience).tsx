@@ -14,7 +14,7 @@ import Seo from "~/components/seo";
 import { PRODUCT_ENTITIES } from "~/data/seo";
 
 const SECTIONS = [
-  { id: "experience", label: "Experience" },
+  { id: "work", label: "Work" },
   { id: "education", label: "Education" },
   { id: "skills", label: "Skills" },
   { id: "projects", label: "Projects" },
@@ -35,11 +35,15 @@ export default function Experience() {
         structuredData={PRODUCT_ENTITIES}
       />
       <TimelineLayout
-        header={{ title: "Experience", subtitle: "Full-stack developer & indie builder", sectionId: "experience" }}
+        header={{ title: "Experience", subtitle: "Full-stack developer & indie builder" }}
         contentGap="gap-4"
         nav={<SectionNav label="Experience sections" sections={SECTIONS} />}
         content={
           <>
+            <div {...sectionAnchor("work")}>
+              <h2 class="experience-section-title">Professional Work</h2>
+              <hr class="mt-2 border-night-300" />
+            </div>
             <Shadow warmupDelayMs={125} contentFadeInDelayMs={500}>
               {LevelUpSection()}
             </Shadow>

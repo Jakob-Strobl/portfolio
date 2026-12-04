@@ -1,7 +1,5 @@
 import { Show } from "solid-js";
 
-import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE } from "~/components/page-bar";
-
 /** A page's own accent: gold for Advent of Building, the site's violet everywhere else. */
 export type PageAccent = "violet" | "gold";
 
@@ -11,8 +9,6 @@ export type PageHeading = {
   eyebrow?: string;
   subtitle?: string;
   accent?: PageAccent;
-  /** Makes the header the first section the page bar jumps to and highlights. */
-  sectionId?: string;
 };
 
 /**
@@ -21,12 +17,7 @@ export type PageHeading = {
  */
 export default function PageHeader(props: PageHeading & { ref?: (element: HTMLElement) => void }) {
   return (
-    <header
-      ref={props.ref}
-      data-accent={props.accent ?? "violet"}
-      class={`page-header ${props.sectionId == null ? "" : PAGE_ANCHOR_SCROLL_MARGIN}`}
-      {...(props.sectionId == null ? {} : { id: props.sectionId, [PAGE_SECTION_ATTRIBUTE]: props.sectionId })}
-    >
+    <header ref={props.ref} data-accent={props.accent ?? "violet"} class="page-header">
       <Show when={props.eyebrow}>
         <p class="page-header-eyebrow mb-2 text-xs font-semibold tracking-[0.16em] uppercase sm:text-sm">
           {props.eyebrow}
