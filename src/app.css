@@ -36,6 +36,9 @@
   --color-night-200: #ddbff8;
   --color-night-100: #fdfbfe;
   --color-night-white: #fdfbfe;
+  /* The page's own background, behind the animated effects. entry-server.tsx and seo.tsx repeat it as a literal, since
+     they're painted before this stylesheet loads. */
+  --color-night-page: #130d20;
 
   /* Advent of Building: Christmas accents, tuned to glow against the night palette. */
   /* Level Up Software's brand orange ("kiln", #f06428), warmed a touch toward our gold so it sits with the palette. */
@@ -46,14 +49,36 @@
   --color-xmas-red: #e8596f;
   --color-xmas-pine: #74d6a4;
   --color-xmas-pine-deep: #0f3a2b;
+  /* Shades for the papers and foils, lit and shadowed. */
+  --color-xmas-gold-highlight: #fbe8b4;
+  --color-xmas-gold-shade: #d9b45c;
+  --color-xmas-gold-deep: #d4a94f;
+  --color-xmas-pine-shade: #1b5c44;
+  /* Wrapping paper: the present's halves, the wrapping lifted off an opened day, and Christmas Day's. */
+  --color-xmas-wrap: #45111f;
+  --color-xmas-wrap-light: #4a1424;
+  --color-xmas-wrap-dark: #3a0f1c;
+
+  /* Glows: gold lit from behind, and Level Up's orange for links to it. */
+  --text-shadow-gold: 0 0 0.5rem color-mix(in oklab, var(--color-xmas-gold) 35%, transparent);
+  --text-shadow-gold-bright: 0 0 0.6rem color-mix(in oklab, var(--color-xmas-gold) 60%, transparent);
+  --text-shadow-kiln: 0 0 0.5rem color-mix(in oklab, var(--color-kiln) 30%, transparent);
+  --text-shadow-kiln-bright: 0 0 0.6rem color-mix(in oklab, var(--color-kiln) 55%, transparent);
+  --shadow-gold-glow-sm: 0 0 0.6rem color-mix(in oklab, var(--color-xmas-gold) 55%, transparent);
+  --shadow-gold-glow-soft: 0 0 1.1rem -0.3rem color-mix(in oklab, var(--color-xmas-gold) 55%, transparent);
+  --shadow-gold-glow: 0 0 1.25rem color-mix(in oklab, var(--color-xmas-gold) 45%, transparent);
+  --shadow-gold-glow-lg: 0 0 1.75rem color-mix(in oklab, var(--color-xmas-gold) 70%, transparent);
+  --shadow-gold-ring:
+    0 0 0 1px var(--color-xmas-gold-soft), 0 0 0.7rem color-mix(in oklab, var(--color-xmas-gold) 75%, transparent);
+  --shadow-pine-glow: 0 0 0.9rem color-mix(in oklab, var(--color-xmas-pine) 35%, transparent);
 
   /* Custom transition properties */
   --transition-property-text: text-shadow;
 
   /* Custom text shadows */
-  --text-shadow-sm: #ca9cf2 0 0 0.25rem;
-  --text-shadow-md: #ca9cf2 0 0 0.45rem;
-  --text-shadow-lg: #ca9cf2 0 0 0.7rem;
+  --text-shadow-sm: var(--color-night-300) 0 0 0.25rem;
+  --text-shadow-md: var(--color-night-300) 0 0 0.45rem;
+  --text-shadow-lg: var(--color-night-300) 0 0 0.7rem;
 
   --drop-shadow-outline: 0 0 0.45rem;
 
@@ -122,12 +147,12 @@
   }
 
   .advent-star {
-    filter: drop-shadow(0 0 0.2rem rgb(243 210 126 / 0.75));
+    filter: drop-shadow(0 0 0.2rem color-mix(in oklab, var(--color-xmas-gold) 75%, transparent));
   }
 
   .advent-menu-link:hover .advent-star,
   .advent-menu-link:focus-visible .advent-star {
-    filter: drop-shadow(0 0 0.35rem rgb(243 210 126 / 0.95));
+    filter: drop-shadow(0 0 0.35rem color-mix(in oklab, var(--color-xmas-gold) 95%, transparent));
   }
 
   /* Advent presents. The newest day's card is wrapped until opened: the ribbon slips off, the paper parts on a
@@ -136,8 +161,8 @@
     position: absolute;
     inset-block: 0;
     width: 50.5%;
-    border: 1px solid rgb(243 210 126 / 0.28);
-    background-color: #45111f;
+    border: 1px solid color-mix(in oklab, var(--color-xmas-gold) 28%, transparent);
+    background-color: var(--color-xmas-wrap);
     background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.045) 0 0.5rem, transparent 0.5rem 1.25rem);
     transition:
       transform 520ms cubic-bezier(0.5, 0, 0.2, 1) 180ms,
@@ -158,8 +183,13 @@
 
   .advent-present-ribbon {
     position: absolute;
-    background: linear-gradient(90deg, #d9b45c, var(--color-xmas-gold) 30% 70%, #d9b45c);
-    box-shadow: 0 0 0.75rem rgb(243 210 126 / 0.3);
+    background: linear-gradient(
+      90deg,
+      var(--color-xmas-gold-shade),
+      var(--color-xmas-gold) 30% 70%,
+      var(--color-xmas-gold-shade)
+    );
+    box-shadow: 0 0 0.75rem color-mix(in oklab, var(--color-xmas-gold) 30%, transparent);
     transition: transform 380ms cubic-bezier(0.6, 0, 0.4, 1);
   }
 
@@ -175,7 +205,12 @@
     top: 50%;
     height: 1.25rem;
     translate: 0 -50%;
-    background: linear-gradient(180deg, #d9b45c, var(--color-xmas-gold) 30% 70%, #d9b45c);
+    background: linear-gradient(
+      180deg,
+      var(--color-xmas-gold-shade),
+      var(--color-xmas-gold) 30% 70%,
+      var(--color-xmas-gold-shade)
+    );
   }
 
   .advent-present-bow {
@@ -185,7 +220,15 @@
       opacity 320ms ease-out 100ms;
   }
 
+  /* The light inside the present, seen as the paper parts. */
   .advent-present-glow {
+    background: radial-gradient(
+      ellipse at center,
+      color-mix(in oklab, var(--color-xmas-gold-soft) 85%, transparent),
+      color-mix(in oklab, var(--color-xmas-gold) 35%, transparent) 35%,
+      color-mix(in oklab, var(--color-xmas-red) 12%, transparent) 65%,
+      transparent 80%
+    );
     opacity: 0.15;
     transition: opacity 500ms ease-out 200ms;
   }
@@ -253,8 +296,12 @@
   .advent-opened-paper {
     background-color: var(--color-xmas-pine-deep);
     background-image:
-      repeating-linear-gradient(135deg, rgb(116 214 164 / 0.09) 0 0.3rem, transparent 0.3rem 0.6rem),
-      linear-gradient(160deg, #1b5c44, var(--color-xmas-pine-deep) 70%);
+      repeating-linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--color-xmas-pine) 9%, transparent) 0 0.3rem,
+        transparent 0.3rem 0.6rem
+      ),
+      linear-gradient(160deg, var(--color-xmas-pine-shade), var(--color-xmas-pine-deep) 70%);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
   }
 
@@ -264,7 +311,7 @@
     background-color: var(--color-xmas-gold);
     background-image:
       repeating-linear-gradient(135deg, rgb(255 255 255 / 0.2) 0 0.3rem, transparent 0.3rem 0.6rem),
-      linear-gradient(160deg, #fbe8b4, var(--color-xmas-gold) 50%, #d4a94f);
+      linear-gradient(160deg, var(--color-xmas-gold-highlight), var(--color-xmas-gold) 50%, var(--color-xmas-gold-deep));
   }
 
   /* A sheen that sweeps across the foil once its wrapping is off. */
@@ -282,7 +329,7 @@
   /* An X post: a slightly darker panel with a gold ribbon of light along its top edge. */
   .advent-post {
     position: relative;
-    background-color: rgb(11 7 18 / 0.45);
+    background-color: color-mix(in oklab, var(--color-night-black) 45%, transparent);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
   }
 
@@ -297,22 +344,31 @@
   .advent-post::before,
   .advent-divider {
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgb(243 210 126 / 0.85), transparent);
-    filter: drop-shadow(0 0 0.25rem rgb(243 210 126 / 0.7));
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--color-xmas-gold) 85%, transparent),
+      transparent
+    );
+    filter: drop-shadow(0 0 0.25rem color-mix(in oklab, var(--color-xmas-gold) 70%, transparent));
   }
 
   /* An X post's line, from the avatar down to its link: quiet at the top, warming to gold toward the link. */
   .advent-thread-line {
-    background: linear-gradient(rgb(255 255 255 / 0.14), rgb(243 210 126 / 0.75));
-    filter: drop-shadow(0 0 3px rgb(243 210 126 / 0.35));
+    background: linear-gradient(rgb(255 255 255 / 0.14), color-mix(in oklab, var(--color-xmas-gold) 75%, transparent));
+    filter: drop-shadow(0 0 3px color-mix(in oklab, var(--color-xmas-gold) 35%, transparent));
   }
 
   /* Where the line meets the link: a dot lit from inside, its glow running back up the line. */
   .advent-thread-dot {
-    background: radial-gradient(circle, rgb(243 210 126 / 0.55), rgb(11 7 18) 75%);
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--color-xmas-gold) 55%, transparent),
+      var(--color-night-black) 75%
+    );
     box-shadow:
-      0 0 0.5rem rgb(243 210 126 / 0.55),
-      0 -0.4rem 0.6rem -0.2rem rgb(243 210 126 / 0.35);
+      0 0 0.5rem color-mix(in oklab, var(--color-xmas-gold) 55%, transparent),
+      0 -0.4rem 0.6rem -0.2rem color-mix(in oklab, var(--color-xmas-gold) 35%, transparent);
   }
 
   /* The days so far, strung together like fairy lights: a gold wire from one day's door down to the next, with a
@@ -324,7 +380,11 @@
     width: 1px;
     height: var(--advent-gap);
     pointer-events: none;
-    background: linear-gradient(rgb(243 210 126 / 0.18), rgb(243 210 126 / 0.6) 50%, rgb(243 210 126 / 0.18));
+    background: linear-gradient(
+      color-mix(in oklab, var(--color-xmas-gold) 18%, transparent),
+      color-mix(in oklab, var(--color-xmas-gold) 60%, transparent) 50%,
+      color-mix(in oklab, var(--color-xmas-gold) 18%, transparent)
+    );
     transform-origin: top;
   }
 
@@ -351,7 +411,7 @@
     height: 0.16rem;
     translate: -50% 0;
     border-radius: 1px;
-    background: rgb(243 210 126 / 0.55);
+    background: color-mix(in oklab, var(--color-xmas-gold) 55%, transparent);
   }
 
   @media (width >= 40rem) {
@@ -376,7 +436,7 @@
     border: var(--edge) solid rgb(255 255 255 / 0.09);
     border-top-width: 0;
     border-radius: 0 0 0.5rem 0.5rem;
-    background-color: rgb(11 7 18 / var(--tint));
+    background-color: color-mix(in oklab, var(--color-night-black) calc(var(--tint) * 100%), transparent);
   }
 
   .advent-layer-content {
@@ -390,7 +450,7 @@
     margin-top: 0.5rem;
     border-width: 1px;
     border-radius: 0.5rem;
-    background-color: rgb(11 7 18 / calc(0.5 * var(--fade)));
+    background-color: color-mix(in oklab, var(--color-night-black) calc(var(--fade) * 50%), transparent);
     border-color: rgb(255 255 255 / calc(0.09 * var(--fade)));
   }
 
@@ -607,12 +667,12 @@
      Advent of Building. */
   [data-accent] {
     --accent: var(--color-night-300);
-    --accent-glow: rgb(202 156 242 / 0.35);
+    --accent-glow: color-mix(in oklab, var(--color-night-300) 35%, transparent);
   }
 
   [data-accent="gold"] {
     --accent: var(--color-xmas-gold-soft);
-    --accent-glow: rgb(243 210 126 / 0.4);
+    --accent-glow: color-mix(in oklab, var(--color-xmas-gold) 40%, transparent);
   }
 
   .page-header,
@@ -955,10 +1015,10 @@
 @keyframes advent-fresh-glow {
   0%,
   100% {
-    box-shadow: 0 0 0.25rem rgb(243 210 126 / 0.35);
+    box-shadow: 0 0 0.25rem color-mix(in oklab, var(--color-xmas-gold) 35%, transparent);
   }
   50% {
-    box-shadow: 0 0 0.6rem rgb(243 210 126 / 0.8);
+    box-shadow: 0 0 0.6rem color-mix(in oklab, var(--color-xmas-gold) 80%, transparent);
   }
 }
 
@@ -1018,7 +1078,7 @@
   35% {
     box-shadow:
       0 0 0 2px var(--color-xmas-gold),
-      0 0 1.25rem rgb(243 210 126 / 0.7);
+      0 0 1.25rem color-mix(in oklab, var(--color-xmas-gold) 70%, transparent);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;

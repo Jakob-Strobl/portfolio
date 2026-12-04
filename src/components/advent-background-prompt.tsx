@@ -25,7 +25,7 @@ export default function AdventBackgroundPrompt(props: { day: number }) {
     <Show when={shows()}>
       <A
         href={TESSELLATION_DAY_PATH}
-        class="advent-prompt group relative mt-4 inline-flex items-center gap-2 rounded-full border border-xmas-gold/45 bg-night-black/75 py-1.5 pr-4 pl-3 text-sm font-medium text-xmas-gold-soft shadow-[0_0_1.1rem_-0.3rem_rgb(243_210_126/0.55)] backdrop-blur-sm transition-colors duration-300 hover:border-xmas-gold/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold"
+        class="advent-prompt group relative mt-4 inline-flex items-center gap-2 rounded-full border border-xmas-gold/45 bg-night-black/75 py-1.5 pr-4 pl-3 text-sm font-medium text-xmas-gold-soft shadow-gold-glow-soft backdrop-blur-sm transition-colors duration-300 hover:border-xmas-gold/80 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold"
       >
         {/* The bubble's tail, pointing up at the words about the background. */}
         <span

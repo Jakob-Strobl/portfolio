@@ -27,7 +27,7 @@ export default function IsomorphicBackground(props: {
   const layers = () => props.layers ?? [{ id: 0, config: props.config, visible: () => true }];
 
   return (
-    <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#130d20]" aria-hidden="true">
+    <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-night-page" aria-hidden="true">
       <For each={layers()}>
         {(layer) => (
           <div

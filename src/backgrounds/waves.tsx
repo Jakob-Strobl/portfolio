@@ -59,7 +59,7 @@ export default function WebGlBackground(props: WavesBackgroundProps) {
       aria-hidden="true"
       class="fade-in pointer-events-none absolute inset-y-0 left-0 block h-full w-screen"
       style={{
-        "background-color": "#130d20",
+        "background-color": "var(--color-night-page)",
         opacity: isReady() ? "1" : "0",
       }}
     />

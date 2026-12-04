@@ -30,13 +30,13 @@ const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: s
   },
   // The wrapping an opened day's door wore, lifted off as the page loads.
   lid: {
-    box: "border-xmas-gold/60 bg-[#4a1424]",
+    box: "border-xmas-gold/60 bg-xmas-wrap-light",
     ribbon: "bg-xmas-gold",
     knot: "bg-xmas-gold-soft",
     number: "text-white",
   },
   finale: {
-    box: "border-xmas-red/55 bg-[#3a0f1c]",
+    box: "border-xmas-red/55 bg-xmas-wrap-dark",
     ribbon: "bg-xmas-gold/70",
     knot: "bg-xmas-gold shadow-[0_0_6px_var(--color-xmas-gold)]",
     number: "text-xmas-gold-soft",

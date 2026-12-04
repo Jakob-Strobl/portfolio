@@ -47,9 +47,9 @@ function EntryDoor(props: { entry: AdventDay; isLatest: boolean; openingDelayMs:
       style={lidDelayStyle(props.openingDelayMs)}
       class="relative flex size-14 shrink-0 flex-col items-center justify-center rounded-lg border leading-none tabular-nums transition-[border-color,box-shadow] duration-300 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-xmas-gold sm:size-16"
       classList={{
-        "advent-gold-paper border-xmas-gold-soft/80 text-night-900 shadow-[0_0_1.25rem_rgb(243_210_126/0.45)] hover:shadow-[0_0_1.75rem_rgb(243_210_126/0.7)]":
+        "advent-gold-paper border-xmas-gold-soft/80 text-night-900 shadow-gold-glow hover:shadow-gold-glow-lg":
           props.isLatest,
-        "advent-opened-paper border-xmas-pine/45 text-white hover:border-xmas-pine hover:shadow-[0_0_0.9rem_rgb(116_214_164/0.35)]":
+        "advent-opened-paper border-xmas-pine/45 text-white hover:border-xmas-pine hover:shadow-pine-glow":
           !props.isLatest,
       }}
     >
@@ -123,10 +123,7 @@ function Present(props: { day: number; controls: string; onOpen: () => void }) {
         class="advent-present group relative block h-40 w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-xmas-gold sm:h-48"
       >
         {/* The light inside, seen as the paper parts. */}
-        <span
-          aria-hidden="true"
-          class="advent-present-glow absolute inset-0 rounded-[inherit] bg-[radial-gradient(ellipse_at_center,rgb(248_230_184/0.85),rgb(243_210_126/0.35)_35%,rgb(232_89_111/0.12)_65%,transparent_80%)]"
-        />
+        <span aria-hidden="true" class="advent-present-glow absolute inset-0 rounded-[inherit]" />
         {/* Two halves of the wrapping paper, which slide apart. */}
         <span aria-hidden="true" class="advent-present-paper advent-present-paper-left" />
         <span aria-hidden="true" class="advent-present-paper advent-present-paper-right" />

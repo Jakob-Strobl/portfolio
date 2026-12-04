@@ -120,9 +120,9 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                             classList={{
                               // Until today's present is opened, its tile glows on and off.
                               "advent-tile-fresh": isFresh(),
-                              "advent-gold-paper advent-tile-present border-xmas-gold-soft/80 text-night-900 group-data-active:shadow-[0_0_0_1px_var(--color-xmas-gold-soft),0_0_0.7rem_rgb(243_210_126/0.75)]":
+                              "advent-gold-paper advent-tile-present border-xmas-gold-soft/80 text-night-900 group-data-active:shadow-gold-ring":
                                 isLatest,
-                              "advent-opened-paper border-xmas-pine/45 text-white/90 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]":
+                              "advent-opened-paper border-xmas-pine/45 text-white/90 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:shadow-gold-glow-sm":
                                 !isLatest,
                             }}
                           >
@@ -155,7 +155,7 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                       data-active={isActive()}
                       aria-label={`Day ${day}, opens ${getAdventLongDate(day)}`}
                       onClick={() => scrollToAdventDay(day)}
-                      class={`${tileClass} advent-tile-shake cursor-pointer data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]`}
+                      class={`${tileClass} advent-tile-shake cursor-pointer data-active:shadow-gold-glow-sm`}
                     >
                       <AdventPresentTile
                         day={day}

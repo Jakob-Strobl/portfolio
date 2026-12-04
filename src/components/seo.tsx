@@ -94,6 +94,7 @@ export default function Seo(props: SeoProps) {
           <Meta name="twitter:description" content={description()} />
           <Meta name="twitter:image" content={image()} />
           <Meta name="twitter:image:alt" content={imageAlt()} />
+          {/* The theme's --color-night-page, written out: a meta tag can't read CSS variables. */}
           <Meta name="theme-color" content="#130d20" />
         </>
       )}

@@ -113,7 +113,7 @@ export default function Contact() {
                     href="https://lvlup.software"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(242_128_76/0.3)] hover:decoration-kiln hover:[text-shadow:0_0_0.6rem_rgb(242_128_76/0.55)]"
+                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 text-shadow-kiln hover:decoration-kiln hover:text-shadow-kiln-bright"
                   >
                     Level Up Software
                   </a>
@@ -209,7 +209,7 @@ export default function Contact() {
                     A lot of it happens in public, like {/* In Advent of Building's own gold. */}
                     <A
                       href={ADVENT_PATH}
-                      class="font-medium whitespace-nowrap text-xmas-gold-soft underline decoration-xmas-gold/50 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(243_210_126/0.35)] hover:decoration-xmas-gold hover:[text-shadow:0_0_0.6rem_rgb(243_210_126/0.6)]"
+                      class="font-medium whitespace-nowrap text-xmas-gold-soft underline decoration-xmas-gold/50 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 text-shadow-gold hover:decoration-xmas-gold hover:text-shadow-gold-bright"
                     >
                       Advent of Building
                     </A>
