@@ -16,7 +16,7 @@ import { ADVENT_PATH } from "~/data/advent-of-building";
 const HANDLE = "hey";
 const DOMAIN = "jstrobl.dev";
 
-const LABEL_CLASS = "text-sm font-semibold tracking-[0.16em] text-white/50 uppercase";
+const LABEL_CLASS = "text-sm font-semibold tracking-[0.16em] text-night-300/85 uppercase";
 
 const ROW_CLASS =
   "group flex items-center gap-4 rounded-xl border border-white/10 bg-white/3 px-4 py-3.5 transition-colors duration-300 hover:border-night-300/50 hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-night-300";
@@ -107,8 +107,17 @@ export default function Contact() {
                 />
                 <h2 class="text-2xl leading-tight font-medium text-white sm:self-end sm:text-3xl">Hi, I'm Jakob.</h2>
                 <p class="col-span-2 max-w-prose sm:col-span-1 sm:col-start-2 sm:self-start">
-                  I co-founded Level Up Software, where I'm the visual half: I design interactive design languages and
-                  connect software with the people using it.
+                  I co-founded {/* In Level Up's own orange. */}
+                  <a
+                    href="https://lvlup.software"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(240_100_40/0.3)] hover:decoration-kiln hover:[text-shadow:0_0_0.6rem_rgb(240_100_40/0.55)]"
+                  >
+                    Level Up Software
+                  </a>
+                  , where I'm the visual half: I design interactive design languages and connect software with the
+                  people using it.
                 </p>
               </div>
               <div class="flex flex-col gap-4 md:col-start-2 md:row-start-2">
@@ -189,9 +198,9 @@ export default function Contact() {
                 <section class="flex flex-col gap-3">
                   <h2 class={LABEL_CLASS}>What I build</h2>
                   <p>
-                    I make games, AI benchmarks and simulations, dev tools, and web apps. The web apps are{" "}
-                    <span class="font-medium text-night-300">privacy-first</span> and push back on the dark patterns of
-                    the web.
+                    I build <span class="font-medium text-night-300">privacy-first</span> web apps that push back on the
+                    dark patterns of the web. I also make games, AI benchmarks and simulations, and dev tools, on my own
+                    and at work.
                   </p>
                   <p>
                     A lot of it happens in public, like {/* In Advent of Building's own gold. */}

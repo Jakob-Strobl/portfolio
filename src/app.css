@@ -38,6 +38,9 @@
   --color-night-white: #fdfbfe;
 
   /* Advent of Building: Christmas accents, tuned to glow against the night palette. */
+  /* Level Up Software's brand orange ("kiln"), for links to it. */
+  --color-kiln: #f06428;
+
   --color-xmas-gold: #f3d27e;
   --color-xmas-gold-soft: #f8e6b8;
   --color-xmas-red: #e8596f;

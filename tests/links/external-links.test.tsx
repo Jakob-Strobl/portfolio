@@ -131,6 +131,13 @@ describe("External Links", () => {
       expect(page.getByText("Hi, I'm Jakob.")).toBeInTheDocument();
     });
 
+    it("links Level Up Software in a new tab", async () => {
+      const page = await renderContactPage();
+      const levelUp = page.getByRole("link", { name: "Level Up Software" });
+      expect(levelUp).toHaveAttribute("href", "https://lvlup.software");
+      expect(levelUp).toHaveAttribute("target", "_blank");
+    });
+
     it("LinkedIn link has visible label", async () => {
       const page = await renderContactPage();
       expect(page.getByText("LinkedIn")).toBeInTheDocument();
