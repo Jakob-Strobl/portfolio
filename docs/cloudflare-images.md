@@ -35,21 +35,8 @@ gallery/{collection}/{slug}.jpg
 
 Example: `gallery/korea-seoul/seoul-alley.jpg`
 
-## Testing transforms on preview deployments
+## Testing images locally
 
-Image Transformations go through `jstrobl.dev/cdn-cgi/image/...`. If Hotlink Protection is
-enabled on the zone, requests from non-`jstrobl.dev` origins (e.g. Cloudflare Pages preview
-URLs like `*.portfolio-7m9.pages.dev`) will be blocked with a 403.
-
-To allow preview environments to load transformed images, create a **Configuration Rule** in
-the Cloudflare dashboard:
-
-1. **Dashboard > jstrobl.dev > Rules > Configuration Rules > Create Rule**
-2. **If:** Referer contains `portfolio-7m9.pages.dev`
-3. **Then:** Hotlink Protection = Off
-
-This scopes the bypass to preview deployments only. Production at `jstrobl.dev` is unaffected
-since the referer matches the zone.
-
-In local dev (`bun run dev`), transforms are skipped automatically — all variants serve
-the raw R2 URL so images load without needing Cloudflare's edge.
+Use `bun run dev` to test gallery images locally. The local server loads the original images from R2.
+To test Image Transformations, make sure that a gallery image loads from `jstrobl.dev/cdn-cgi/image/` after deployment.
+See the [deployment runbook](deployment.md) for the production workflow.

@@ -8,6 +8,12 @@
 - `bun run test-watch` - Run tests in watch mode
 - `bun vitest run tests/example.test.tsx` - Run single test file
 - `bun run pretty-check` / `bun run prettify` - Check/fix formatting
+- `bun run verify` - Check formatting, run the tests, and build. Run this before opening a PR.
+
+## Deployment
+
+Read [the deployment runbook](docs/deployment.md) before changing workflow triggers, release steps, or production credentials.
+Use a branch and a squash-merged PR for changes to `main`. Pull requests rely on local verification.
 
 ## Code Style
 
