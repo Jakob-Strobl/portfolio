@@ -272,6 +272,22 @@ describe("Advent of Building calendar", () => {
 });
 
 describe("Advent data", () => {
+  it("gives every day one YouTube Short and one X post, or a still while they're on the way", () => {
+    for (const entry of ADVENT_DAYS) {
+      if (entry.videos.length === 0) {
+        expect(entry.still, `Day ${entry.day} has no posts and no still`).toBeDefined();
+        continue;
+      }
+      const shorts = entry.videos.filter((video) => video.platform === "youtube");
+      const posts = entry.videos.filter((video) => video.platform === "x");
+      expect(shorts, `Day ${entry.day} needs one YouTube Short`).toHaveLength(1);
+      expect(posts, `Day ${entry.day} needs one X post`).toHaveLength(1);
+      expect(shorts[0].href).toMatch(/^https:\/\/youtube\.com\/shorts\/[\w-]{11}$/);
+      expect(posts[0].href).toMatch(/^https:\/\/x\.com\/\w+\/status\/\d+$/);
+      expect(posts[0].text?.trim(), `Day ${entry.day} needs its X post's text`).toBeTruthy();
+    }
+  });
+
   it("matches day segments to published days", () => {
     expect(findAdventDay("day-1")?.title).toBe("Voxel terrain study: blocky to natural");
     expect(findAdventDay("day-01")?.day).toBe(1);
