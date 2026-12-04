@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.13.0...v0.14.0) (2026-12-04)
+
+
+### Features
+
+* **home:** add a button that shows only the background, with a note on how to bring the menu back ([31e03b7](https://github.com/Jakob-Strobl/portfolio/commit/31e03b790880c804457609332cd5922490a9eeb4))
+* **seo:** refresh the link preview with today's home menu ([31e03b7](https://github.com/Jakob-Strobl/portfolio/commit/31e03b790880c804457609332cd5922490a9eeb4))
+
+
+### Content
+
+* **advent:** add Day 3's YouTube Short and X post, "Living glass: a procedural background" ([31e03b7](https://github.com/Jakob-Strobl/portfolio/commit/31e03b790880c804457609332cd5922490a9eeb4))
+
 ## [0.13.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.12.6...v0.13.0) (2026-12-04)
 
 
