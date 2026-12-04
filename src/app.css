@@ -303,15 +303,16 @@
 
   /* An X post's line, from the avatar down to its link: quiet at the top, warming to gold toward the link. */
   .advent-thread-line {
-    background: linear-gradient(rgb(255 255 255 / 0.1), rgb(243 210 126 / 0.55));
+    background: linear-gradient(rgb(255 255 255 / 0.14), rgb(243 210 126 / 0.75));
+    filter: drop-shadow(0 0 3px rgb(243 210 126 / 0.35));
   }
 
-  /* Where the line meets the link: a dot lit softly from inside, a faint glow running back up the line. */
+  /* Where the line meets the link: a dot lit from inside, its glow running back up the line. */
   .advent-thread-dot {
-    background: radial-gradient(circle, rgb(243 210 126 / 0.4), rgb(11 7 18) 75%);
+    background: radial-gradient(circle, rgb(243 210 126 / 0.55), rgb(11 7 18) 75%);
     box-shadow:
-      0 0 0.3rem rgb(243 210 126 / 0.35),
-      0 -0.3rem 0.45rem -0.2rem rgb(243 210 126 / 0.25);
+      0 0 0.5rem rgb(243 210 126 / 0.55),
+      0 -0.4rem 0.6rem -0.2rem rgb(243 210 126 / 0.35);
   }
 
   /* The days so far, strung together like fairy lights: a gold wire from one day's door down to the next, with a

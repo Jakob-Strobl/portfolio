@@ -179,9 +179,9 @@ function XPostCard(props: { video: AdventVideoLink }) {
       </figcaption>
       {/* A line from the avatar past the post's words to a dot beside the link on to X: the next post in a thread,
           or the post itself. */}
-      <span aria-hidden="true" class="col-start-1 row-span-2 row-start-2 flex flex-col items-center pt-1.5 pb-[13px]">
-        <span class="advent-thread-line w-px flex-1" />
-        <span class="advent-thread-dot size-2.5 shrink-0 rounded-full border border-xmas-gold/60" />
+      <span aria-hidden="true" class="col-start-1 row-span-2 row-start-2 flex flex-col items-center pt-1.5 pb-3">
+        <span class="advent-thread-line w-0.5 flex-1 rounded-t-full" />
+        <span class="advent-thread-dot size-3 shrink-0 rounded-full border border-xmas-gold/75" />
       </span>
       <Show when={props.video.text}>
         {(text) => (
