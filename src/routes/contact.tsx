@@ -1,4 +1,5 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import Copy from "lucide-solid/icons/copy";
 import Mail from "lucide-solid/icons/mail";
 import { createSignal } from "solid-js";
 import type { JSX } from "solid-js";
@@ -16,8 +17,11 @@ const DOMAIN = "jstrobl.dev";
 const ROW_CLASS =
   "group flex items-center gap-4 rounded-xl border border-white/10 bg-white/3 px-4 py-3.5 transition-colors duration-300 hover:border-night-300/50 hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-night-300";
 
-/** One way to reach me: an icon, the place, where to find me there, and an arrow where it leaves the site. */
-function ContactRow(props: { icon: JSX.Element; label: string; detail: JSX.Element; external?: boolean }) {
+/**
+ * One way to reach me: an icon, the place, where to find me there, and what clicking does: an arrow where it leaves
+ * the site, or a copy mark.
+ */
+function ContactRow(props: { icon: JSX.Element; label: string; detail: JSX.Element; action: "external" | "copy" }) {
   return (
     <>
       <span class="flex size-10 shrink-0 items-center justify-center">{props.icon}</span>
@@ -25,11 +29,17 @@ function ContactRow(props: { icon: JSX.Element; label: string; detail: JSX.Eleme
         <span class="text-lg leading-6 text-white">{props.label}</span>
         <span class="truncate text-sm text-white/60">{props.detail}</span>
       </span>
-      {props.external && (
+      {props.action === "external" ? (
         <ArrowUpRight
           size={18}
           aria-hidden="true"
           class="shrink-0 text-white/40 transition-[color,translate] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-night-300"
+        />
+      ) : (
+        <Copy
+          size={17}
+          aria-hidden="true"
+          class="shrink-0 text-white/40 transition-colors duration-300 group-hover:text-night-300"
         />
       )}
     </>
@@ -75,12 +85,13 @@ export default function Contact() {
               </div>
               <div class="flex flex-col gap-3">
                 <h2 class="text-sm font-semibold tracking-[0.16em] text-white/50 uppercase">Contact me directly</h2>
-                <a
-                  class={`relative ${ROW_CLASS}`}
-                  href={`mailto:${HANDLE}@${DOMAIN}`}
-                  onclick={clickEmailHandler}
-                  title="Email Jakob Strobl"
-                  aria-label="Email Jakob Strobl"
+                {/* Copies the address rather than opening a mail app the visitor may not use. */}
+                <button
+                  type="button"
+                  class={`relative w-full cursor-pointer text-left ${ROW_CLASS}`}
+                  onClick={clickEmailHandler}
+                  title="Copy my email address"
+                  aria-label={`Copy my email address, ${HANDLE} at ${DOMAIN}`}
                 >
                   <ContactRow
                     icon={<Mail size={26} aria-hidden="true" class="text-night-300" />}
@@ -90,16 +101,17 @@ export default function Contact() {
                         {HANDLE}
                         <span class="text-white/40"> at </span>
                         {DOMAIN}
-                        <span class="text-white/40"> · copies on click</span>
+                        <span class="text-white/40"> · click to copy</span>
                       </>
                     }
+                    action="copy"
                   />
                   {showClipboardBubble() != undefined && (
                     <NotifyBubble offset={{ x: 0, y: -8 }} originEvent={showClipboardBubble()}>
                       <p>Copied to clipboard!</p>
                     </NotifyBubble>
                   )}
-                </a>
+                </button>
                 <div id="github">
                   <a
                     class={ROW_CLASS}
@@ -111,7 +123,7 @@ export default function Contact() {
                       icon={<img class="h-9 w-auto" src="/images/Github-octocat.png" alt="" width="257" height="250" />}
                       label="GitHub"
                       detail="Jakob-Strobl"
-                      external
+                      action="external"
                     />
                   </a>
                 </div>
@@ -134,7 +146,7 @@ export default function Contact() {
                       }
                       label="LinkedIn"
                       detail="jakob-strobl"
-                      external
+                      action="external"
                     />
                   </a>
                 </div>

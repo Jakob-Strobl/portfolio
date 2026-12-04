@@ -1,4 +1,4 @@
-import { render } from "@solidjs/testing-library";
+import { fireEvent, render } from "@solidjs/testing-library";
 import { Router, Route, MemoryRouter, createMemoryHistory } from "@solidjs/router";
 import Home from "../../src/routes/index";
 import Contact from "../../src/routes/contact";
@@ -108,6 +108,20 @@ describe("External Links", () => {
       const linkedinSection = page.container.querySelector("#linkedin");
       const linkedinLink = linkedinSection?.querySelector("a");
       expect(linkedinLink).toHaveAttribute("target", "_blank");
+    });
+
+    it("copies the email address instead of opening a mail app", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+      try {
+        const page = await renderContactPage();
+
+        expect(page.container.querySelector('a[href^="mailto:"]')).not.toBeInTheDocument();
+        fireEvent.click(page.getByRole("button", { name: /Copy my email address/ }));
+        expect(writeText).toHaveBeenCalledWith("hey@jstrobl.dev");
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it("LinkedIn link has visible label", async () => {
