@@ -263,19 +263,46 @@ const LIGHT_COLORS = [
   "var(--color-xmas-gold-soft)",
 ];
 
-/**
- * The lights along the line before the days to come, across its middle where the line is bright. Most hang down;
- * every third points up, as on a strand clipped along a ledge, and each leans its own way.
- */
-const DIVIDER_LIGHTS = Array.from({ length: 25 }, (_, index) => {
-  const lean = (index % 2 ? 1 : -1) * (10 + (index % 4) * 4);
-  return {
-    index,
-    x: 6 + (index * 88) / 24,
-    fromMiddle: Math.abs(index - 12),
-    tilt: `${index % 3 === 1 ? 180 + lean : lean}deg`,
+/** A fixed, irregular sequence in [0, 1) (mulberry32): the same on the server and in the browser. */
+function seededScatter(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-});
+}
+
+const DIVIDER_LIGHT_COUNT = 25;
+
+/**
+ * The lights along the line before the days to come, across its middle where the line is bright, clipped on as a
+ * strand would be by hand: unevenly spaced, most hanging down and some pointing up, each leaning its own way and
+ * sitting a touch higher or lower. Never more than three down or two up in a row, and no two neighbours share a color.
+ */
+const DIVIDER_LIGHTS = (() => {
+  const next = seededScatter(1225);
+  const lights = [];
+  let run = { up: false, length: 0 };
+  let color = 0;
+  for (let index = 0; index < DIVIDER_LIGHT_COUNT; index++) {
+    const wantsUp = next() < 0.38;
+    const up = run.length >= (run.up ? 2 : 3) ? !run.up : wantsUp;
+    run = up === run.up ? { up, length: run.length + 1 } : { up, length: 1 };
+    color = (color + 1 + Math.floor(next() * (LIGHT_COLORS.length - 1))) % LIGHT_COLORS.length;
+    const lean = (next() < 0.5 ? -1 : 1) * (4 + next() * 28);
+    lights.push({
+      index,
+      x: (6 + (index * 88) / (DIVIDER_LIGHT_COUNT - 1) + (next() - 0.5) * 2.4).toFixed(2),
+      at: `${(0.24 + next() * 0.12).toFixed(3)}rem`,
+      tilt: `${(up ? 180 : 0) + Math.round(lean)}deg`,
+      color: LIGHT_COLORS[color],
+      fromMiddle: Math.abs(index - (DIVIDER_LIGHT_COUNT - 1) / 2),
+    });
+  }
+  return lights;
+})();
 
 /** How many lights hang in each gap between days, in turn, so no two neighbouring gaps look alike. */
 const LIGHTS_PER_GAP = [2, 3, 1, 3, 2, 1];
@@ -365,9 +392,9 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
                 classList={{ "max-sm:hidden": light.index % 2 === 1 }}
                 style={{
                   left: `${light.x}%`,
-                  "--at": "0.3rem",
+                  "--at": light.at,
                   "--tilt": light.tilt,
-                  "--light": LIGHT_COLORS[light.index % LIGHT_COLORS.length],
+                  "--light": light.color,
                   "--n": String(light.fromMiddle),
                 }}
               />
