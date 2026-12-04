@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/Jakob-Strobl/portfolio/compare/v0.14.1...v0.14.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **seo:** recapture the link preview with the row's new order ([#139](https://github.com/Jakob-Strobl/portfolio/issues/139)) ([2e5c974](https://github.com/Jakob-Strobl/portfolio/commit/2e5c974fac79d32081331a6bba02682f26484d12))
+
 ## [0.14.1](https://github.com/Jakob-Strobl/portfolio/compare/v0.14.0...v0.14.1) (2026-12-04)
 
 
