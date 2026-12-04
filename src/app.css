@@ -154,6 +154,37 @@
     opacity: 0 !important;
   }
 
+  /* The note on how to bring the menu back: an iridescent edge in the site's colors, over a dark pill, with a glow
+     tinted violet one side and pine the other. As it appears, the colors sweep round once and the glow swells, so it's
+     noticed and read. */
+  .background-only-hint {
+    border: 1px solid transparent;
+    background:
+      linear-gradient(
+          color-mix(in oklab, var(--color-night-900) 90%, transparent),
+          color-mix(in oklab, var(--color-night-900) 90%, transparent)
+        )
+        padding-box,
+      conic-gradient(
+          from var(--hint-angle),
+          var(--color-night-300),
+          var(--color-xmas-pine),
+          var(--color-xmas-gold),
+          var(--color-xmas-red),
+          var(--color-night-300)
+        )
+        border-box;
+    box-shadow:
+      -0.5rem 0 1rem -0.5rem color-mix(in oklab, var(--color-night-300) 55%, transparent),
+      0.5rem 0 1rem -0.5rem color-mix(in oklab, var(--color-xmas-pine) 45%, transparent);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .background-only-hint[data-shown] {
+      animation: background-only-hint-in 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  }
+
   /* Advent of Building: one warm, seasonal accent in an otherwise violet menu. */
   .advent-menu-link:hover,
   .advent-menu-link:focus-visible {
@@ -1097,5 +1128,21 @@
   }
   100% {
     box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* The angle the note's iridescent edge starts from, registered so it can turn smoothly. */
+@property --hint-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes background-only-hint-in {
+  from {
+    --hint-angle: -360deg;
+    box-shadow:
+      -0.75rem 0 1.75rem -0.25rem color-mix(in oklab, var(--color-night-300) 80%, transparent),
+      0.75rem 0 1.75rem -0.25rem color-mix(in oklab, var(--color-xmas-pine) 70%, transparent);
   }
 }

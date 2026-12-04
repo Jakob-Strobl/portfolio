@@ -3,7 +3,7 @@ import { createSignal, onCleanup } from "solid-js";
 import type { Accessor } from "solid-js";
 
 /** How long the way back stays on screen before it fades, leaving only the background. */
-const HINT_MS = 3500;
+const HINT_MS = 4500;
 
 type Way = "click" | "tap" | "key";
 
@@ -105,13 +105,17 @@ export function BackgroundOnlyButton(props: {
   );
 }
 
-/** The way back, at the foot of the screen while the page is hidden. Read out as it appears. */
+/**
+ * The way back, at the foot of the screen while the page is hidden. Its iridescent edge sweeps round once as it
+ * appears, so it's seen, and it's read out.
+ */
 export function BackgroundOnlyHint(props: { hint: string; shown: boolean }) {
   return (
     <div class="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex justify-center px-4">
       <p
         role="status"
-        class="rounded-full border border-white/15 bg-night-900/90 px-4 py-2 text-sm text-gray-200 shadow-2xl shadow-black/50 backdrop-blur-xl transition-opacity duration-500 ease-out"
+        data-shown={props.shown ? "" : undefined}
+        class="background-only-hint rounded-full px-4 py-2 text-sm text-gray-200 backdrop-blur-xl transition-opacity duration-500 ease-out"
         classList={{ "opacity-100": props.shown, "opacity-0": !props.shown }}
       >
         {props.hint}
