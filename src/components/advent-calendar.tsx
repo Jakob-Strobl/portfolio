@@ -176,6 +176,40 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
     focusTimer = window.setTimeout(() => heading?.focus({ preventScroll: true }), GIFT_UNWRAP_MS);
   };
 
+  const header = () => (
+    <div class="flex items-center gap-4 [grid-area:header] sm:gap-5">
+      {/* The door's wrapping lifts off once the card's content has faded in. */}
+      <EntryDoor entry={props.entry} isLatest={isLatest} openingDelayMs={entranceDelay(props.index) + 750} />
+      {/* The teaser and the real heading share one cell and cross-fade. */}
+      <div class="grid min-w-0 flex-1 [grid-template-areas:'heading']">
+        <Show when={isLatest}>
+          <div inert={!isWrapped() || undefined} class="advent-gift-teaser self-center [grid-area:heading]">
+            <p class="text-sm font-medium tracking-wide text-xmas-gold">{getAdventLongDate(props.entry.day)}</p>
+            <p id={teaserId} class="mt-1 text-2xl leading-tight font-medium tracking-tight sm:text-4xl">
+              A new present is ready
+            </p>
+          </div>
+        </Show>
+        <div inert={isWrapped() || undefined} class="advent-gift-heading self-center [grid-area:heading]">
+          <p class="advent-reveal flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium tracking-wide text-xmas-pine">
+            <AdventProjectLabel project={props.entry.project} spoiler={props.entry.spoiler} />
+          </p>
+          <h2
+            id={headingId}
+            ref={heading}
+            tabIndex={-1}
+            style={{ "--i": "1" }}
+            class="advent-reveal mt-1 leading-tight font-medium tracking-tight text-white outline-none"
+            classList={{ "text-2xl sm:text-4xl": isLatest, "text-2xl sm:text-3xl": !isLatest }}
+          >
+            <span class="sr-only">Day {props.entry.day}: </span>
+            {props.entry.title}
+          </h2>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <li id={entryId} {...{ [PAGE_SECTION_ATTRIBUTE]: props.entry.day }} class={PAGE_ANCHOR_SCROLL_MARGIN}>
       <Shadow
@@ -190,39 +224,10 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
           data-unwrapped={isLatest && props.gift.unwrapped() ? "" : undefined}
           class="advent-gift"
         >
-          <div class="flex items-center gap-4 sm:gap-5">
-            {/* The door's wrapping lifts off once the card's content has faded in. */}
-            <EntryDoor entry={props.entry} isLatest={isLatest} openingDelayMs={entranceDelay(props.index) + 750} />
-            {/* The teaser and the real heading share one cell and cross-fade. */}
-            <div class="grid min-w-0 flex-1 [grid-template-areas:'heading']">
-              <Show when={isLatest}>
-                <div inert={!isWrapped() || undefined} class="advent-gift-teaser self-center [grid-area:heading]">
-                  <p class="text-sm font-medium tracking-wide text-xmas-gold">{getAdventLongDate(props.entry.day)}</p>
-                  <p id={teaserId} class="mt-1 text-2xl leading-tight font-medium tracking-tight sm:text-4xl">
-                    A new present is ready
-                  </p>
-                </div>
-              </Show>
-              <div inert={isWrapped() || undefined} class="advent-gift-heading self-center [grid-area:heading]">
-                <p class="advent-reveal flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium tracking-wide text-xmas-pine">
-                  <AdventProjectLabel project={props.entry.project} spoiler={props.entry.spoiler} />
-                </p>
-                <h2
-                  id={headingId}
-                  ref={heading}
-                  tabIndex={-1}
-                  style={{ "--i": "1" }}
-                  class="advent-reveal mt-1 leading-tight font-medium tracking-tight text-white outline-none"
-                  classList={{ "text-2xl sm:text-4xl": isLatest, "text-2xl sm:text-3xl": !isLatest }}
-                >
-                  <span class="sr-only">Day {props.entry.day}: </span>
-                  {props.entry.title}
-                </h2>
-              </div>
-            </div>
-          </div>
-
-          <Show when={isLatest} fallback={<AdventDayBody entry={props.entry} />}>
+          {/* The newest day's title spans the card, over its present; an earlier day's heads the column of words
+              beside its video. */}
+          <Show when={isLatest} fallback={<AdventDayBody entry={props.entry} header={header} />}>
+            {header()}
             <Fold open={state() !== "open"}>
               <Present day={props.entry.day} controls={contentId} onOpen={open} />
             </Fold>

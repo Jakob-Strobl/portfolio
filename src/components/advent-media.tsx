@@ -1,6 +1,6 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import type { Accessor } from "solid-js";
+import type { Accessor, JSX } from "solid-js";
 
 import {
   type AdventDay,
@@ -228,25 +228,34 @@ function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
 
 /**
  * A day's words and media. On wider screens the summary and the X post read down one column while the video stands
- * beside them, so the text fills the video's height; on phones they stack as summary, video, post. `showMedia`
- * holds the video back, for a present that hasn't been unwrapped yet.
+ * beside them, so the text fills the video's height; on phones they stack as summary, video, post. A `header` (the
+ * day's door and title) heads the column, so the video starts level with it. `showMedia` holds the video back, for a
+ * present that hasn't been unwrapped yet.
  */
-export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boolean }) {
+export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boolean; header?: () => JSX.Element }) {
   const youtube = () => props.entry.videos.find((video) => video.platform === "youtube");
   const posts = () => props.entry.videos.filter((video) => video.platform === "x");
   const hasMedia = () => youtube() != null || props.entry.still != null;
+  const headed = props.header != null;
 
   return (
     <div
-      class="mt-4 grid gap-5 [grid-template-areas:'summary'_'media'_'posts']"
+      class="grid gap-5"
       classList={{
-        "md:grid-rows-[auto_1fr] md:gap-x-8 md:[grid-template-areas:'summary_media'_'posts_media']": hasMedia(),
+        "mt-4 [grid-template-areas:'summary'_'media'_'posts']": !headed,
+        "md:grid-rows-[auto_1fr] md:gap-x-8 md:[grid-template-areas:'summary_media'_'posts_media']":
+          !headed && hasMedia(),
+        // With the day's heading on top of the words, the video runs from the top of the card beside them all.
+        "[grid-template-areas:'header'_'summary'_'media'_'posts']": headed,
+        "md:grid-rows-[auto_auto_1fr] md:gap-x-8 md:[grid-template-areas:'header_media'_'summary_media'_'posts_media']":
+          headed && hasMedia(),
         // With a post beside it, the video gets a full column; with only the summary, a narrower one.
         "md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,17.5rem)]":
           hasMedia() && posts().length > 0,
         "md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]": hasMedia() && posts().length === 0,
       }}
     >
+      {props.header?.()}
       <p
         style={{ "--i": "2" }}
         class="advent-reveal m-0 max-w-prose text-base leading-relaxed text-white/80 [grid-area:summary]"
