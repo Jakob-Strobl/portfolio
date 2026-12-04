@@ -304,32 +304,49 @@
   }
 
   /* The days so far, strung together like fairy lights: a gold wire from one day's door down to the next, with a
-     light on it in each gap. */
-  .advent-day + .advent-day::before,
-  .advent-day + .advent-day::after {
-    content: "";
+     few lights hanging off it in each gap. The card's 1px border sits before the door. */
+  .advent-string {
     position: absolute;
-    pointer-events: none;
-  }
-
-  .advent-day + .advent-day::before {
     bottom: 100%;
-    /* The card's 1px border sits before the door. */
     left: calc(var(--door-x) + 0.5px);
     width: 1px;
     height: var(--advent-gap);
+    pointer-events: none;
     background: linear-gradient(rgb(243 210 126 / 0.18), rgb(243 210 126 / 0.6) 50%, rgb(243 210 126 / 0.18));
     transform-origin: top;
   }
 
-  .advent-day + .advent-day::after {
-    bottom: calc(100% + var(--advent-gap) / 2 - 0.3rem);
-    left: calc(var(--door-x) + 1px - 0.25rem);
-    width: 0.5rem;
-    height: 0.6rem;
-    border-radius: 50% 50% 45% 45% / 40% 40% 60% 60%;
-    background: radial-gradient(circle at 50% 35%, rgb(255 255 255 / 0.85), var(--bulb) 45%);
-    box-shadow: 0 0 0.6rem var(--bulb);
+  /* A light hangs from its socket on the wire, tilted off to one side. */
+  .advent-light {
+    position: absolute;
+    top: calc(var(--at) - 0.3rem);
+    left: 0;
+    width: 0.4rem;
+    height: 0.55rem;
+    transform: translateX(-50%) rotate(var(--tilt));
+    transform-origin: 50% 0;
+    border-radius: 50% 50% 45% 45% / 35% 35% 65% 65%;
+    background: radial-gradient(circle at 50% 40%, rgb(255 255 255 / 0.85), var(--light) 50%);
+    box-shadow: 0 0 0.55rem var(--light);
+  }
+
+  .advent-light::before {
+    content: "";
+    position: absolute;
+    top: -0.12rem;
+    left: 50%;
+    width: 0.24rem;
+    height: 0.16rem;
+    translate: -50% 0;
+    border-radius: 1px;
+    background: rgb(243 210 126 / 0.55);
+  }
+
+  @media (width >= 40rem) {
+    .advent-light {
+      width: 0.48rem;
+      height: 0.66rem;
+    }
   }
 
   /* Without motion the wrapping is already off, and nothing glitters. */
@@ -463,17 +480,19 @@
       display: none;
     }
 
-    /* The string drops down from each day to the next, then its light comes on and twinkles. */
-    .advent-day + .advent-day::before {
+    /* The wire drops down from each day to the next, then its lights come on one by one and twinkle out of step. */
+    .advent-string {
       animation: advent-string-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
       animation-delay: var(--string-delay, 0ms);
     }
 
-    .advent-day + .advent-day::after {
+    .advent-light {
       animation:
-        advent-star-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
-        advent-twinkle 4.2s ease-in-out infinite;
-      animation-delay: calc(var(--string-delay, 0ms) + 260ms), calc(var(--string-delay, 0ms) + 900ms);
+        advent-light-on 480ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+        advent-twinkle calc(3.6s + var(--n) * 0.9s) ease-in-out infinite;
+      animation-delay:
+        calc(var(--string-delay, 0ms) + 240ms + var(--n) * 130ms),
+        calc(var(--string-delay, 0ms) + 900ms + var(--n) * 700ms);
     }
 
     /* The line between the days so far and the days to come draws out from the middle. */
@@ -836,6 +855,13 @@
   }
   to {
     background-position: -50% 0;
+  }
+}
+
+@keyframes advent-light-on {
+  from {
+    scale: 0;
+    opacity: 0;
   }
 }
 

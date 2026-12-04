@@ -217,13 +217,13 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
     <li
       id={entryId}
       {...{ [PAGE_SECTION_ATTRIBUTE]: props.entry.day }}
-      // Strung to the day above it: the wire drops in once the card has grown in, its light just after.
-      style={{
-        "--string-delay": `${entranceDelay(props.index) + 450}ms`,
-        "--bulb": STRING_BULBS[(props.index + STRING_BULBS.length - 1) % STRING_BULBS.length],
-      }}
+      // Strung to the day above it: the wire drops in once the card has grown in, its lights just after.
+      style={{ "--string-delay": `${entranceDelay(props.index) + 450}ms` }}
       class={`advent-day relative rounded-lg ${PAGE_ANCHOR_SCROLL_MARGIN}`}
     >
+      <Show when={props.index > 0}>
+        <StringOfLights gap={props.index} />
+      </Show>
       <Shadow
         warmupDelayMs={entranceDelay(props.index)}
         contentFadeInDelayMs={400}
@@ -254,8 +254,48 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
   );
 }
 
-/** The lights on the string between days, in turn: cranberry, gold, pine. */
-const STRING_BULBS = ["var(--color-xmas-red)", "var(--color-xmas-gold)", "rgb(116 214 164)"];
+/** The colors of the lights between days, from the site's palette, in the order they hang: warm and cool by turns. */
+const LIGHT_COLORS = [
+  "var(--color-xmas-red)",
+  "var(--color-xmas-pine)",
+  "var(--color-xmas-gold)",
+  "var(--color-night-300)",
+  "var(--color-xmas-gold-soft)",
+];
+
+/** How many lights hang in each gap between days, in turn, so no two neighbouring gaps look alike. */
+const LIGHTS_PER_GAP = [2, 3, 1, 3, 2, 1];
+
+function lightsInGap(gap: number) {
+  return LIGHTS_PER_GAP[(gap - 1) % LIGHTS_PER_GAP.length];
+}
+
+/**
+ * The string between a day and the one above it: a gold wire with one to three lights hanging off it, tilted one way
+ * then the other. Colors carry on along the string rather than starting over in each gap.
+ */
+function StringOfLights(props: { gap: number }) {
+  const count = lightsInGap(props.gap);
+  let before = 0;
+  for (let gap = 1; gap < props.gap; gap++) before += lightsInGap(gap);
+  return (
+    <span aria-hidden="true" class="advent-string">
+      <For each={Array.from({ length: count }, (_, index) => before + index)}>
+        {(light, index) => (
+          <span
+            class="advent-light"
+            style={{
+              "--at": `${((index() + 1) / (count + 1)) * 100}%`,
+              "--tilt": light % 2 ? "28deg" : "-28deg",
+              "--light": LIGHT_COLORS[light % LIGHT_COLORS.length],
+              "--n": String(index()),
+            }}
+          />
+        )}
+      </For>
+    </span>
+  );
+}
 
 /**
  * When a card's shadow grows in. Each card waits a little longer than the one above it, up to a point, so a page
