@@ -5,6 +5,7 @@ import AdventPresentTile, { restartAnimation } from "~/components/advent-present
 import { ADVENT_CLOSED_DOOR_ATTRIBUTE, ADVENT_STACK_EXPAND_EVENT, getAdventEntryId } from "~/components/advent-scroll";
 import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE } from "~/components/page-bar";
 import { synchronizeShadowClientRects } from "~/components/shadow/actions";
+import { CARD_CONTENT_DELAY_MS } from "~/components/shadow/entrance";
 import Shadow from "~/components/shadow/shadow";
 import { ADVENT_FINALE_DAY, getAdventLongDate, UPCOMING_ADVENT_DAYS } from "~/data/advent-of-building";
 
@@ -180,7 +181,11 @@ export default function AdventUpcomingStack(props: { warmupDelayMs: number }) {
               {...{ [PAGE_SECTION_ATTRIBUTE]: day(), [ADVENT_CLOSED_DOOR_ATTRIBUTE]: "" }}
               class={`advent-upcoming relative z-10 rounded-lg ${PAGE_ANCHOR_SCROLL_MARGIN}`}
             >
-              <Shadow warmupDelayMs={props.warmupDelayMs} contentFadeInDelayMs={400} paddingOverride="p-4 sm:p-5">
+              <Shadow
+                warmupDelayMs={props.warmupDelayMs}
+                contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}
+                paddingOverride="p-4 sm:p-5"
+              >
                 <div class="flex items-center gap-4 sm:gap-5">
                   <button
                     type="button"

@@ -10,6 +10,7 @@ import { getAdventEntryId } from "~/components/advent-scroll";
 import AdventSleigh from "~/components/advent-sleigh";
 import AdventUpcomingStack from "~/components/advent-upcoming-stack";
 import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE, prefersReducedMotion } from "~/components/page-bar";
+import { CARD_CONTENT_DELAY_MS, cardEntranceDelay } from "~/components/shadow/entrance";
 import Shadow from "~/components/shadow/shadow";
 import {
   ADVENT_DAYS,
@@ -182,7 +183,7 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
     // The door and the title line up along their tops, so a title that wraps grows down rather than re-centering.
     <div class="flex items-start gap-4 [grid-area:header] sm:gap-5">
       {/* The door's wrapping lifts off once the card's content has faded in. */}
-      <EntryDoor entry={props.entry} isLatest={isLatest} openingDelayMs={entranceDelay(props.index) + 750} />
+      <EntryDoor entry={props.entry} isLatest={isLatest} openingDelayMs={cardEntranceDelay(props.index) + 750} />
       {/* The teaser and the real heading share one cell and cross-fade. */}
       <div class="grid min-w-0 flex-1 [grid-template-areas:'heading']">
         <Show when={isLatest}>
@@ -218,15 +219,15 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
       id={entryId}
       {...{ [PAGE_SECTION_ATTRIBUTE]: props.entry.day }}
       // Strung to the day above it: the wire drops in once the card has grown in, its lights just after.
-      style={{ "--string-delay": `${entranceDelay(props.index) + 450}ms` }}
+      style={{ "--string-delay": `${cardEntranceDelay(props.index) + 450}ms` }}
       class={`advent-day relative rounded-lg ${PAGE_ANCHOR_SCROLL_MARGIN}`}
     >
       <Show when={props.index > 0}>
         <StringOfLights gap={props.index} />
       </Show>
       <Shadow
-        warmupDelayMs={entranceDelay(props.index)}
-        contentFadeInDelayMs={400}
+        warmupDelayMs={cardEntranceDelay(props.index)}
+        contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}
         paddingOverride="p-4 sm:p-7"
         shadowOpacity={isLatest ? () => 0.72 : undefined}
       >
@@ -342,14 +343,6 @@ function StringOfLights(props: { gap: number }) {
 }
 
 /**
- * When a card's shadow grows in. Each card waits a little longer than the one above it, up to a point, so a page
- * deep into December doesn't keep its later cards waiting.
- */
-function entranceDelay(index: number) {
-  return 120 + Math.min(index, 4) * 90;
-}
-
-/**
  * Every day so far as a card, oldest first, then the stack of days to come. Christmas Day ends with a sleigh ride.
  */
 export default function AdventCalendar(props: { gift: LatestGift }) {
@@ -381,8 +374,8 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
         <li
           aria-hidden="true"
           style={{
-            "--divider-delay": `${entranceDelay(ADVENT_DAYS.length)}ms`,
-            "--string-delay": `${entranceDelay(ADVENT_DAYS.length) + 550}ms`,
+            "--divider-delay": `${cardEntranceDelay(ADVENT_DAYS.length)}ms`,
+            "--string-delay": `${cardEntranceDelay(ADVENT_DAYS.length) + 550}ms`,
           }}
           // Two gaps around one line would set the days to come too far apart.
           class="advent-divider relative -my-2.5 sm:-my-3.5"
@@ -404,7 +397,7 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
             )}
           </For>
         </li>
-        <AdventUpcomingStack warmupDelayMs={entranceDelay(ADVENT_DAYS.length)} />
+        <AdventUpcomingStack warmupDelayMs={cardEntranceDelay(ADVENT_DAYS.length)} />
       </ol>
       <AdventSleigh flying={flying()} onLanded={() => setFlying(false)} />
     </>

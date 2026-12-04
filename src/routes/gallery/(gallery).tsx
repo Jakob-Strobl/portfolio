@@ -3,6 +3,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { getImageUrl } from "~/actions/photo-actions";
 import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE, SectionNav } from "~/components/page-bar";
 import PhotoCollection from "~/components/photo-collection";
+import { CARD_CONTENT_DELAY_MS, cardEntranceDelay } from "~/components/shadow/entrance";
 import Shadow from "~/components/shadow/shadow";
 import Seo from "~/components/seo";
 import {
@@ -99,7 +100,7 @@ export default function Gallery() {
                   aria-label={group.collection.title}
                   class={PAGE_ANCHOR_SCROLL_MARGIN}
                 >
-                  <Shadow warmupDelayMs={Math.min(125 + idx() * 125, 500)} contentFadeInDelayMs={500}>
+                  <Shadow warmupDelayMs={cardEntranceDelay(idx())} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
                     <PhotoCollection collection={group.collection} photos={group.photos} />
                   </Shadow>
                 </section>

@@ -5,6 +5,7 @@ import type { JSX } from "solid-js";
 
 import { copyToClipboard } from "../actions/clipboard-actions";
 import NotifyBubble from "../components/notify-bubble";
+import { CARD_CONTENT_DELAY_MS, cardEntranceDelay } from "../components/shadow/entrance";
 import Shadow from "../components/shadow/shadow";
 import TimelineLayout from "../layouts/timeline-layout";
 import Seo from "~/components/seo";
@@ -56,7 +57,7 @@ export default function Contact() {
       <TimelineLayout
         header={{ title: "Let's connect", subtitle: "Full-stack developer & indie builder" }}
         content={
-          <Shadow warmupDelayMs={125} contentFadeInDelayMs={400}>
+          <Shadow warmupDelayMs={cardEntranceDelay(0)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
             <div class="grid gap-8 text-base leading-7 text-white/80 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-12 md:text-lg md:leading-8">
               <div class="flex flex-col gap-4">
                 <p>

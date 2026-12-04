@@ -1,3 +1,4 @@
+import { CARD_CONTENT_DELAY_MS, cardEntranceDelay } from "../../components/shadow/entrance";
 import Shadow from "../../components/shadow/shadow";
 import TimelineLayout from "../../layouts/timeline-layout";
 import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE, SectionNav } from "~/components/page-bar";
@@ -44,16 +45,16 @@ export default function Experience() {
               <h2 class="experience-section-title">Professional Work</h2>
               <hr class="mt-2 border-night-300" />
             </div>
-            <Shadow warmupDelayMs={125} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(0)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {LevelUpSection()}
             </Shadow>
-            <Shadow warmupDelayMs={250} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(1)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {CoxAutomotiveSection()}
             </Shadow>
-            <Shadow warmupDelayMs={375} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(2)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {UpittTaSection()}
             </Shadow>
-            {/* Education */}
+            {/* Education: cards 3 and 4. */}
             <div {...sectionAnchor("education")}>
               <h2 class="experience-section-title">Education</h2>
               <hr class="mt-2 border-night-300" />
@@ -63,7 +64,7 @@ export default function Experience() {
               <h2 class="experience-section-title">Technical Skills</h2>
               <hr class="mt-2 border-night-300" />
             </div>
-            <Shadow warmupDelayMs={750} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(5)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {SkillsSection()}
             </Shadow>
             {/* Projects */}
@@ -71,16 +72,16 @@ export default function Experience() {
               <h2 class="experience-section-title">Project Highlights</h2>
               <hr class="mt-2 border-night-300" />
             </div>
-            <Shadow warmupDelayMs={875} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(6)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {TimedatSection()}
             </Shadow>
-            <Shadow warmupDelayMs={1000} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(7)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {PolishPicSection()}
             </Shadow>
-            <Shadow warmupDelayMs={1125} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(8)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {WebcamSandboxSection()}
             </Shadow>
-            <Shadow warmupDelayMs={1250} contentFadeInDelayMs={500}>
+            <Shadow warmupDelayMs={cardEntranceDelay(9)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
               {ExclaimSection()}
             </Shadow>
           </>
