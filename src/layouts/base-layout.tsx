@@ -1,10 +1,10 @@
 import { MetaProvider, Title } from "@solidjs/meta";
 import { type RouteSectionProps, useLocation } from "@solidjs/router";
-import { Suspense } from "solid-js";
+import { createMemo, on, Suspense } from "solid-js";
 
 import type { BackgroundConfig } from "~/backgrounds/types";
 import { getAdventCaptureMode, isTessellationDayPath } from "~/data/advent-of-building";
-import { BackgroundProvider } from "~/providers/background";
+import { BackgroundProvider, useBackground } from "~/providers/background";
 import { PostHogProvider } from "~/providers/posthog";
 
 import IsomorphicBackground from "../components/background";
@@ -13,20 +13,37 @@ import Umbra from "../components/shadow/umbra";
 const TESSELLATION_PREVIEW = { kind: "tessellation", seed: 62 } as const;
 const TESSELLATION_CAPTURE: BackgroundConfig = { ...TESSELLATION_PREVIEW, speed: 1, intensity: 1 };
 
+/**
+ * The page's background. Day 3 of Advent of Building is about Tessellation, so its permalink shows it; a visitor
+ * already on Tessellation keeps their own, rather than seeing it redrawn on the way in and again on the way out.
+ */
+function PageBackground(props: { capture: boolean; pathname: string }) {
+  const background = useBackground();
+  // Decided as the visitor arrives, from what is showing then: a page opened straight on Day 3 shows its preview
+  // even once the visitor's own background has loaded.
+  const showsPreview = createMemo(
+    on(
+      () => props.pathname,
+      (pathname) => isTessellationDayPath(pathname) && background.kind() !== "tessellation",
+    ),
+  );
+  const config = () => {
+    if (props.capture) return TESSELLATION_CAPTURE;
+    if (showsPreview()) return TESSELLATION_PREVIEW;
+  };
+  return <IsomorphicBackground config={config()} />;
+}
+
 export default function BaseLayout(props: RouteSectionProps) {
   const location = useLocation();
   const capture = () => getAdventCaptureMode(location.pathname, location.search);
-  const backgroundConfig = () => {
-    if (capture() != null) return TESSELLATION_CAPTURE;
-    if (isTessellationDayPath(location.pathname)) return TESSELLATION_PREVIEW;
-  };
 
   return (
     <MetaProvider>
       <Title>Jakob Strobl | Full-stack developer &amp; indie builder</Title>
       <PostHogProvider>
         <BackgroundProvider>
-          <IsomorphicBackground config={backgroundConfig()} />
+          <PageBackground capture={capture() != null} pathname={location.pathname} />
           <main
             class="min-w-0 w-full flex-row h-screen max-w-dvw items-center justify-center"
             classList={{ flex: capture() !== "effect", hidden: capture() === "effect" }}
