@@ -2,7 +2,8 @@ import { Show } from "solid-js";
 
 /**
  * The project behind a day, or a spoiler until its name is revealed later in December. The blurred text is the
- * day's stand-in, never the real name: unrevealed names are kept out of the code entirely.
+ * day's stand-in, never the real name: unrevealed names are kept out of the code entirely. A revealed name sits in
+ * the same chip, unblurred, so a reveal reads as the spoiler coming off.
  */
 export default function AdventProjectLabel(props: { project?: string; spoiler: string }) {
   return (
@@ -21,7 +22,11 @@ export default function AdventProjectLabel(props: { project?: string; spoiler: s
         </span>
       }
     >
-      {(project) => <span>{project()}</span>}
+      {(project) => (
+        <span class="inline-flex items-baseline gap-1.5">
+          Project <span class="rounded-[4px] bg-white/12 px-1.5 tracking-normal text-white/90">{project()}</span>
+        </span>
+      )}
     </Show>
   );
 }

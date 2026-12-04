@@ -186,17 +186,22 @@ describe("Advent of Building calendar", () => {
     expect(localStorage.getItem(OPENED_DAY_KEY)).toBeNull();
   });
 
-  it("gives each hidden project its own spoiler", async () => {
+  it("gives each hidden project its own spoiler and shows revealed ones by name", async () => {
     const page = await renderAdvent();
+    const blurredIn = (day: number) =>
+      [...page.container.querySelectorAll(`#day-${day} article [aria-hidden=true]`)].find((element) =>
+        element.className.includes("blur"),
+      );
 
-    const spoilers = ADVENT_DAYS.map(
-      (entry) =>
-        [...page.container.querySelectorAll(`#day-${entry.day} article [aria-hidden=true]`)].find((element) =>
-          element.className.includes("blur"),
-        )?.textContent,
-    );
-    expect(spoilers).toEqual(ADVENT_DAYS.map(({ spoiler }) => spoiler));
+    const hidden = ADVENT_DAYS.filter(({ project }) => project == null);
+    const spoilers = hidden.map((entry) => blurredIn(entry.day)?.textContent);
+    expect(spoilers).toEqual(hidden.map(({ spoiler }) => spoiler));
     expect(new Set(spoilers).size).toBeGreaterThan(1);
+
+    for (const entry of ADVENT_DAYS.filter(({ project }) => project != null)) {
+      expect(blurredIn(entry.day)).toBeUndefined();
+      expect(page.container.querySelector(`#day-${entry.day} article`)).toHaveTextContent(`Project ${entry.project}`);
+    }
   });
 
   it("only shows source links as the embed fallback", async () => {

@@ -75,6 +75,7 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
   {
     day: 3,
     title: "Moving glass",
+    project: "Portfolio site",
     spoiler: "No peeking",
     summary:
       "The moving stained-glass background on this page is Tessellation. As points drift and new edges form, neighboring triangles can share a corner and still catch different colors.",
