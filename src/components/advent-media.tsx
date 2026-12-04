@@ -178,8 +178,8 @@ function XPostCard(props: { video: AdventVideoLink }) {
       <Show when={props.video.thread}>
         {/* The thread line runs from the avatar past the post's words to the next post, level with the link to it. */}
         <span aria-hidden="true" class="col-start-1 row-span-2 row-start-2 flex flex-col items-center pt-1.5 pb-3">
-          <span class="advent-thread-line w-0.5 flex-1 rounded-full" />
-          <span class="mt-1 size-3 shrink-0 rounded-full border border-xmas-gold/60 bg-night-900 shadow-[0_0_0.4rem_rgb(243_210_126/0.35)]" />
+          <span class="advent-thread-line w-0.5 flex-1 rounded-t-full" />
+          <span class="advent-thread-dot size-3 shrink-0 rounded-full border border-xmas-gold/75" />
         </span>
       </Show>
       <Show when={props.video.text}>
