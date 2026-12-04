@@ -72,7 +72,7 @@ export default function ShadowEl({ rect }: ShadowRectProps) {
   return (
     <div
       class={`
-        absolute -z-10 rounded-lg
+        umbra-shadow absolute -z-10 rounded-lg
         bg-night-black/60
         will-change-[transform,opacity]
         ${

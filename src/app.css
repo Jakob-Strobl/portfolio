@@ -148,6 +148,12 @@
     }
   }
 
+  /* Showing only the background: the page's shadows go with it. They set their opacity inline as they enter, hence
+     the !important; their own opacity transition still fades them. */
+  [data-background-only] .umbra-shadow {
+    opacity: 0 !important;
+  }
+
   /* Advent of Building: one warm, seasonal accent in an otherwise violet menu. */
   .advent-menu-link:hover,
   .advent-menu-link:focus-visible {

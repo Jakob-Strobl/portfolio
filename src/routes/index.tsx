@@ -3,6 +3,7 @@ import ExternalLink from "lucide-solid/icons/external-link";
 import X from "lucide-solid/icons/x";
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 
+import { BackgroundOnlyButton, BackgroundOnlyHint, createBackgroundOnly } from "~/components/background-only";
 import { BackgroundSettingsPanel, BackgroundSettingsTrigger } from "~/components/background-settings";
 import Seo from "~/components/seo";
 import { getAdventCaptureMode } from "~/data/advent-of-building";
@@ -23,6 +24,9 @@ export default function Home() {
   const settingsHintId = "home-background-settings-hint";
   const settingsHintStorageKey = "portfolio.background-settings-hint-seen";
   let settingsTriggerEl: HTMLButtonElement | undefined;
+  let backgroundOnlyButtonEl: HTMLButtonElement | undefined;
+  // Back from showing only the background, the visitor is where they left off.
+  const backgroundOnly = createBackgroundOnly(() => queueMicrotask(() => backgroundOnlyButtonEl?.focus()));
   let settingsHintEl: HTMLDivElement | undefined;
   let settingsHintAutoHideTimer: number | undefined;
   let settingsHintUnmountTimer: number | undefined;
@@ -134,8 +138,9 @@ export default function Home() {
         <div
           class="w-80 max-w-[90vw] flex flex-col items-center gap-1.5 fade-in"
           style={{
-            opacity: !isReady() ? "0" : "100",
+            opacity: !isReady() || backgroundOnly.active() ? "0" : "100",
           }}
+          inert={backgroundOnly.active()}
         >
           <h1 class="font-medium text-white text-5xl">Jakob Strobl</h1>
           <p class="text-center text-base font-light text-gray-300">Full-stack developer &amp; indie builder</p>
@@ -199,9 +204,18 @@ export default function Home() {
                 </div>
               </Show>
             </div>
+            <BackgroundOnlyButton
+              ref={(element) => (backgroundOnlyButtonEl = element)}
+              onActivate={(way) => {
+                if (isSettingsOpen()) setSettingsOpen(false);
+                dismissSettingsHint();
+                backgroundOnly.enter(way);
+              }}
+            />
           </div>
         </div>
       </div>
+      <BackgroundOnlyHint hint={backgroundOnly.hint()} shown={backgroundOnly.hintShown()} />
     </>
   );
 }
