@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.13.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.12.6...v0.13.0) (2026-12-04)
+
+
+### Features
+
+* **advent:** add a day bar that jumps to any day and marks each week ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **advent:** add the Advent of Building calendar, a day of building in public through December 25 ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **advent:** fade Day 3's page into Tessellation, and invite visitors on Waves to see it ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **advent:** show each day's YouTube Short beside its X post, with threads linked as threads ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **advent:** string the days together with fairy lights that come on as they scroll into view ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **advent:** unwrap opened days and today's gold present as they scroll into view ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **contact:** copy the email address instead of opening a mail app ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **gallery:** show photos two across from small screens up ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **layout:** add a sticky page bar that takes the page's title in as you scroll ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **layout:** bring the main pages onto one shared layout, with the same header, page bar and behavior ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* route every brand color and glow through the theme's design tokens ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **seo:** describe each Advent day's video in structured data ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **tessellation:** let a glowing point brighten and saturate the lines along its edges ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+
+
+### Bug Fixes
+
+* **advent:** keep a visitor's own Tessellation when they open Day 3 ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **shadow:** grow the next page's first card from the previous page's card ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+
+
+### Dependencies
+
+* batch safe patch/minor bumps (solid-js, vite, wrangler, lucide, posthog, router, prettier) ([#126](https://github.com/Jakob-Strobl/portfolio/issues/126)) ([b88af1a](https://github.com/Jakob-Strobl/portfolio/commit/b88af1a5c6aa6c32f7c4da3594e9eec791cf6cae))
+* bump @solidjs/meta 0.29.8, tailwindcss + @tailwindcss/vite 4.3.5 ([#125](https://github.com/Jakob-Strobl/portfolio/issues/125)) ([14bb01b](https://github.com/Jakob-Strobl/portfolio/commit/14bb01b0604ccdb3462a9196f17ebaef9501bd2e))
+* bump happy-dom to 21.0.4 (GHSA-834v, GHSA-c8p4) ([#132](https://github.com/Jakob-Strobl/portfolio/issues/132)) ([54227db](https://github.com/Jakob-Strobl/portfolio/commit/54227db19d4511eaf54d1b716ac5a3b9510b028c))
+* bump lucide-solid 1.64.0, posthog-js 1.441.2, wrangler 4.155.0; undici override 8.12.3 ([#122](https://github.com/Jakob-Strobl/portfolio/issues/122)) ([3953c53](https://github.com/Jakob-Strobl/portfolio/commit/3953c53cbce43ca27247bfb2121291c2eddb7c41))
+* bump lucide-solid 1.73.0, posthog-js 1.449.2, wrangler 4.162.0, vite-plugin-glsl 1.6.3 ([#130](https://github.com/Jakob-Strobl/portfolio/issues/130)) ([891e6fd](https://github.com/Jakob-Strobl/portfolio/commit/891e6fd425ef259d702494c85bc2c525a16bfdf8))
+* bump lucide-solid, posthog-js, vite-plugin-solid, wrangler, undici ([#131](https://github.com/Jakob-Strobl/portfolio/issues/131)) ([1581981](https://github.com/Jakob-Strobl/portfolio/commit/15819811bb5a43ffa0dc829093850dac33260181))
+
+
+### Documentation
+
+* **security:** document email configuration maintenance ([#127](https://github.com/Jakob-Strobl/portfolio/issues/127)) ([6d30751](https://github.com/Jakob-Strobl/portfolio/commit/6d307510e0720d45de2e28f8151bf559a96e2cd6))
+* **security:** document send-only email setup and verification ([#128](https://github.com/Jakob-Strobl/portfolio/issues/128)) ([d400665](https://github.com/Jakob-Strobl/portfolio/commit/d400665484973caf6a7d455e360e365f4afd2588))
+
+
+### Content
+
+* **contact:** introduce myself in the first person, with a headshot ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+* **experience:** title the work section "Professional Work" ([e6eb1d0](https://github.com/Jakob-Strobl/portfolio/commit/e6eb1d0fb233cc8496cfedd55efa5870d8257263))
+
 ## [0.12.6](https://github.com/Jakob-Strobl/portfolio/compare/v0.12.5...v0.12.6) (2026-11-01)
 
 
