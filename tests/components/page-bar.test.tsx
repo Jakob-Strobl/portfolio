@@ -80,6 +80,30 @@ describe("Page bar", () => {
     expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   });
 
+  it("takes the title in on every screen without a nav, and only on wide ones beside a nav", () => {
+    const page = render(() => (
+      <MemoryRouter>
+        <Route
+          path="/"
+          component={() => (
+            <>
+              <PageBar title="Let's connect" titleShown />
+              <PageBar title="Experience" titleShown>
+                <nav aria-label="Sections" />
+              </PageBar>
+            </>
+          )}
+        />
+      </MemoryRouter>
+    ));
+
+    const slot = (name: string) =>
+      page.getByRole("button", { name: `${name}, back to top` }).parentElement!.parentElement!;
+    expect(slot("Let's connect")).toHaveClass("grid");
+    expect(slot("Let's connect")).not.toHaveClass("hidden");
+    expect(slot("Experience")).toHaveClass("hidden", "lg:grid");
+  });
+
   it("pins the full-width bar on Contact, like every timeline page", async () => {
     const page = await renderAt("/contact", Contact);
 

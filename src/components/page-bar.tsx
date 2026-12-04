@@ -129,7 +129,8 @@ function scrollToTop() {
 /**
  * The sticky bar at the top of every inner page: a compact way home, and optionally a way around the page. Given the
  * page's `title`, it takes the title in once the page's own has scrolled under it (`titleShown`): Home folds down to
- * its arrow and the title slides in beside it, a way back to the top.
+ * its arrow and the title slides in beside it, a way back to the top. Beside a nav, that's on wide screens only, where
+ * there's room; without one, on every screen.
  */
 export default function PageBar(props: {
   children?: JSX.Element;
@@ -141,6 +142,12 @@ export default function PageBar(props: {
 }) {
   const nav = children(() => props.children);
   const titleShown = () => props.title != null && props.titleShown === true;
+  // Without a nav to make room for, the title comes in at every width, not only on wide screens.
+  const titleEverywhere = () => nav() == null;
+  const homeLabelColumns = () => {
+    if (!titleShown()) return "grid-cols-[1fr]";
+    return titleEverywhere() ? "grid-cols-[0fr]" : "grid-cols-[1fr] lg:grid-cols-[0fr]";
+  };
 
   return (
     <div
@@ -158,8 +165,7 @@ export default function PageBar(props: {
         {/* The label folds away while the page's title is in the bar. */}
         <span
           aria-hidden="true"
-          class="hidden grid-cols-[1fr] transition-[grid-template-columns] duration-300 ease-out sm:grid"
-          classList={{ "lg:grid-cols-[0fr]": titleShown() }}
+          class={`hidden transition-[grid-template-columns] duration-300 ease-out sm:grid ${homeLabelColumns()}`}
         >
           <span class="overflow-hidden pl-1.5">Home</span>
         </span>
@@ -168,8 +174,13 @@ export default function PageBar(props: {
         {(title) => (
           <span
             aria-hidden={titleShown() ? undefined : "true"}
-            class="hidden transition-[grid-template-columns,opacity] duration-300 ease-out lg:grid"
-            classList={{ "grid-cols-[1fr] opacity-100": titleShown(), "grid-cols-[0fr] opacity-0": !titleShown() }}
+            class="transition-[grid-template-columns,opacity] duration-300 ease-out"
+            classList={{
+              grid: titleEverywhere(),
+              "hidden lg:grid": !titleEverywhere(),
+              "grid-cols-[1fr] opacity-100": titleShown(),
+              "grid-cols-[0fr] opacity-0": !titleShown(),
+            }}
           >
             <span class="flex min-w-0 items-center overflow-hidden">
               <span aria-hidden="true" class="h-5 w-px shrink-0 bg-white/12" />
