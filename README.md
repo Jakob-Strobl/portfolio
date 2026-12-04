@@ -129,7 +129,7 @@ bun run build
 
 ## Deployment
 
-Automatically deployed to Cloudflare Pages via GitHub Actions on branch updates. SolidStart 2 uses the Vite/Nitro build pipeline with Nitro's `cloudflare_pages` preset; the deployment workflow runs the full test suite before building and deploying. The project no longer uses Vinxi.
+Pushes to `main` run release verification. When Release Please creates a release, GitHub Actions tests, builds, and deploys to Cloudflare Pages. The Pages workflow can also be run manually. Opening or updating a pull request does not trigger any of these workflows. SolidStart 2 uses the Vite/Nitro build pipeline with Nitro's `cloudflare_pages` preset.
 
 The version badge above reads directly from `package.json`, which is also injected into the app at build time as `PROJECT_VERSION`, so the README badge and in-app version stay aligned without manually editing the README.
 
