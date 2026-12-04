@@ -593,10 +593,11 @@
       animation-delay: var(--divider-delay, 0ms);
     }
 
-    /* Out of sight on load, the line and its lights wait, undrawn and unlit, until it scrolls into view; then they
-       start over from the beginning. */
+    /* Out of sight on load, a string of lights, or the line before the days to come, waits undrawn and unlit until it
+       scrolls into view; then it starts over from the beginning. */
+    .advent-string[data-waiting],
     .advent-divider[data-waiting],
-    .advent-divider[data-waiting] .advent-light {
+    [data-waiting] > .advent-light {
       animation: none;
       opacity: 0;
     }

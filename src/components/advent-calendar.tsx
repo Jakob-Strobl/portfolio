@@ -312,6 +312,39 @@ function lightsInGap(gap: number) {
   return LIGHTS_PER_GAP[(gap - 1) % LIGHTS_PER_GAP.length];
 }
 
+/** How soon a string of lights, or the line before the days to come, starts once it scrolls into view. */
+const IN_VIEW_DELAY_MS = 90;
+/** How long after the line before the days to come starts drawing out its lights come on. */
+const DIVIDER_LIGHTS_AFTER_MS = 550;
+
+/**
+ * Holds a string of lights, or the line before the days to come, while it's out of sight on load, and plays it once it
+ * scrolls into view, as the doors' wrapping does: `delays` restarts its timing from that moment. In sight on load, it
+ * runs on the page's own timing.
+ */
+function holdUntilInView(element: HTMLElement, delays: Record<string, number>) {
+  if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
+  let firstLook = true;
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      const wasFirstLook = firstLook;
+      firstLook = false;
+      if (!entry.isIntersecting) {
+        if (wasFirstLook) element.dataset.waiting = "";
+        return;
+      }
+      observer.disconnect();
+      if (wasFirstLook) return;
+      for (const [name, ms] of Object.entries(delays)) element.style.setProperty(name, `${ms}ms`);
+      delete element.dataset.waiting;
+    },
+    // Once it's a little way up from the bottom of the screen, so it's seen coming on.
+    { rootMargin: "0px 0px -12% 0px" },
+  );
+  observer.observe(element);
+  onCleanup(() => observer.disconnect());
+}
+
 /**
  * The string between a day and the one above it: a gold wire with one to three lights hanging off it, tilted one way
  * then the other. Colors carry on along the string rather than starting over in each gap.
@@ -321,7 +354,11 @@ function StringOfLights(props: { gap: number }) {
   let before = 0;
   for (let gap = 1; gap < props.gap; gap++) before += lightsInGap(gap);
   return (
-    <span aria-hidden="true" class="advent-string">
+    <span
+      aria-hidden="true"
+      class="advent-string"
+      ref={(element) => onMount(() => holdUntilInView(element, { "--string-delay": IN_VIEW_DELAY_MS }))}
+    >
       <For each={Array.from({ length: count }, (_, index) => before + index)}>
         {(light, index) => (
           <span
@@ -342,38 +379,6 @@ function StringOfLights(props: { gap: number }) {
 /**
  * Every day so far as a card, oldest first, then the stack of days to come. Christmas Day ends with a sleigh ride.
  */
-/** How soon the line before the days to come draws out once it scrolls into view, and its lights after that. */
-const IN_VIEW_DIVIDER_DELAY_MS = 90;
-const DIVIDER_LIGHTS_AFTER_MS = 550;
-
-/**
- * Holds the line before the days to come, and its lights, while it's out of sight on load, and plays them once it
- * scrolls into view, as the doors' wrapping does. In sight on load, they run on the page's own timing.
- */
-function holdDividerUntilInView(divider: HTMLElement) {
-  if (typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
-  let firstLook = true;
-  const observer = new IntersectionObserver(
-    ([entry]) => {
-      const wasFirstLook = firstLook;
-      firstLook = false;
-      if (!entry.isIntersecting) {
-        if (wasFirstLook) divider.dataset.waiting = "";
-        return;
-      }
-      observer.disconnect();
-      if (wasFirstLook) return;
-      divider.style.setProperty("--divider-delay", `${IN_VIEW_DIVIDER_DELAY_MS}ms`);
-      divider.style.setProperty("--string-delay", `${IN_VIEW_DIVIDER_DELAY_MS + DIVIDER_LIGHTS_AFTER_MS}ms`);
-      delete divider.dataset.waiting;
-    },
-    // Once the line is a little way up from the bottom of the screen, so it's seen drawing out.
-    { rootMargin: "0px 0px -12% 0px" },
-  );
-  observer.observe(divider);
-  onCleanup(() => observer.disconnect());
-}
-
 export default function AdventCalendar(props: { gift: LatestGift }) {
   const [flying, setFlying] = createSignal(false);
   let sleighTimer: number | undefined;
@@ -406,7 +411,14 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
             "--divider-delay": `${cardEntranceDelay(ADVENT_DAYS.length)}ms`,
             "--string-delay": `${cardEntranceDelay(ADVENT_DAYS.length) + DIVIDER_LIGHTS_AFTER_MS}ms`,
           }}
-          ref={(element) => onMount(() => holdDividerUntilInView(element))}
+          ref={(element) =>
+            onMount(() =>
+              holdUntilInView(element, {
+                "--divider-delay": IN_VIEW_DELAY_MS,
+                "--string-delay": IN_VIEW_DELAY_MS + DIVIDER_LIGHTS_AFTER_MS,
+              }),
+            )
+          }
           // Two gaps around one line would set the days to come too far apart.
           class="advent-divider relative -my-2.5 sm:-my-3.5"
         >
