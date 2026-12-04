@@ -7,22 +7,27 @@ import { getAdventCaptureMode, isTessellationDayPath } from "~/data/advent-of-bu
 import { BackgroundProvider, useBackground } from "~/providers/background";
 import { PostHogProvider } from "~/providers/posthog";
 
-import IsomorphicBackground from "../components/background";
+import IsomorphicBackground, { BACKGROUND_CROSSFADE_MS, type BackgroundLayer } from "../components/background";
 import { prefersReducedMotion } from "../components/page-bar";
 import Umbra from "../components/shadow/umbra";
 
 const TESSELLATION_PREVIEW = { kind: "tessellation", seed: 62 } as const;
 const TESSELLATION_CAPTURE: BackgroundConfig = { ...TESSELLATION_PREVIEW, speed: 1, intensity: 1 };
 
-/** How long the background takes to dim out, and again to come back, when the preview starts or ends. */
-const PREVIEW_FADE_MS = 450;
-/** A moment for the new effect to draw its first frames before it comes back up. */
-const PREVIEW_SETTLE_MS = 120;
+/** A moment for the new background to draw its first frames before it starts fading in. */
+const PREVIEW_SETTLE_MS = 100;
+
+let nextLayerId = 0;
+
+function createLayer(config: Partial<BackgroundConfig> | undefined, visible: boolean) {
+  const [isVisible, setVisible] = createSignal(visible);
+  return { id: nextLayerId++, config, visible: isVisible, show: () => setVisible(true) };
+}
 
 /**
  * The page's background. Day 3 of Advent of Building is about Tessellation, so its permalink shows it; a visitor
  * already on Tessellation keeps their own, rather than seeing it redrawn on the way in and again on the way out.
- * Moving into or out of the preview dims the background out and back in, instead of cutting.
+ * Moving into or out of the preview fades the new background in over the old one, instead of cutting.
  */
 function PageBackground(props: { capture: boolean; pathname: string }) {
   const background = useBackground();
@@ -38,8 +43,7 @@ function PageBackground(props: { capture: boolean; pathname: string }) {
     if (props.capture) return TESSELLATION_CAPTURE;
     if (showsPreview()) return TESSELLATION_PREVIEW;
   });
-  const [shown, setShown] = createSignal(target());
-  const [dimmed, setDimmed] = createSignal(false);
+  const [layers, setLayers] = createSignal<BackgroundLayer[]>([createLayer(target(), true)]);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(timer));
 
@@ -49,20 +53,22 @@ function PageBackground(props: { capture: boolean; pathname: string }) {
       (next) => {
         clearTimeout(timer);
         if (prefersReducedMotion()) {
-          setShown(() => next);
+          setLayers([createLayer(next, true)]);
           return;
         }
-        setDimmed(true);
+        // The new background starts hidden on top, fades in once drawing, and then the ones under it go.
+        const layer = createLayer(next, false);
+        setLayers((current) => [...current, layer]);
         timer = setTimeout(() => {
-          setShown(() => next);
-          timer = setTimeout(() => setDimmed(false), PREVIEW_SETTLE_MS);
-        }, PREVIEW_FADE_MS);
+          layer.show();
+          timer = setTimeout(() => setLayers([layer]), BACKGROUND_CROSSFADE_MS);
+        }, PREVIEW_SETTLE_MS);
       },
       { defer: true },
     ),
   );
 
-  return <IsomorphicBackground config={shown()} dimmed={dimmed()} />;
+  return <IsomorphicBackground layers={layers()} />;
 }
 
 export default function BaseLayout(props: RouteSectionProps) {
