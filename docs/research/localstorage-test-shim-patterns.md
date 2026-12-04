@@ -103,8 +103,7 @@ test contract explicit without hiding a production failure.
 ## Verification
 
 - The focused background-settings and node-environment SSR suites pass: 7 tests passed.
-- The full `bun run cloudflare-step-deploy` path passes: 20 test files and 287 tests pass,
-  followed by a successful Cloudflare Pages production build.
+- At the time, `bun run cloudflare-step-deploy` passed all 287 tests across 20 files and built the site for Cloudflare Pages.
 - The Node-environment SSR test remains isolated from the browser-storage shim.
 
 ## Sources

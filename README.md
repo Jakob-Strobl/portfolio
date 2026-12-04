@@ -98,26 +98,15 @@ bun run build
 
 ## Available Scripts
 
-| Command                           | Description                                         |
-| --------------------------------- | --------------------------------------------------- |
-| `bun run dev`                     | Start development server                            |
-| `bun run build`                   | Production build                                    |
-| `bun run test`                    | Run test suite                                      |
-| `bun run test-watch`              | Run tests in watch mode                             |
-| `bun run pretty-check`            | Check code formatting                               |
-| `bun run prettify`                | Format code with Prettier                           |
-| `bun run cloudflare-step-deploy`  | Run tests, then build (used by Cloudflare Pages CI) |
-| `bun run cloudflare-deploy-local` | Build and deploy to Cloudflare Pages from local dev |
-
-### Cloudflare Deployment Scripts
-
-- **`cloudflare-step-deploy`**: Runs the full test suite (`vitest run`) and, only if tests pass, builds the project with Vite/Nitro (`bun run build`). Dependencies are installed separately with the committed lockfile by CI.
-
-- **`cloudflare-deploy-local`**: Builds the project with Vite/Nitro and deploys the generated `dist` directory directly to Cloudflare Pages using Wrangler CLI (`bunx wrangler pages deploy`). Useful for local testing before pushing to CI/CD.
-
-- **`bunx wrangler deploy`**: Builds and deploys the Nitro Worker and its static assets using the checked-in `wrangler.toml`; `--dry-run` validates the upload without publishing. This targets a Cloudflare Worker, while CI and `cloudflare-deploy-local` continue to target the Cloudflare Pages project.
-
-- **Existing checkout note**: `bun run build` removes Nitro's stale, generated `.wrangler/deploy/config.json` redirect. Run it once after pulling this configuration if `bunx wrangler deploy` still reports that it is using a redirected Pages config; clean checkouts do not have this ignored file.
+| Command                | Description                            |
+| ---------------------- | -------------------------------------- |
+| `bun run dev`          | Start the development server           |
+| `bun run build`        | Build for production                   |
+| `bun run test`         | Run the test suite                     |
+| `bun run test-watch`   | Run tests in watch mode                |
+| `bun run pretty-check` | Check code formatting                  |
+| `bun run prettify`     | Format code with Prettier              |
+| `bun run verify`       | Check formatting, run tests, and build |
 
 ## Project Highlights
 
@@ -129,9 +118,7 @@ bun run build
 
 ## Deployment
 
-Pushes to `main` run release verification. When Release Please creates a release, GitHub Actions tests, builds, and deploys to Cloudflare Pages. The Pages workflow can also be run manually. Opening or updating a pull request does not trigger any of these workflows. SolidStart 2 uses the Vite/Nitro build pipeline with Nitro's `cloudflare_pages` preset.
-
-The `production` environment accepts deployments from `main`. When updating an external GitHub Action, pin it to a full commit SHA from its upstream repository and keep the release tag in a comment.
+Run `bun run verify` locally before opening a pull request. GitHub Actions runs the same checks after a squash merge to `main`. The [deployment runbook](docs/deployment.md) covers releases, manual deployments, and credentials.
 
 The version badge above reads directly from `package.json`, which is also injected into the app at build time as `PROJECT_VERSION`, so the README badge and in-app version stay aligned without manually editing the README.
 
