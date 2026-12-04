@@ -229,9 +229,9 @@ function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
 
 /**
  * A day's words and media. On wider screens the summary and the X post read down one column while the video stands
- * beside them, so the text fills the video's height; on phones they stack as summary, video, post. A `header` (the
- * day's door and title) heads the column, so the video starts level with it. `showMedia` holds the video back, for a
- * present that hasn't been unwrapped yet.
+ * beside them, so the text fills the video's height; on phones they stack as summary, post, then a smaller video, so
+ * the post's words come first. A `header` (the day's door and title) heads the column, so the video starts level with
+ * it. `showMedia` holds the video back, for a present that hasn't been unwrapped yet.
  */
 export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boolean; header?: () => JSX.Element }) {
   const youtube = () => props.entry.videos.find((video) => video.platform === "youtube");
@@ -243,11 +243,11 @@ export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boo
     <div
       class="grid gap-5 sm:gap-6"
       classList={{
-        "mt-4 [grid-template-areas:'summary'_'media'_'posts']": !headed,
+        "mt-4 [grid-template-areas:'summary'_'posts'_'media']": !headed,
         "md:grid-rows-[auto_1fr] md:gap-x-10 md:[grid-template-areas:'summary_media'_'posts_media']":
           !headed && hasMedia(),
         // With the day's heading on top of the words, the video runs from the top of the card beside them all.
-        "[grid-template-areas:'header'_'summary'_'media'_'posts']": headed,
+        "[grid-template-areas:'header'_'summary'_'posts'_'media']": headed,
         "md:grid-rows-[auto_auto_1fr] md:gap-x-10 md:[grid-template-areas:'header_media'_'summary_media'_'posts_media']":
           headed && hasMedia(),
         // With a post beside it, the video gets a full column; with only the summary, a narrower one.
@@ -262,7 +262,10 @@ export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boo
         <AdventBackgroundPrompt day={props.entry.day} />
       </div>
       <Show when={hasMedia() && props.showMedia !== false}>
-        <div style={{ "--i": "3" }} class="advent-reveal w-full max-w-[20rem] [grid-area:media] md:max-w-none">
+        <div
+          style={{ "--i": "3" }}
+          class="advent-reveal mx-auto w-full max-w-[15rem] [grid-area:media] md:mx-0 md:max-w-none"
+        >
           <Show
             when={youtube()}
             fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
