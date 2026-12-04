@@ -51,15 +51,16 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
 
   return (
     <nav aria-label="December days" class="min-w-0 flex-1">
-      <div ref={strip} class={`${PAGE_BAR_STRIP_CLASS} gap-[3px] xl:gap-1`}>
+      {/* Where the bar has room for the whole month, the days spread out to fill it. */}
+      <div ref={strip} class={`${PAGE_BAR_STRIP_CLASS} gap-[3px] xl:justify-between`}>
         <For each={CALENDAR_DAYS}>
           {(day) => {
             const key = String(day);
             const entry = ADVENT_DAYS.find((published) => published.day === day);
             const isActive = () => (active() === key ? "" : undefined);
-            // Weeks start on Sunday; a little extra room marks each new week, and on wide screens, its number.
+            // Weeks start on Sunday; each new week is marked by its number, or on phones by a little extra room.
             const startsWeek = day > 1 && getAdventWeekday(day) === "Sun";
-            const tileClass = `${TILE_CLASS} ${startsWeek ? "ml-2 xl:ml-0" : ""}`;
+            const tileClass = `${TILE_CLASS} ${startsWeek ? "ml-2 sm:ml-0" : ""}`;
 
             return (
               <>
@@ -67,11 +68,11 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                   <span
                     aria-hidden="true"
                     style={pageBarItemStyle(day + 1)}
-                    class="page-bar-item mx-0.5 hidden shrink-0 items-center gap-1 text-[0.6rem] font-semibold tracking-[0.12em] whitespace-nowrap text-white/35 uppercase xl:flex"
+                    // "Wk" stacked over the number: a week's mark in barely more room than the gap it fills.
+                    class="page-bar-item mx-1 hidden shrink-0 flex-col items-center leading-none font-semibold text-white/35 sm:flex"
                   >
-                    <span class="h-px w-1.5 bg-white/20" />
-                    Wk {weekOf(day)}
-                    <span class="h-px w-1.5 bg-white/20" />
+                    <span class="text-[0.45rem] tracking-[0.12em] uppercase">Wk</span>
+                    <span class="mt-0.5 text-[0.65rem] tabular-nums">{weekOf(day)}</span>
                   </span>
                 </Show>
                 <Switch
