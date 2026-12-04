@@ -225,6 +225,20 @@ describe("Advent of Building calendar", () => {
     }
   });
 
+  it("lays out every day the same once opened, its video beside its title", async () => {
+    const page = await renderAdvent();
+    fireEvent.click(page.getByRole("button", { name: `Open Day ${LATEST_ADVENT_DAY.day}` }));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    for (const entry of ADVENT_DAYS) {
+      const card = page.container.querySelector(`#day-${entry.day}`)!;
+      const media = card.querySelector("[class*='grid-area:media']");
+      const title = card.querySelector(`#day-${entry.day}-title`);
+      expect(media, `Day ${entry.day} has no video`).not.toBeNull();
+      expect(media!.parentElement!.contains(title), `Day ${entry.day}'s video isn't beside its title`).toBe(true);
+    }
+  });
+
   it("shows each X post as text beside its video, with no source switcher", async () => {
     const page = await renderAdvent();
 

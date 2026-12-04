@@ -234,17 +234,24 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
           data-unwrapped={isLatest && props.gift.unwrapped() ? "" : undefined}
           class="advent-gift"
         >
-          {/* The newest day's title spans the card, over its present; an earlier day's heads the column of words
-              beside its video. */}
+          {/* Every day's title heads the column of words beside its video. The newest day's present sits where its
+              words will be, and spans the card until the paper starts coming off and the video comes in beside it. */}
           <Show when={isLatest} fallback={<AdventDayBody entry={props.entry} header={header} />}>
-            {header()}
-            <Fold open={state() !== "open"}>
-              <Present day={props.entry.day} controls={contentId} onOpen={open} />
-            </Fold>
-            <Fold open={state() === "open"} id={contentId}>
-              {/* Embeds wait until the paper starts coming off. */}
-              <AdventDayBody entry={props.entry} showMedia={!isWrapped()} />
-            </Fold>
+            <AdventDayBody
+              entry={props.entry}
+              header={header}
+              showMedia={!isWrapped()}
+              foldWords={(words) => (
+                <>
+                  <Fold open={state() !== "open"}>
+                    <Present day={props.entry.day} controls={contentId} onOpen={open} />
+                  </Fold>
+                  <Fold open={state() === "open"} id={contentId}>
+                    {words}
+                  </Fold>
+                </>
+              )}
+            />
           </Show>
         </article>
       </Shadow>
