@@ -74,17 +74,20 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
   },
   {
     day: 3,
-    title: "Moving glass",
+    title: "Living glass: a procedural background",
     project: "Portfolio site",
     spoiler: "No peeking",
     summary:
       "The moving stained-glass background on this page is Tessellation. As points drift and new edges form, neighboring triangles can share a corner and still catch different colors.",
-    videos: [],
-    still: {
-      src: "/images/advent/day-3-tessellation.webp",
-      alt: "A still of the Tessellation background: dark glass panes outlined by thin violet, teal, and amber edges.",
-      caption: "A still of Tessellation. The video is on its way.",
-    },
+    videos: [
+      { platform: "youtube", href: "https://youtube.com/shorts/VEjjNIru1KQ" },
+      {
+        platform: "x",
+        href: "https://x.com/jstroblll/status/2128718991367835697",
+        text: "Day 3/25: Living Glass.\n\nI like custom-rendered visuals, so my portfolio's backgrounds are where random ideas end up.\n\nThis one is procedural: every anchor has its own hue, glow and relief, and every visit grows a new pattern. Reminds me of stained glass.\n\nLink below.",
+        thread: true,
+      },
+    ],
   },
 ];
 
