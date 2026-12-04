@@ -9,7 +9,9 @@ import { createLatestGift, type LatestGift } from "~/components/advent-gift";
 import { createAdventLanding } from "~/components/advent-scroll";
 import Seo from "~/components/seo";
 import {
+  ADVENT_DAY_COUNT,
   ADVENT_PATH,
+  ADVENT_YEAR,
   type AdventDay,
   findAdventDay,
   getAdventDayPath,
@@ -52,6 +54,12 @@ function getDayVideoStructuredData(day: AdventDay): JsonLdNode[] {
 function AdventPage(props: { gift: LatestGift; children: JSX.Element }) {
   return (
     <TimelineLayout
+      header={{
+        eyebrow: `December ${ADVENT_YEAR} · Day ${LATEST_ADVENT_DAY.day} of ${ADVENT_DAY_COUNT}`,
+        title: "Advent of Building",
+        subtitle: "In public",
+        accent: "gold",
+      }}
       contentGap="gap-0"
       nav={<AdventDayStrip gift={props.gift} />}
       content={<div class="text-white">{props.children}</div>}
@@ -124,13 +132,7 @@ export default function AdventOfBuilding() {
         )}
       </Show>
       <AdventPage gift={gift}>
-        <header class="[text-shadow:0_0_0.5rem_rgb(243_210_126/0.4)]">
-          <h1 class="text-4xl leading-tight font-medium tracking-tight sm:text-6xl">Advent of Building</h1>
-          <p class="mt-1 text-lg text-xmas-gold-soft/90 sm:text-xl">In public</p>
-        </header>
-        <div class="mt-8 sm:mt-10">
-          <AdventCalendar gift={gift} />
-        </div>
+        <AdventCalendar gift={gift} />
       </AdventPage>
     </Show>
   );

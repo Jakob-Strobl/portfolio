@@ -82,6 +82,7 @@ export default function Gallery() {
         structuredData={galleryPhotoList}
       />
       <TimelineLayout
+        header={{ title: "Travel Photography", subtitle: "Korea and Japan" }}
         nav={
           <SectionNav
             label="Photo collections"
@@ -90,7 +91,6 @@ export default function Gallery() {
         }
         content={
           <>
-            <h1 class="sr-only">Travel Photography</h1>
             <For each={collections()}>
               {(group, idx) => (
                 <section

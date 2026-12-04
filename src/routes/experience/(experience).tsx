@@ -35,14 +35,11 @@ export default function Experience() {
         structuredData={PRODUCT_ENTITIES}
       />
       <TimelineLayout
+        header={{ title: "Experience", subtitle: "Full-stack developer & indie builder", sectionId: "experience" }}
         contentGap="gap-4"
         nav={<SectionNav label="Experience sections" sections={SECTIONS} />}
         content={
           <>
-            <div {...sectionAnchor("experience")}>
-              <h1 class="experience-section-title">Experience</h1>
-              <hr class="mt-2 border-night-300" />
-            </div>
             <Shadow warmupDelayMs={125} contentFadeInDelayMs={500}>
               {LevelUpSection()}
             </Shadow>

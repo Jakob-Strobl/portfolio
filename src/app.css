@@ -579,6 +579,31 @@
     }
   }
 
+  /* A page's accent, shared by its header and the compact title in the page bar: the site's violet, or gold for
+     Advent of Building. */
+  [data-accent] {
+    --accent: var(--color-night-300);
+    --accent-glow: rgb(202 156 242 / 0.35);
+  }
+
+  [data-accent="gold"] {
+    --accent: var(--color-xmas-gold-soft);
+    --accent-glow: rgb(243 210 126 / 0.4);
+  }
+
+  .page-header,
+  .page-bar-title {
+    text-shadow: 0 0 0.5rem var(--accent-glow);
+  }
+
+  .page-header-eyebrow {
+    color: color-mix(in oklab, var(--accent) 75%, transparent);
+  }
+
+  .page-header-subtitle {
+    color: color-mix(in oklab, var(--accent) 90%, transparent);
+  }
+
   .experience-section-title {
     @apply text-4xl leading-10 text-white;
   }

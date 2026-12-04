@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router";
 import { render } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 
+import PageBar from "../../src/components/page-bar";
 import Contact from "../../src/routes/contact";
 import Experience from "../../src/routes/experience/(experience)";
 import Gallery from "../../src/routes/gallery/(gallery)";
@@ -45,6 +47,36 @@ describe("Page bar", () => {
       expect(section.id).toBe(section.getAttribute("data-page-section"));
     }
     expect(labels).toHaveLength(page.container.querySelectorAll("section[data-page-section]").length);
+  });
+
+  it("gives every timeline page the same header", async () => {
+    for (const [path, component, title] of [
+      ["/experience", Experience, "Experience"],
+      ["/gallery", Gallery, "Travel Photography"],
+    ] as const) {
+      const page = await renderAt(path, component);
+      const heading = page.getByRole("heading", { level: 1, name: title });
+      expect(heading.closest("header")).toHaveClass("page-header");
+      page.unmount();
+    }
+  });
+
+  it("takes the page's title in once it has scrolled under the bar", () => {
+    const [shown, setShown] = createSignal(false);
+    const page = render(() => (
+      <MemoryRouter>
+        <Route path="/" component={() => <PageBar title="Experience" titleShown={shown()} />} />
+      </MemoryRouter>
+    ));
+
+    const title = page.getByRole("button", { name: "Experience, back to top", hidden: true });
+    expect(title).toHaveAttribute("tabindex", "-1");
+    expect(title.closest("[aria-hidden]")).not.toBeNull();
+
+    setShown(true);
+    expect(title).toHaveAttribute("tabindex", "0");
+    expect(title.closest("[aria-hidden]")).toBeNull();
+    expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   });
 
   it("puts Home right above the Contact card instead of pinning it", async () => {

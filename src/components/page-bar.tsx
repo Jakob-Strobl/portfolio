@@ -121,11 +121,26 @@ export function SectionNav(props: { label: string; sections: readonly PageSectio
   );
 }
 
+/** Scrolls back to the top of the page, gently unless the visitor prefers reduced motion. */
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
+
 /**
- * The sticky bar at the top of every inner page: a compact way home, and optionally a way around the page.
+ * The sticky bar at the top of every inner page: a compact way home, and optionally a way around the page. Given the
+ * page's `title`, it takes the title in once the page's own has scrolled under it (`titleShown`): Home folds down to
+ * its arrow and the title slides in beside it, a way back to the top.
  */
-export default function PageBar(props: { children?: JSX.Element; sticky?: boolean; class?: string }) {
+export default function PageBar(props: {
+  children?: JSX.Element;
+  sticky?: boolean;
+  class?: string;
+  title?: string;
+  accent?: "violet" | "gold";
+  titleShown?: boolean;
+}) {
   const nav = children(() => props.children);
+  const titleShown = () => props.title != null && props.titleShown === true;
 
   return (
     <div
@@ -134,12 +149,43 @@ export default function PageBar(props: { children?: JSX.Element; sticky?: boolea
     >
       <A
         href="/"
+        aria-label="Home"
         style={pageBarItemStyle(0)}
-        class="page-bar-item flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-white/80 transition-[color,background-color,text-shadow] duration-300 hover:bg-white/8 hover:text-white hover:text-shadow-md focus-visible:outline-2 focus-visible:outline-night-300 sm:px-2.5"
+        class="page-bar-item flex h-8 shrink-0 items-center rounded-lg px-2 text-sm font-medium text-white/80 transition-[color,background-color,text-shadow] duration-300 hover:bg-white/8 hover:text-white hover:text-shadow-md focus-visible:outline-2 focus-visible:outline-night-300 sm:px-2.5"
       >
-        <ArrowBigLeft size={16} aria-hidden="true" />
-        <span class="sr-only sm:not-sr-only">Home</span>
+        <ArrowBigLeft size={16} aria-hidden="true" class="shrink-0" />
+        {/* The label folds away while the page's title is in the bar. */}
+        <span
+          aria-hidden="true"
+          class="hidden grid-cols-[1fr] transition-[grid-template-columns] duration-300 ease-out sm:grid"
+          classList={{ "lg:grid-cols-[0fr]": titleShown() }}
+        >
+          <span class="overflow-hidden pl-1.5">Home</span>
+        </span>
       </A>
+      <Show when={props.title}>
+        {(title) => (
+          <span
+            aria-hidden={titleShown() ? undefined : "true"}
+            class="hidden transition-[grid-template-columns,opacity] duration-300 ease-out lg:grid"
+            classList={{ "grid-cols-[1fr] opacity-100": titleShown(), "grid-cols-[0fr] opacity-0": !titleShown() }}
+          >
+            <span class="flex min-w-0 items-center overflow-hidden">
+              <span aria-hidden="true" class="h-5 w-px shrink-0 bg-white/12" />
+              <button
+                type="button"
+                tabIndex={titleShown() ? 0 : -1}
+                aria-label={`${title()}, back to top`}
+                data-accent={props.accent ?? "violet"}
+                onClick={scrollToTop}
+                class="page-bar-title ml-1.5 flex h-8 shrink-0 cursor-pointer items-center rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-night-300"
+              >
+                {title()}
+              </button>
+            </span>
+          </span>
+        )}
+      </Show>
       <Show when={nav()}>
         <span aria-hidden="true" style={pageBarItemStyle(1)} class="page-bar-item h-5 w-px shrink-0 bg-white/12" />
         {nav()}

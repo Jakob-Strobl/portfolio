@@ -54,7 +54,7 @@ describe("Experience Page", () => {
 
     it("preserves the main section order", async () => {
       const page = await renderExperiencePage();
-      const headers = Array.from(page.container.querySelectorAll(".experience-section-title")).map((header) =>
+      const headers = Array.from(page.container.querySelectorAll("h1, .experience-section-title")).map((header) =>
         header.textContent?.trim(),
       );
 
