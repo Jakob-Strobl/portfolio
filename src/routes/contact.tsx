@@ -16,7 +16,7 @@ import { ADVENT_PATH } from "~/data/advent-of-building";
 const HANDLE = "hey";
 const DOMAIN = "jstrobl.dev";
 
-const LABEL_CLASS = "text-sm font-semibold tracking-[0.16em] text-night-300/85 uppercase";
+const LABEL_CLASS = "text-sm font-semibold tracking-[0.16em] text-white/65 uppercase";
 
 const ROW_CLASS =
   "group flex items-center gap-4 rounded-xl border border-white/10 bg-white/3 px-4 py-3.5 transition-colors duration-300 hover:border-night-300/50 hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-night-300";
@@ -112,7 +112,7 @@ export default function Contact() {
                     href="https://lvlup.software"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(240_100_40/0.3)] hover:decoration-kiln hover:[text-shadow:0_0_0.6rem_rgb(240_100_40/0.55)]"
+                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(242_128_76/0.3)] hover:decoration-kiln hover:[text-shadow:0_0_0.6rem_rgb(242_128_76/0.55)]"
                   >
                     Level Up Software
                   </a>
