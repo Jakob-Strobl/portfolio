@@ -144,8 +144,9 @@ export default function PageBar(props: {
 
   return (
     <div
-      class={`page-bar-enter z-20 flex items-center gap-1.5 rounded-xl border border-white/10 bg-night-black/70 p-1.5 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.7)] backdrop-blur-md ${props.class ?? ""}`}
-      classList={{ "w-fit": nav() == null, "sticky top-2 sm:top-3": props.sticky !== false }}
+      // One height on every page, with or without a nav strip.
+      class={`page-bar-enter z-20 flex min-h-13.5 items-center gap-1.5 rounded-xl border border-white/10 bg-night-black/70 p-1.5 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.7)] backdrop-blur-md ${props.class ?? ""}`}
+      classList={{ "w-fit": nav() == null && props.title == null, "sticky top-2 sm:top-3": props.sticky !== false }}
     >
       <A
         href="/"

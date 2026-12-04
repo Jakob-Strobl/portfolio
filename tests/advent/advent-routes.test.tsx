@@ -271,6 +271,10 @@ describe("Advent of Building calendar", () => {
       const page = await renderAdvent(route);
       expect(page.getByRole("heading", { level: 1, name: "This door isn’t open yet" })).toBeInTheDocument();
       expect(page.getByRole("link", { name: "See the calendar" })).toHaveAttribute("href", "/advent-of-building");
+      // A short page: Home sits right above its card instead of pinned to the top.
+      const bar = page.getByRole("link", { name: "Home" }).parentElement!;
+      expect(bar).not.toHaveClass("sticky");
+      expect(bar).toHaveClass("w-fit");
       page.unmount();
     }
   });

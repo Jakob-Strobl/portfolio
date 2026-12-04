@@ -53,6 +53,7 @@ describe("Page bar", () => {
     for (const [path, component, title] of [
       ["/experience", Experience, "Experience"],
       ["/gallery", Gallery, "Travel Photography"],
+      ["/contact", Contact, "Let's connect"],
     ] as const) {
       const page = await renderAt(path, component);
       const heading = page.getByRole("heading", { level: 1, name: title });
@@ -79,13 +80,13 @@ describe("Page bar", () => {
     expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   });
 
-  it("puts Home right above the Contact card instead of pinning it", async () => {
+  it("pins the full-width bar on Contact, like every timeline page", async () => {
     const page = await renderAt("/contact", Contact);
 
     const home = page.getByRole("link", { name: "Home" });
     expect(home).toHaveAttribute("href", "/");
     const bar = home.parentElement!;
-    expect(bar).not.toHaveClass("sticky");
-    expect(bar.nextElementSibling).toHaveTextContent("Let's connect");
+    expect(bar).toHaveClass("sticky");
+    expect(bar).not.toHaveClass("w-fit");
   });
 });

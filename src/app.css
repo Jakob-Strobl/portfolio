@@ -680,60 +680,6 @@
   .fade-in {
     @apply transition-opacity ease-out duration-500;
   }
-
-  img.github-normalized-size {
-    @apply w-24 sm:w-36 md:w-42 lg:w-48;
-
-    /* 
-     * Shadow may miscalculate the height on first load and first render of contact page when navigating
-     *
-     * This is because the resulting height of the image is unknown until the asset is loaded
-     * We need to set the height in some fashion; using aspect so height is handled for any width values
-     * Avoids having to manually maintain a height for each responsive width.
-     * 
-     * WARN(Hardcoding):
-     *   The ratio is the ratio of the image the browser will load so the correct height is used before image loads
-     *   If the image changes and the aspect ratio changes, then this will need to be updated
-     */
-    @apply aspect-257/250;
-  }
-
-  img.linkedin-normalized-size {
-    /* These widths match the height of the LinkedIn image to the GitHub Octocat image
-     * GitHub Octocat Dimensions - 257x250
-     * LinkedIn Bug Dimensions - 733x540
-     *
-     * Width/Height := LinkedIn bug aspect ratio
-     * Aspect Ratio * GitHub image's height = Desired max height of LinkedIn Image
-     *
-     * Github: 257/250 = 1.028 (width/height)
-     * LinkedIn: 733/540 = 1.3574 (width/height)
-     * 
-     * lg-w:
-     *     192px / 1.028 (width/height) = 186.77px (height)
-     *     186.77px (height) * 1.3574 (width/height) ~= 253px (width)
-     *
-     * md-w:
-     *     168px / 1.028 (width/height) = 163.42px (height)
-     *     163.42px (height) * 1.3574 (width/height) ~= 222px (width)
-     *
-     * sm-w:
-     *     144px (width) / 1.028 (width/height) = 140.08px (height)
-     *     140.08px (height) * 1.3574 (width/height) ~= 190px (width)
-     * 
-     * w:
-     *     96px (width) / 1.028 (width/height) = 93.39px (height)
-     *     93.39px (height) * 1.3574 (width/height) ~= 127px (width)
-     *
-     * TODO(refactor): change to rems or is it better if this is pure static pixels?
-     * TODO(refactor): to use vars so I can update all by just changing one value. Why do the math by hand every single time lmao
-     * NOTE: widths are rounded to keep the responsive values readable
-     */
-    @apply w-[127px] sm:w-[190px] md:w-[222px] lg:w-[253px];
-
-    /* Same reason as rule above */
-    @apply aspect-733/540;
-  }
 }
 
 @layer utilities {
