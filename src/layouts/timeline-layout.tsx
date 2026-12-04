@@ -45,7 +45,7 @@ export default function TimelineLayout(props: TimelineLayout) {
       </PageBar>
       <div class="mt-12 min-w-0 sm:mt-16 lg:mt-20">
         <PageHeader {...props.header} ref={(element) => (header = element)} />
-        <div class={`mt-8 flex min-w-0 flex-col sm:mt-10 ${contentGap}`}>{props.content}</div>
+        <div class={`mt-6 flex min-w-0 flex-col sm:mt-8 ${contentGap}`}>{props.content}</div>
       </div>
     </div>
   );
