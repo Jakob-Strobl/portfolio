@@ -119,6 +119,7 @@ describe("External Links", () => {
         expect(page.container.querySelector('a[href^="mailto:"]')).not.toBeInTheDocument();
         fireEvent.click(page.getByRole("button", { name: /Copy my email address/ }));
         expect(writeText).toHaveBeenCalledWith("hey@jstrobl.dev");
+        await vi.waitFor(() => expect(page.getByRole("status")).toHaveTextContent("Email address copied"));
       } finally {
         vi.unstubAllGlobals();
       }

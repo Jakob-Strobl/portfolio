@@ -1,12 +1,12 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
+import Check from "lucide-solid/icons/check";
 import Copy from "lucide-solid/icons/copy";
 import Mail from "lucide-solid/icons/mail";
 import { A } from "@solidjs/router";
-import { createSignal, For } from "solid-js";
+import { createSignal, onCleanup } from "solid-js";
 import type { JSX } from "solid-js";
 
 import { copyToClipboard } from "../actions/clipboard-actions";
-import NotifyBubble from "../components/notify-bubble";
 import { CARD_CONTENT_DELAY_MS, cardEntranceDelay } from "../components/shadow/entrance";
 import Shadow from "../components/shadow/shadow";
 import TimelineLayout from "../layouts/timeline-layout";
@@ -16,18 +16,25 @@ import { ADVENT_PATH } from "~/data/advent-of-building";
 const HANDLE = "hey";
 const DOMAIN = "jstrobl.dev";
 
-const WHAT_I_BUILD = ["Web apps", "Games", "AI benchmarks & simulations", "Dev tools"];
-
 const LABEL_CLASS = "text-sm font-semibold tracking-[0.16em] text-white/50 uppercase";
 
 const ROW_CLASS =
   "group flex items-center gap-4 rounded-xl border border-white/10 bg-white/3 px-4 py-3.5 transition-colors duration-300 hover:border-night-300/50 hover:bg-white/6 focus-visible:outline-2 focus-visible:outline-night-300";
 
+/** How long the email row says "Copied" before it offers to copy again. */
+const COPIED_MS = 2400;
+
 /**
  * One way to reach me: an icon, the place, where to find me there, and what clicking does: an arrow where it leaves
- * the site, or a copy mark.
+ * the site, or "Copy", which turns to "Copied" once it has.
  */
-function ContactRow(props: { icon: JSX.Element; label: string; detail: JSX.Element; action: "external" | "copy" }) {
+function ContactRow(props: {
+  icon: JSX.Element;
+  label: string;
+  detail: JSX.Element;
+  action: "external" | "copy";
+  copied?: boolean;
+}) {
   return (
     <>
       <span class="flex size-10 shrink-0 items-center justify-center">{props.icon}</span>
@@ -42,24 +49,33 @@ function ContactRow(props: { icon: JSX.Element; label: string; detail: JSX.Eleme
           class="shrink-0 text-white/40 transition-[color,translate] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-night-300"
         />
       ) : (
-        <Copy
-          size={17}
+        <span
           aria-hidden="true"
-          class="shrink-0 text-white/40 transition-colors duration-300 group-hover:text-night-300"
-        />
+          class="flex shrink-0 items-center gap-1.5 text-sm font-medium transition-colors duration-300"
+          classList={{
+            "text-white/50 group-hover:text-night-300": !props.copied,
+            "text-xmas-pine": props.copied === true,
+          }}
+        >
+          {props.copied ? <Check size={16} /> : <Copy size={16} />}
+          {props.copied ? "Copied" : "Copy"}
+        </span>
       )}
     </>
   );
 }
 
 export default function Contact() {
-  const [showClipboardBubble, setBubbleVisible] = createSignal<MouseEvent>();
+  const [copied, setCopied] = createSignal(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(copiedTimer));
 
-  const clickEmailHandler = async (ev: MouseEvent) => {
+  const clickEmailHandler = async () => {
     const successful = await copyToClipboard(`${HANDLE + "@"}${DOMAIN}`);
     if (successful) {
-      setBubbleVisible(ev);
-      setTimeout(() => setBubbleVisible(undefined), 2400);
+      setCopied(true);
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => setCopied(false), COPIED_MS);
     }
   };
 
@@ -121,13 +137,12 @@ export default function Contact() {
                         </>
                       }
                       action="copy"
+                      copied={copied()}
                     />
-                    {showClipboardBubble() != undefined && (
-                      <NotifyBubble offset={{ x: 0, y: -8 }} originEvent={showClipboardBubble()}>
-                        <p>Copied to clipboard!</p>
-                      </NotifyBubble>
-                    )}
                   </button>
+                  <span role="status" class="sr-only">
+                    {copied() ? "Email address copied" : ""}
+                  </span>
                   <div id="github">
                     <a
                       class={ROW_CLASS}
@@ -173,21 +188,16 @@ export default function Contact() {
               <div class="flex flex-col gap-8 md:col-start-1 md:row-start-2">
                 <section class="flex flex-col gap-3">
                   <h2 class={LABEL_CLASS}>What I build</h2>
-                  <ul class="flex flex-wrap gap-2">
-                    <For each={WHAT_I_BUILD}>
-                      {(kind) => (
-                        <li class="rounded-full border border-white/12 bg-white/4 px-3 py-1 text-sm leading-6 text-white/85">
-                          {kind}
-                        </li>
-                      )}
-                    </For>
-                  </ul>
                   <p>
-                    My web apps are <span class="font-medium text-night-300">privacy-first</span> and push back on the
-                    dark patterns of the web. I build a lot of it in public, like{" "}
+                    I make games, AI benchmarks and simulations, dev tools, and web apps. The web apps are{" "}
+                    <span class="font-medium text-night-300">privacy-first</span> and push back on the dark patterns of
+                    the web.
+                  </p>
+                  <p>
+                    A lot of it happens in public, like {/* In Advent of Building's own gold. */}
                     <A
                       href={ADVENT_PATH}
-                      class="text-night-300 underline decoration-night-300/40 underline-offset-4 transition-colors hover:decoration-night-300"
+                      class="font-medium text-xmas-gold-soft underline decoration-xmas-gold/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(243_210_126/0.35)] hover:decoration-xmas-gold hover:[text-shadow:0_0_0.6rem_rgb(243_210_126/0.6)]"
                     >
                       Advent of Building
                     </A>
