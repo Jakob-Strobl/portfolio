@@ -38,8 +38,8 @@ present as soon as it deploys, so the date is set by when it merges, not by the 
    Done when the owner approves the title and summary.
 
 4. **Write it.** Add the entry in day order. For a day already up with a `still` and no posts (as Day 3 went up),
-   add both posts and remove the `still`; ask the owner whether its image in `public/images/advent/` can go too.
-   Done when the entry matches the approved draft.
+   add both posts, remove the `still`, and delete its image from `public/images/advent/`: the posts replace it.
+   Done when the entry matches the approved draft and `git grep` finds no reference to the deleted image.
 5. **Check.** Run `bun run test`, `bun run pretty-check` and `bun run build`. The data test fails any day without
    exactly one Short and one post with its text. Then scan the whole diff for the **unrevealed** project names (kept
    in memory as `advent-unrevealed-names`, never in the repo; ask the owner if you don't have them):
