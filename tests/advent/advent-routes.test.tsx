@@ -250,6 +250,17 @@ describe("Advent of Building calendar", () => {
     expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
   });
 
+  it("flashes an opened day's card when the day bar jumps to it, but not on landing", async () => {
+    const page = await renderAdvent("/advent-of-building/day-1");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page.container.querySelector("#day-1")).not.toHaveClass("advent-flash");
+
+    const nav = page.getByRole("navigation", { name: "December days" });
+    fireEvent.click(nav.querySelector('a[href="/advent-of-building/day-2"]')!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(page.container.querySelector("#day-2")).toHaveClass("advent-flash");
+  });
+
   it("reports unpublished and unknown days as unavailable", async () => {
     for (const route of ["/advent-of-building/day-25", "/advent-of-building/nope"]) {
       const page = await renderAdvent(route);

@@ -17,16 +17,17 @@ export const ADVENT_CLOSED_DOOR_ATTRIBUTE = "data-advent-door";
 export const ADVENT_STACK_EXPAND_EVENT = "advent-stack-expand";
 
 /**
- * Scrolls to a day's card. The card for a day still to come also flashes, to show which one is meant; a day tucked
- * behind tomorrow's fans the stack out first, and the page scrolls to the stack's top, which stays put as it opens.
+ * Scrolls to a day's card. The card for a day still to come flashes gold, to show which one is meant, and so does an
+ * opened day's when `flash` is set; a day tucked behind tomorrow's fans the stack out first, and the page scrolls to
+ * the stack's top, which stays put as it opens.
  */
-export function scrollToAdventDay(day: number, behavior: ScrollBehavior = "smooth") {
+export function scrollToAdventDay(day: number, behavior: ScrollBehavior = "smooth", flash = false) {
   const card = document.getElementById(getAdventEntryId(day));
   if (card == null) return;
   const stack = card.hasAttribute(PAGE_SECTION_ATTRIBUTE) ? null : card.closest<HTMLElement>("[id].advent-stack");
   stack?.dispatchEvent(new CustomEvent(ADVENT_STACK_EXPAND_EVENT));
   const target = scrollToAnchor(stack?.id ?? card.id, behavior);
-  if (card.hasAttribute(ADVENT_CLOSED_DOOR_ATTRIBUTE)) restartAnimation(card, "advent-flash");
+  if (flash || card.hasAttribute(ADVENT_CLOSED_DOOR_ATTRIBUTE)) restartAnimation(card, "advent-flash");
   return target;
 }
 
@@ -60,11 +61,12 @@ function holdEntryInView(target: HTMLElement, behavior: ScrollBehavior) {
 const AFTER_LANDING_MS = 450;
 
 /**
- * A day permalink lands on its entry. The first landing is instant; later in-page jumps glide. `onLanded` runs
- * once the entry is in view.
+ * A day permalink lands on its entry. The first landing is instant; later in-page jumps glide, and the card they
+ * land on flashes gold. `onLanded` runs once the entry is in view.
  */
 export function createAdventLanding(focusDay: () => number | undefined, onLanded?: (day: number) => void) {
   let hasScrolled = false;
+  let isFirstRun = true;
   let releaseHold = () => {};
   let landedTimer: number | undefined;
   onCleanup(() => {
@@ -74,6 +76,9 @@ export function createAdventLanding(focusDay: () => number | undefined, onLanded
 
   createEffect(
     on(focusDay, (day) => {
+      // Any day after the one the page opened on was picked on the page, from the day bar or a door.
+      const isJump = !isFirstRun;
+      isFirstRun = false;
       releaseHold();
       window.clearTimeout(landedTimer);
       if (day == null) return;
@@ -81,7 +86,7 @@ export function createAdventLanding(focusDay: () => number | undefined, onLanded
       const behavior: ScrollBehavior = hasScrolled ? "smooth" : "auto";
       hasScrolled = true;
       requestAnimationFrame(() => {
-        const target = scrollToAdventDay(day, behavior);
+        const target = scrollToAdventDay(day, behavior, isJump);
         if (target != null) releaseHold = holdEntryInView(target, behavior);
         if (onLanded != null) landedTimer = window.setTimeout(() => onLanded(day), AFTER_LANDING_MS);
       });

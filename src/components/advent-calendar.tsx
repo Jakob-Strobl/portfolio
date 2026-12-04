@@ -219,7 +219,7 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
         "--string-delay": `${entranceDelay(props.index) + 450}ms`,
         "--bulb": STRING_BULBS[(props.index + STRING_BULBS.length - 1) % STRING_BULBS.length],
       }}
-      class={`advent-day relative ${PAGE_ANCHOR_SCROLL_MARGIN}`}
+      class={`advent-day relative rounded-lg ${PAGE_ANCHOR_SCROLL_MARGIN}`}
     >
       <Shadow
         warmupDelayMs={entranceDelay(props.index)}
