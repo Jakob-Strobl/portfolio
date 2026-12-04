@@ -263,6 +263,13 @@ const LIGHT_COLORS = [
   "var(--color-xmas-gold-soft)",
 ];
 
+/** The lights hanging along the line before the days to come, across its middle where the line is bright. */
+const DIVIDER_LIGHTS = Array.from({ length: 15 }, (_, index) => ({
+  index,
+  x: 8 + (index * 84) / 14,
+  fromMiddle: Math.abs(index - 7),
+}));
+
 /** How many lights hang in each gap between days, in turn, so no two neighbouring gaps look alike. */
 const LIGHTS_PER_GAP = [2, 3, 1, 3, 2, 1];
 
@@ -332,13 +339,34 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
         aria-label="Days so far"
       >
         <For each={ADVENT_DAYS}>{(entry, index) => <DayCard entry={entry} index={index()} gift={props.gift} />}</For>
-        {/* A gold line between the days so far and the days to come, drawn out as tomorrow's card arrives. */}
+        {/* A gold line between the days so far and the days to come, drawn out as tomorrow's card arrives, its
+            lights coming on from the middle once it has. */}
         <li
           aria-hidden="true"
-          style={{ "--divider-delay": `${entranceDelay(ADVENT_DAYS.length)}ms` }}
+          style={{
+            "--divider-delay": `${entranceDelay(ADVENT_DAYS.length)}ms`,
+            "--string-delay": `${entranceDelay(ADVENT_DAYS.length) + 550}ms`,
+          }}
           // Two gaps around one line would set the days to come too far apart.
-          class="advent-divider -my-2.5 sm:-my-3.5"
-        />
+          class="advent-divider relative -my-2.5 sm:-my-3.5"
+        >
+          <For each={DIVIDER_LIGHTS}>
+            {(light) => (
+              <span
+                class="advent-light"
+                // Phones keep every other light, so they don't crowd.
+                classList={{ "max-sm:hidden": light.index % 2 === 1 }}
+                style={{
+                  left: `${light.x}%`,
+                  "--at": "0.3rem",
+                  "--tilt": light.index % 2 ? "16deg" : "-16deg",
+                  "--light": LIGHT_COLORS[light.index % LIGHT_COLORS.length],
+                  "--n": String(light.fromMiddle),
+                }}
+              />
+            )}
+          </For>
+        </li>
         <AdventUpcomingStack warmupDelayMs={entranceDelay(ADVENT_DAYS.length)} />
       </ol>
       <AdventSleigh flying={flying()} onLanded={() => setFlying(false)} />
