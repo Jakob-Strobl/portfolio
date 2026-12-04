@@ -70,17 +70,34 @@ export default function Contact() {
           <Shadow warmupDelayMs={cardEntranceDelay(0)} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
             <div class="grid gap-8 text-base leading-7 text-white/80 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:gap-12 md:text-lg md:leading-8">
               <div class="flex flex-col gap-4">
+                <div class="flex items-start gap-4 sm:gap-5">
+                  <img
+                    class="size-16 shrink-0 rounded-full object-cover ring-1 ring-night-300/40 sm:size-24"
+                    src="/images/jakob-strobl.webp"
+                    alt="Jakob Strobl"
+                    width="240"
+                    height="240"
+                  />
+                  <p>
+                    <span class="font-medium text-white">Hi, I'm Jakob.</span> I co-founded Level Up Software, where I'm
+                    the visual half: I design interactive design languages and connect software with the people using
+                    it. Outside client work, I build my own things, from game engines to this site, and share them in
+                    public.
+                  </p>
+                </div>
                 <p>
-                  Building <span class="font-medium text-night-300">privacy-first</span> web products with TypeScript,
-                  Rust, and Cloudflare—while pushing back against the dark patterns of the web.
+                  I build <span class="font-medium text-night-300">privacy-first</span> web products with TypeScript,
+                  Rust, and Cloudflare, and push back on the dark patterns of the web.
                 </p>
                 <p>
-                  Fluent across high- and low-level programming languages, modern frameworks, and developer tools, with
-                  roots in systems programming, game development, and compilers.
+                  I'm at home anywhere from low-level systems to modern frontend frameworks. Svelte and Solid are my
+                  favorites, and I've worked professionally in React and StencilJS. My roots are in compilers, game
+                  development, and systems programming.
                 </p>
                 <p>
-                  Looking for a versatile, product-minded developer with a sharp eye for UI/UX who designs and builds
-                  polished, intuitive interfaces? <span class="font-medium text-night-300">Let's talk.</span>
+                  If you're looking for a product-minded developer with a sharp eye for UI/UX, who designs and builds
+                  polished, intuitive interfaces,{" "}
+                  <span class="font-medium whitespace-nowrap text-night-300">let's talk.</span>
                 </p>
               </div>
               <div class="flex flex-col gap-3">

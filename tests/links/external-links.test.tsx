@@ -124,6 +124,12 @@ describe("External Links", () => {
       }
     });
 
+    it("introduces me with my headshot", async () => {
+      const page = await renderContactPage();
+      expect(page.getByRole("img", { name: "Jakob Strobl" })).toHaveAttribute("src", "/images/jakob-strobl.webp");
+      expect(page.getByText("Hi, I'm Jakob.")).toBeInTheDocument();
+    });
+
     it("LinkedIn link has visible label", async () => {
       const page = await renderContactPage();
       expect(page.getByText("LinkedIn")).toBeInTheDocument();
