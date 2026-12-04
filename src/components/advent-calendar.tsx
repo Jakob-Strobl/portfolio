@@ -21,7 +21,7 @@ import {
   LATEST_ADVENT_DAY,
 } from "~/data/advent-of-building";
 
-const BAUBLE_CLASS = "absolute -top-1 -right-1 rounded-full bg-xmas-red shadow-[0_0_8px_var(--color-xmas-red)]";
+const BAUBLE_CLASS = "absolute -top-1 -right-1 rounded-full bg-xmas-red shadow-light-lg shadow-xmas-red";
 
 /** Bursts of light thrown out as the paper comes off, as offsets from the bow. */
 const SPARKS = [

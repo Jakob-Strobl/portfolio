@@ -17,7 +17,7 @@ const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: s
   next: {
     box: "border-xmas-gold/50 bg-night-900",
     ribbon: "bg-xmas-red/75",
-    knot: "bg-xmas-gold shadow-[0_0_5px_var(--color-xmas-gold)]",
+    knot: "bg-xmas-gold shadow-light-sm",
     number: "text-white/80",
   },
   // Days further out aren't live yet: wrapped in the site's own night violet, without the Christmas colors that
@@ -38,7 +38,7 @@ const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: s
   finale: {
     box: "border-xmas-red/55 bg-xmas-wrap-dark",
     ribbon: "bg-xmas-gold/70",
-    knot: "bg-xmas-gold shadow-[0_0_6px_var(--color-xmas-gold)]",
+    knot: "bg-xmas-gold shadow-light",
     number: "text-xmas-gold-soft",
   },
 };
@@ -71,7 +71,7 @@ export default function AdventPresentTile(props: { day: number; look: PresentLoo
         <svg
           aria-hidden="true"
           viewBox="0 0 10 10"
-          class="absolute top-[70%] left-[70%] -translate-1/2 fill-xmas-gold drop-shadow-[0_0_3px_var(--color-xmas-gold)]"
+          class="absolute top-[70%] left-[70%] -translate-1/2 fill-xmas-gold drop-shadow-light"
           classList={{ "size-2.5": !props.large, "size-4": props.large }}
         >
           <path d={STAR_PATH} />
@@ -96,7 +96,7 @@ export function AdventOpenedStar(props: { class: string }) {
     <svg
       aria-hidden="true"
       viewBox="0 0 10 10"
-      class={`advent-opened-star pointer-events-none absolute fill-xmas-gold drop-shadow-[0_0_3px_var(--color-xmas-gold)] ${props.class}`}
+      class={`advent-opened-star pointer-events-none absolute fill-xmas-gold drop-shadow-light ${props.class}`}
     >
       <path d={STAR_PATH} />
     </svg>

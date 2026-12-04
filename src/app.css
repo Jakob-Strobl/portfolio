@@ -60,6 +60,8 @@
   --color-xmas-wrap-dark: #3a0f1c;
 
   /* Glows: gold lit from behind, and Level Up's orange for links to it. */
+  /* Gold's counterpart to text-shadow-lg, for the menu's link to Advent of Building. */
+  --text-shadow-gold-lg: var(--color-xmas-gold) 0 0 0.7rem;
   --text-shadow-gold: 0 0 0.5rem color-mix(in oklab, var(--color-xmas-gold) 35%, transparent);
   --text-shadow-gold-bright: 0 0 0.6rem color-mix(in oklab, var(--color-xmas-gold) 60%, transparent);
   --text-shadow-kiln: 0 0 0.5rem color-mix(in oklab, var(--color-kiln) 30%, transparent);
@@ -71,6 +73,14 @@
   --shadow-gold-ring:
     0 0 0 1px var(--color-xmas-gold-soft), 0 0 0.7rem color-mix(in oklab, var(--color-xmas-gold) 75%, transparent);
   --shadow-pine-glow: 0 0 0.9rem color-mix(in oklab, var(--color-xmas-pine) 35%, transparent);
+  /* A control that's switched on, such as the open background settings. */
+  --shadow-violet-glow: 0 0 0.65rem color-mix(in oklab, var(--color-night-300) 50%, transparent);
+  /* Small lit things, the knots, baubles and sparks, by size. Gold unless a shadow color says otherwise, as
+     shadow-xmas-red does for the baubles. */
+  --shadow-light-sm: 0 0 5px var(--color-xmas-gold);
+  --shadow-light: 0 0 6px var(--color-xmas-gold);
+  --shadow-light-lg: 0 0 8px var(--color-xmas-gold);
+  --drop-shadow-light: 0 0 3px var(--color-xmas-gold);
 
   /* Custom transition properties */
   --transition-property-text: text-shadow;
@@ -79,8 +89,6 @@
   --text-shadow-sm: var(--color-night-300) 0 0 0.25rem;
   --text-shadow-md: var(--color-night-300) 0 0 0.45rem;
   --text-shadow-lg: var(--color-night-300) 0 0 0.7rem;
-
-  --drop-shadow-outline: 0 0 0.45rem;
 
   /* Custom opacity */
   --opacity-88: 0.88;
@@ -143,7 +151,7 @@
   /* Advent of Building: one warm, seasonal accent in an otherwise violet menu. */
   .advent-menu-link:hover,
   .advent-menu-link:focus-visible {
-    text-shadow: var(--color-xmas-gold) 0 0 0.7rem;
+    text-shadow: var(--text-shadow-gold-lg);
   }
 
   .advent-star {

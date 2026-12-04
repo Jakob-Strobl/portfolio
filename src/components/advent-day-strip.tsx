@@ -139,7 +139,7 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                           >
                             <span
                               aria-hidden="true"
-                              class="absolute -top-1 -right-1 z-20 size-2 rounded-full bg-xmas-red shadow-[0_0_6px_var(--color-xmas-red)]"
+                              class="absolute -top-1 -right-1 z-20 size-2 rounded-full bg-xmas-red shadow-light shadow-xmas-red"
                             />
                             <AdventOpenedLid day={day} glitter />
                           </Show>

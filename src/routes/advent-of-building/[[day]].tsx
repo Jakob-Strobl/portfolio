@@ -98,11 +98,14 @@ export default function AdventOfBuilding() {
               path={`${ADVENT_PATH}/${encodeURIComponent(daySegment() ?? "")}`}
               noindex
             />
-            <h1 class="text-4xl leading-tight font-medium tracking-tight text-shadow-md">This door isn’t open yet</h1>
+            {/* In Advent's gold, as the calendar's own title is. */}
+            <h1 data-accent="gold" class="page-header text-4xl leading-tight font-medium tracking-tight">
+              This door isn’t open yet
+            </h1>
             <p class="mt-3 text-lg text-white/80">
               <A
                 href={ADVENT_PATH}
-                class="text-night-300 underline decoration-night-300/40 underline-offset-4 transition-colors hover:text-night-200"
+                class="font-medium text-xmas-gold-soft underline decoration-xmas-gold/50 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 text-shadow-gold hover:decoration-xmas-gold hover:text-shadow-gold-bright"
               >
                 See the calendar
               </A>
