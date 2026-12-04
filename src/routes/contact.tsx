@@ -58,7 +58,8 @@ function ContactRow(props: {
           }}
         >
           {props.copied ? <Check size={16} /> : <Copy size={16} />}
-          {props.copied ? "Copied" : "Copy"}
+          {/* Beside the narrower two-column layout, the icon alone, so the address keeps its room. */}
+          <span class="md:max-lg:hidden">{props.copied ? "Copied" : "Copy"}</span>
         </span>
       )}
     </>
@@ -95,7 +96,7 @@ export default function Contact() {
             paddingOverride="p-5 sm:p-8"
           >
             {/* On phones the ways to reach me come right after the hello; on wider screens they sit beside the rest. */}
-            <div class="grid gap-y-8 text-base leading-7 text-white/80 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-x-14 md:text-lg md:leading-8">
+            <div class="grid gap-y-8 text-base leading-7 text-white/80 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-x-10 md:text-lg md:leading-8">
               {/* The photo sits beside the hello; on phones the paragraph runs full width below them. */}
               <div class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-4 border-b border-white/10 pb-8 sm:gap-x-7 md:col-span-2">
                 <img
@@ -112,7 +113,7 @@ export default function Contact() {
                     href="https://lvlup.software"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(242_128_76/0.3)] hover:decoration-kiln hover:[text-shadow:0_0_0.6rem_rgb(242_128_76/0.55)]"
+                    class="font-medium text-kiln underline decoration-kiln/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(241_114_58/0.3)] hover:decoration-kiln hover:[text-shadow:0_0_0.6rem_rgb(241_114_58/0.55)]"
                   >
                     Level Up Software
                   </a>
@@ -120,13 +121,15 @@ export default function Contact() {
                   people using it.
                 </p>
               </div>
-              <div class="flex flex-col gap-4 md:col-start-2 md:row-start-2">
+              {/* A column of its own: a line down its side, and a label level with the one beside it. */}
+              <div class="flex flex-col gap-3 md:col-start-2 md:row-start-2 md:border-l md:border-white/10 md:pl-10">
+                <h2 class={LABEL_CLASS}>Get in touch</h2>
                 <p>
                   If you're looking for a product-minded developer with a sharp eye for UI/UX, who designs and builds
                   polished, intuitive interfaces,{" "}
                   <span class="font-medium whitespace-nowrap text-night-300">let's talk.</span>
                 </p>
-                <div class="flex flex-col gap-3">
+                <div class="mt-1 flex flex-col gap-3">
                   {/* Copies the address rather than opening a mail app the visitor may not use. */}
                   <button
                     type="button"
@@ -206,7 +209,7 @@ export default function Contact() {
                     A lot of it happens in public, like {/* In Advent of Building's own gold. */}
                     <A
                       href={ADVENT_PATH}
-                      class="font-medium text-xmas-gold-soft underline decoration-xmas-gold/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(243_210_126/0.35)] hover:decoration-xmas-gold hover:[text-shadow:0_0_0.6rem_rgb(243_210_126/0.6)]"
+                      class="font-medium whitespace-nowrap text-xmas-gold underline decoration-xmas-gold/40 underline-offset-4 transition-[text-decoration-color,text-shadow] duration-300 [text-shadow:0_0_0.5rem_rgb(243_210_126/0.35)] hover:decoration-xmas-gold hover:[text-shadow:0_0_0.6rem_rgb(243_210_126/0.6)]"
                     >
                       Advent of Building
                     </A>
