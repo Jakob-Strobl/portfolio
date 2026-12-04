@@ -150,8 +150,8 @@ function getXHandle(href: string) {
 
 /**
  * An X post, drawn in the page's own style instead of X's embed: its words as real text on the page, so they read
- * without X's script and count for search, and a link to the post itself, where its video plays too. A post that opens
- * a thread draws X's own thread line down from the avatar to the link, so it reads as the first of more.
+ * without X's script and count for search, and a link to the post itself, where its video plays too. X's thread line
+ * runs down from the avatar to the link; a post that opens a thread says so on the link.
  */
 function XPostCard(props: { video: AdventVideoLink }) {
   const handle = getXHandle(props.video.href);
@@ -175,13 +175,12 @@ function XPostCard(props: { video: AdventVideoLink }) {
           </Show>
         </span>
       </figcaption>
-      <Show when={props.video.thread}>
-        {/* The thread line runs from the avatar past the post's words to the next post, level with the link to it. */}
-        <span aria-hidden="true" class="col-start-1 row-span-2 row-start-2 flex flex-col items-center pt-1.5 pb-3">
-          <span class="advent-thread-line w-0.5 flex-1 rounded-t-full" />
-          <span class="advent-thread-dot size-3 shrink-0 rounded-full border border-xmas-gold/75" />
-        </span>
-      </Show>
+      {/* A line from the avatar past the post's words to a dot beside the link on to X: the next post in a thread,
+          or the post itself. */}
+      <span aria-hidden="true" class="col-start-1 row-span-2 row-start-2 flex flex-col items-center pt-1.5 pb-[13px]">
+        <span class="advent-thread-line w-px flex-1" />
+        <span class="advent-thread-dot size-2.5 shrink-0 rounded-full border border-xmas-gold/60" />
+      </span>
       <Show when={props.video.text}>
         {(text) => (
           <blockquote
