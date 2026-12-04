@@ -131,6 +131,8 @@ bun run build
 
 Pushes to `main` run release verification. When Release Please creates a release, GitHub Actions tests, builds, and deploys to Cloudflare Pages. The Pages workflow can also be run manually. Opening or updating a pull request does not trigger any of these workflows. SolidStart 2 uses the Vite/Nitro build pipeline with Nitro's `cloudflare_pages` preset.
 
+The `production` environment accepts deployments from `main`. When updating an external GitHub Action, pin it to a full commit SHA from its upstream repository and keep the release tag in a comment.
+
 The version badge above reads directly from `package.json`, which is also injected into the app at build time as `PROJECT_VERSION`, so the README badge and in-app version stay aligned without manually editing the README.
 
 ---
