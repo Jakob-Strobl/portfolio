@@ -22,6 +22,13 @@ import {
 } from "~/data/advent-of-building";
 
 const CALENDAR_DAYS = Array.from({ length: ADVENT_DAY_COUNT }, (_, index) => index + 1);
+
+/** The week of December a day falls in, counting weeks from Sunday. */
+function weekOf(day: number) {
+  return (
+    1 + CALENDAR_DAYS.filter((earlier) => earlier > 1 && earlier <= day && getAdventWeekday(earlier) === "Sun").length
+  );
+}
 const NEXT_DAY = LATEST_ADVENT_DAY.day + 1;
 
 /** Opened days lift their wrapping in order once the bar has come in, a quick cascade along the month. */
@@ -44,106 +51,119 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
 
   return (
     <nav aria-label="December days" class="min-w-0 flex-1">
-      <div ref={strip} class={`${PAGE_BAR_STRIP_CLASS} gap-[3px]`}>
+      <div ref={strip} class={`${PAGE_BAR_STRIP_CLASS} gap-[3px] xl:gap-1`}>
         <For each={CALENDAR_DAYS}>
           {(day) => {
             const key = String(day);
             const entry = ADVENT_DAYS.find((published) => published.day === day);
             const isActive = () => (active() === key ? "" : undefined);
-            // Weeks start on Sunday; a little extra room marks each new week.
+            // Weeks start on Sunday; a little extra room marks each new week, and on wide screens, its number.
             const startsWeek = day > 1 && getAdventWeekday(day) === "Sun";
-            const tileClass = `${TILE_CLASS} ${startsWeek ? "ml-2" : ""}`;
+            const tileClass = `${TILE_CLASS} ${startsWeek ? "ml-2 xl:ml-0" : ""}`;
 
             return (
-              <Switch
-                fallback={
+              <>
+                <Show when={startsWeek}>
                   <span
-                    ref={(element) => tiles.set(key, element)}
-                    role="img"
-                    aria-label={`Day ${day}, opens ${getAdventLongDate(day)}`}
-                    title={`Opens ${getAdventLongDate(day)}`}
+                    aria-hidden="true"
                     style={pageBarItemStyle(day + 1)}
-                    // A bigger shake than on hover: it can't be opened yet.
-                    onClick={(event) =>
-                      restartAnimation(event.currentTarget.firstElementChild as HTMLElement, "advent-tile-rattle")
-                    }
-                    class={`${tileClass} advent-tile-shake`}
+                    class="page-bar-item mx-0.5 hidden shrink-0 items-center gap-1 text-[0.6rem] font-semibold tracking-[0.12em] whitespace-nowrap text-white/35 uppercase xl:flex"
                   >
-                    <AdventPresentTile day={day} look={day === ADVENT_FINALE_DAY ? "finale" : "later"} />
+                    <span class="h-px w-1.5 bg-white/20" />
+                    Wk {weekOf(day)}
+                    <span class="h-px w-1.5 bg-white/20" />
                   </span>
-                }
-              >
-                <Match when={entry}>
-                  {(published) => {
-                    const isLatest = day === LATEST_ADVENT_DAY.day;
-                    const isFresh = () => isLatest && props.gift.state() === "wrapped";
-                    return (
-                      <A
-                        href={`${getAdventDayPath(day)}${location.search}`}
-                        noScroll
-                        ref={(element) => tiles.set(key, element)}
-                        style={{
-                          ...pageBarItemStyle(day + 1),
-                          ...lidDelayStyle(OPENING_START_MS + day * OPENING_STEP_MS),
-                        }}
-                        data-active={isActive()}
-                        aria-label={
-                          isFresh() ? `Day ${day}: a new present, ready to open` : `Day ${day}: ${published().title}`
-                        }
-                        class={`${tileClass} group`}
-                        classList={{ "advent-tile-shake": isFresh() }}
-                      >
-                        {/* Today is gold foil with a bauble, like its door on the page; earlier days are pine paper
-                            with a star. A ring of gold shows the day whose card is in view. */}
-                        <span
-                          class="absolute inset-0 flex items-center justify-center rounded-[inherit] border text-[0.8rem] leading-none font-semibold tabular-nums transition-[border-color,box-shadow] duration-200"
-                          classList={{
-                            // Until today's present is opened, its tile glows on and off.
-                            "advent-tile-fresh": isFresh(),
-                            "advent-gold-paper advent-tile-present border-xmas-gold-soft/80 text-night-900 group-data-active:shadow-[0_0_0_1px_var(--color-xmas-gold-soft),0_0_0.7rem_rgb(243_210_126/0.75)]":
-                              isLatest,
-                            "advent-opened-paper border-xmas-pine/45 text-white/90 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]":
-                              !isLatest,
+                </Show>
+                <Switch
+                  fallback={
+                    <span
+                      ref={(element) => tiles.set(key, element)}
+                      role="img"
+                      aria-label={`Day ${day}, opens ${getAdventLongDate(day)}`}
+                      title={`Opens ${getAdventLongDate(day)}`}
+                      style={pageBarItemStyle(day + 1)}
+                      // A bigger shake than on hover: it can't be opened yet.
+                      onClick={(event) =>
+                        restartAnimation(event.currentTarget.firstElementChild as HTMLElement, "advent-tile-rattle")
+                      }
+                      class={`${tileClass} advent-tile-shake`}
+                    >
+                      <AdventPresentTile day={day} look={day === ADVENT_FINALE_DAY ? "finale" : "later"} />
+                    </span>
+                  }
+                >
+                  <Match when={entry}>
+                    {(published) => {
+                      const isLatest = day === LATEST_ADVENT_DAY.day;
+                      const isFresh = () => isLatest && props.gift.state() === "wrapped";
+                      return (
+                        <A
+                          href={`${getAdventDayPath(day)}${location.search}`}
+                          noScroll
+                          ref={(element) => tiles.set(key, element)}
+                          style={{
+                            ...pageBarItemStyle(day + 1),
+                            ...lidDelayStyle(OPENING_START_MS + day * OPENING_STEP_MS),
                           }}
-                        >
-                          {day}
-                        </span>
-                        <Show
-                          when={isLatest}
-                          fallback={
-                            <>
-                              <AdventOpenedStar class="-top-1 -right-1 size-2.5" />
-                              <AdventOpenedLid day={day} />
-                            </>
+                          data-active={isActive()}
+                          aria-label={
+                            isFresh() ? `Day ${day}: a new present, ready to open` : `Day ${day}: ${published().title}`
                           }
+                          class={`${tileClass} group`}
+                          classList={{ "advent-tile-shake": isFresh() }}
                         >
+                          {/* Today is gold foil with a bauble, like its door on the page; earlier days are pine paper
+                            with a star. A ring of gold shows the day whose card is in view. */}
                           <span
-                            aria-hidden="true"
-                            class="absolute -top-1 -right-1 z-20 size-2 rounded-full bg-xmas-red shadow-[0_0_6px_var(--color-xmas-red)]"
-                          />
-                          <AdventOpenedLid day={day} glitter />
-                        </Show>
-                      </A>
-                    );
-                  }}
-                </Match>
-                <Match when={UPCOMING_ADVENT_DAYS.includes(day)}>
-                  <button
-                    type="button"
-                    ref={(element) => tiles.set(key, element)}
-                    style={pageBarItemStyle(day + 1)}
-                    data-active={isActive()}
-                    aria-label={`Day ${day}, opens ${getAdventLongDate(day)}`}
-                    onClick={() => scrollToAdventDay(day)}
-                    class={`${tileClass} advent-tile-shake cursor-pointer data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]`}
-                  >
-                    <AdventPresentTile
-                      day={day}
-                      look={day === ADVENT_FINALE_DAY ? "finale" : day === NEXT_DAY ? "next" : "later"}
-                    />
-                  </button>
-                </Match>
-              </Switch>
+                            class="absolute inset-0 flex items-center justify-center rounded-[inherit] border text-[0.8rem] leading-none font-semibold tabular-nums transition-[border-color,box-shadow] duration-200"
+                            classList={{
+                              // Until today's present is opened, its tile glows on and off.
+                              "advent-tile-fresh": isFresh(),
+                              "advent-gold-paper advent-tile-present border-xmas-gold-soft/80 text-night-900 group-data-active:shadow-[0_0_0_1px_var(--color-xmas-gold-soft),0_0_0.7rem_rgb(243_210_126/0.75)]":
+                                isLatest,
+                              "advent-opened-paper border-xmas-pine/45 text-white/90 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]":
+                                !isLatest,
+                            }}
+                          >
+                            {day}
+                          </span>
+                          <Show
+                            when={isLatest}
+                            fallback={
+                              <>
+                                <AdventOpenedStar class="-top-1 -right-1 size-2.5" />
+                                <AdventOpenedLid day={day} />
+                              </>
+                            }
+                          >
+                            <span
+                              aria-hidden="true"
+                              class="absolute -top-1 -right-1 z-20 size-2 rounded-full bg-xmas-red shadow-[0_0_6px_var(--color-xmas-red)]"
+                            />
+                            <AdventOpenedLid day={day} glitter />
+                          </Show>
+                        </A>
+                      );
+                    }}
+                  </Match>
+                  <Match when={UPCOMING_ADVENT_DAYS.includes(day)}>
+                    <button
+                      type="button"
+                      ref={(element) => tiles.set(key, element)}
+                      style={pageBarItemStyle(day + 1)}
+                      data-active={isActive()}
+                      aria-label={`Day ${day}, opens ${getAdventLongDate(day)}`}
+                      onClick={() => scrollToAdventDay(day)}
+                      class={`${tileClass} advent-tile-shake cursor-pointer data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]`}
+                    >
+                      <AdventPresentTile
+                        day={day}
+                        look={day === ADVENT_FINALE_DAY ? "finale" : day === NEXT_DAY ? "next" : "later"}
+                      />
+                    </button>
+                  </Match>
+                </Switch>
+              </>
             );
           }}
         </For>
