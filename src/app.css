@@ -414,6 +414,18 @@
     }
 
     /* Once a visitor opens the present, the day's content rises in, one piece after another. */
+    /* The background prompt pops up a beat after the day it sits in, then floats gently until it's hovered. */
+    .advent-prompt {
+      animation:
+        advent-prompt-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) 700ms both,
+        advent-prompt-float 3.2s ease-in-out 1.3s infinite;
+    }
+
+    .advent-prompt:hover,
+    .advent-prompt:focus-visible {
+      animation-play-state: running, paused;
+    }
+
     [data-unwrapped][data-gift="open"] .advent-reveal {
       animation: advent-reveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
       animation-delay: calc(var(--i, 0) * 90ms);
@@ -770,6 +782,19 @@
   100% {
     opacity: 0;
     transform: translate(var(--x), var(--y)) scale(1.2);
+  }
+}
+
+@keyframes advent-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem) scale(0.9);
+  }
+}
+
+@keyframes advent-prompt-float {
+  50% {
+    transform: translateY(-3px);
   }
 }
 

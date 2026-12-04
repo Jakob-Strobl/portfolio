@@ -178,6 +178,11 @@ export function BackgroundProvider(props: { children: JSX.Element }) {
   return <BackgroundContext.Provider value={value}>{props.children}</BackgroundContext.Provider>;
 }
 
+/** The background, or nothing outside a `BackgroundProvider`: for parts of a page that only add to it. */
+export function useOptionalBackground() {
+  return useContext(BackgroundContext);
+}
+
 export function useBackground() {
   const context = useContext(BackgroundContext);
 

@@ -9,6 +9,8 @@ import {
   VIDEO_PLATFORM_LABELS,
 } from "~/data/advent-of-building";
 
+import AdventBackgroundPrompt from "./advent-background-prompt";
+
 type EmbedStatus = "idle" | "loading" | "ready" | "unavailable";
 
 /** Start loading an embed when its frame is within this distance of the viewport. */
@@ -255,12 +257,10 @@ export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boo
       }}
     >
       {props.header?.()}
-      <p
-        style={{ "--i": "2" }}
-        class="advent-reveal m-0 max-w-prose text-base leading-relaxed text-white/80 [grid-area:summary]"
-      >
-        {props.entry.summary}
-      </p>
+      <div style={{ "--i": "2" }} class="advent-reveal [grid-area:summary]">
+        <p class="m-0 max-w-prose text-base leading-relaxed text-white/80">{props.entry.summary}</p>
+        <AdventBackgroundPrompt day={props.entry.day} />
+      </div>
       <Show when={hasMedia() && props.showMedia !== false}>
         <div style={{ "--i": "3" }} class="advent-reveal w-full max-w-[20rem] [grid-area:media] md:max-w-none">
           <Show

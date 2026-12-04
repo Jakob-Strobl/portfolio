@@ -12,6 +12,10 @@ import {
   LATEST_ADVENT_DAY,
   UPCOMING_ADVENT_DAYS,
 } from "../../src/data/advent-of-building";
+import {
+  BACKGROUND_PREFERENCES_STORAGE_KEY as BACKGROUND_PREFERENCES_KEY,
+  BackgroundProvider,
+} from "../../src/providers/background";
 import AdventOfBuilding from "../../src/routes/advent-of-building/[[day]]";
 import { PAGE_SECTION_ATTRIBUTE } from "../../src/components/page-bar";
 import { waitForShadowAnimations } from "../helpers/test-utils";
@@ -26,15 +30,16 @@ function articleFor(day: number) {
   return document.querySelector(`#day-${day} article`);
 }
 
-async function renderAdvent(route = "/advent-of-building") {
+async function renderAdvent(route = "/advent-of-building", options: { background?: boolean } = {}) {
   const history = createMemoryHistory();
   history.set({ value: route, replace: false, scroll: false, state: undefined });
 
-  const page = render(() => (
+  const routes = () => (
     <MemoryRouter history={history}>
       <Route path="/advent-of-building/:day?" component={AdventOfBuilding} />
     </MemoryRouter>
-  ));
+  );
+  const page = render(() => (options.background ? <BackgroundProvider>{routes()}</BackgroundProvider> : routes()));
   await waitForShadowAnimations();
   return page;
 }
@@ -264,6 +269,29 @@ describe("Advent of Building calendar", () => {
     fireEvent.click(nav.querySelector('a[href="/advent-of-building/day-2"]')!);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page.container.querySelector("#day-2")).toHaveClass("advent-flash");
+  });
+
+  it("points a visitor seeing Waves at the Tessellation day's own page, and only there", async () => {
+    const prompt = /Click to see Tessellation/;
+    const promptIn = (page: Awaited<ReturnType<typeof renderAdvent>>) =>
+      page.queryByRole("link", { name: prompt, hidden: true });
+
+    localStorage.setItem(BACKGROUND_PREFERENCES_KEY, JSON.stringify({ effect: "waves" }));
+    let page = await renderAdvent("/advent-of-building", { background: true });
+    const link = promptIn(page);
+    expect(link).toHaveAttribute("href", "/advent-of-building/day-3");
+    expect(page.container.querySelector("#day-3")?.contains(link)).toBe(true);
+    page.unmount();
+
+    // Already on its page, where Tessellation is showing.
+    page = await renderAdvent("/advent-of-building/day-3", { background: true });
+    expect(promptIn(page)).toBeNull();
+    page.unmount();
+
+    localStorage.setItem(BACKGROUND_PREFERENCES_KEY, JSON.stringify({ effect: "tessellation" }));
+    page = await renderAdvent("/advent-of-building", { background: true });
+    expect(promptIn(page)).toBeNull();
+    page.unmount();
   });
 
   it("reports unpublished and unknown days as unavailable", async () => {
