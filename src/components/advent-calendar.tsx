@@ -211,7 +211,16 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
   );
 
   return (
-    <li id={entryId} {...{ [PAGE_SECTION_ATTRIBUTE]: props.entry.day }} class={PAGE_ANCHOR_SCROLL_MARGIN}>
+    <li
+      id={entryId}
+      {...{ [PAGE_SECTION_ATTRIBUTE]: props.entry.day }}
+      // Strung to the day above it: the wire drops in once the card has grown in, its light just after.
+      style={{
+        "--string-delay": `${entranceDelay(props.index) + 450}ms`,
+        "--bulb": STRING_BULBS[(props.index + STRING_BULBS.length - 1) % STRING_BULBS.length],
+      }}
+      class={`advent-day relative ${PAGE_ANCHOR_SCROLL_MARGIN}`}
+    >
       <Shadow
         warmupDelayMs={entranceDelay(props.index)}
         contentFadeInDelayMs={400}
@@ -242,6 +251,9 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
   );
 }
 
+/** The lights on the string between days, in turn: cranberry, gold, pine. */
+const STRING_BULBS = ["var(--color-xmas-red)", "var(--color-xmas-gold)", "rgb(116 214 164)"];
+
 /**
  * When a card's shadow grows in. Each card waits a little longer than the one above it, up to a point, so a page
  * deep into December doesn't keep its later cards waiting.
@@ -271,13 +283,18 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
 
   return (
     <>
-      <ol class="flex list-none flex-col gap-6 p-0 sm:gap-8" aria-label="Days so far">
+      {/* The gap between days is the length of the string between their doors; --door-x is a door's centre. */}
+      <ol
+        class="flex list-none flex-col gap-(--advent-gap) p-0 [--advent-gap:1.75rem] [--door-x:2.75rem] sm:[--advent-gap:2.5rem] sm:[--door-x:3.5rem]"
+        aria-label="Days so far"
+      >
         <For each={ADVENT_DAYS}>{(entry, index) => <DayCard entry={entry} index={index()} gift={props.gift} />}</For>
         {/* A gold line between the days so far and the days to come, drawn out as tomorrow's card arrives. */}
         <li
           aria-hidden="true"
           style={{ "--divider-delay": `${entranceDelay(ADVENT_DAYS.length)}ms` }}
-          class="advent-divider"
+          // Two gaps around one line would set the days to come too far apart.
+          class="advent-divider -my-1.5 sm:-my-2.5"
         />
         <AdventUpcomingStack warmupDelayMs={entranceDelay(ADVENT_DAYS.length)} />
       </ol>

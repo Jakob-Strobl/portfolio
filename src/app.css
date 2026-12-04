@@ -282,6 +282,35 @@
     background: linear-gradient(rgb(255 255 255 / 0.14), rgb(243 210 126 / 0.55));
   }
 
+  /* The days so far, strung together like fairy lights: a gold wire from one day's door down to the next, with a
+     light on it in each gap. */
+  .advent-day + .advent-day::before,
+  .advent-day + .advent-day::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .advent-day + .advent-day::before {
+    bottom: 100%;
+    /* The card's 1px border sits before the door. */
+    left: calc(var(--door-x) + 0.5px);
+    width: 1px;
+    height: var(--advent-gap);
+    background: linear-gradient(rgb(243 210 126 / 0.18), rgb(243 210 126 / 0.6) 50%, rgb(243 210 126 / 0.18));
+    transform-origin: top;
+  }
+
+  .advent-day + .advent-day::after {
+    bottom: calc(100% + var(--advent-gap) / 2 - 0.3rem);
+    left: calc(var(--door-x) + 1px - 0.25rem);
+    width: 0.5rem;
+    height: 0.6rem;
+    border-radius: 50% 50% 45% 45% / 40% 40% 60% 60%;
+    background: radial-gradient(circle at 50% 35%, rgb(255 255 255 / 0.85), var(--bulb) 45%);
+    box-shadow: 0 0 0.6rem var(--bulb);
+  }
+
   /* Without motion the wrapping is already off. */
   .advent-lid {
     display: none;
@@ -373,6 +402,19 @@
     .advent-opened-star:has(+ .advent-lid[data-lid="waiting"]) {
       animation: none;
       opacity: 0;
+    }
+
+    /* The string drops down from each day to the next, then its light comes on and twinkles. */
+    .advent-day + .advent-day::before {
+      animation: advent-string-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      animation-delay: var(--string-delay, 0ms);
+    }
+
+    .advent-day + .advent-day::after {
+      animation:
+        advent-star-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+        advent-twinkle 4.2s ease-in-out infinite;
+      animation-delay: calc(var(--string-delay, 0ms) + 260ms), calc(var(--string-delay, 0ms) + 900ms);
     }
 
     /* The line between the days so far and the days to come draws out from the middle. */
@@ -709,6 +751,12 @@
   100% {
     transform: translateY(-70%) rotate(-16deg) scale(0.92);
     opacity: 0;
+  }
+}
+
+@keyframes advent-string-in {
+  from {
+    transform: scaleY(0);
   }
 }
 
