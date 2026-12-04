@@ -263,12 +263,19 @@ const LIGHT_COLORS = [
   "var(--color-xmas-gold-soft)",
 ];
 
-/** The lights hanging along the line before the days to come, across its middle where the line is bright. */
-const DIVIDER_LIGHTS = Array.from({ length: 15 }, (_, index) => ({
-  index,
-  x: 8 + (index * 84) / 14,
-  fromMiddle: Math.abs(index - 7),
-}));
+/**
+ * The lights along the line before the days to come, across its middle where the line is bright. Most hang down;
+ * every third points up, as on a strand clipped along a ledge, and each leans its own way.
+ */
+const DIVIDER_LIGHTS = Array.from({ length: 25 }, (_, index) => {
+  const lean = (index % 2 ? 1 : -1) * (10 + (index % 4) * 4);
+  return {
+    index,
+    x: 6 + (index * 88) / 24,
+    fromMiddle: Math.abs(index - 12),
+    tilt: `${index % 3 === 1 ? 180 + lean : lean}deg`,
+  };
+});
 
 /** How many lights hang in each gap between days, in turn, so no two neighbouring gaps look alike. */
 const LIGHTS_PER_GAP = [2, 3, 1, 3, 2, 1];
@@ -359,7 +366,7 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
                 style={{
                   left: `${light.x}%`,
                   "--at": "0.3rem",
-                  "--tilt": light.index % 2 ? "16deg" : "-16deg",
+                  "--tilt": light.tilt,
                   "--light": LIGHT_COLORS[light.index % LIGHT_COLORS.length],
                   "--n": String(light.fromMiddle),
                 }}
