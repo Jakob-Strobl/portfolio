@@ -1,4 +1,4 @@
-import { onCleanup, onMount, Show } from "solid-js";
+import { For, onCleanup, onMount, Show } from "solid-js";
 
 import { prefersReducedMotion } from "~/components/page-bar";
 
@@ -11,15 +11,9 @@ export function restartAnimation(element: HTMLElement, className: string) {
 
 const STAR_PATH = "M5 0 L6.2 3.8 L10 5 L6.2 6.2 L5 10 L3.8 6.2 L0 5 L3.8 3.8 Z";
 
-export type PresentLook = "fresh" | "next" | "later" | "finale" | "lid";
+export type PresentLook = "next" | "later" | "finale" | "lid";
 
 const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: string; number: string }> = {
-  fresh: {
-    box: "border-xmas-gold/70 bg-[#4a1424] shadow-[0_0_0.7rem_rgb(243_210_126/0.45)]",
-    ribbon: "bg-xmas-gold",
-    knot: "bg-xmas-gold-soft shadow-[0_0_6px_var(--color-xmas-gold)]",
-    number: "text-white",
-  },
   next: {
     box: "border-xmas-gold/50 bg-night-900",
     ribbon: "bg-xmas-red/75",
@@ -56,10 +50,7 @@ const PRESENT_STYLES: Record<PresentLook, { box: string; ribbon: string; knot: s
 export default function AdventPresentTile(props: { day: number; look: PresentLook; large?: boolean }) {
   const style = () => PRESENT_STYLES[props.look];
   return (
-    <span
-      class={`advent-tile-present absolute inset-0 overflow-hidden rounded-[inherit] border ${style().box}`}
-      classList={{ "advent-tile-fresh": props.look === "fresh" }}
-    >
+    <span class={`advent-tile-present absolute inset-0 overflow-hidden rounded-[inherit] border ${style().box}`}>
       <span
         aria-hidden="true"
         class={`absolute inset-y-0 left-[70%] -translate-x-1/2 ${props.large ? "w-1.5" : "w-[3px]"} ${style().ribbon}`}
@@ -118,18 +109,36 @@ const IN_VIEW_LID_STEP_MS = 60;
 let lidsArriving = 0;
 
 /**
- * The wrapping an opened day's door still wears when the page loads: it lifts off, a beat after the door appears,
- * to show the day is open. A door out of sight keeps its wrapping on until it scrolls into view, so days further down
- * the month unwrap as the visitor reaches them. Purely decorative, and not drawn when the visitor prefers reduced
- * motion.
+ * When a door's wrapping lifts, for the door's own `style`. The door's star, glitter and sheen time themselves from
+ * it too, so it belongs on the door rather than on the wrapping.
  */
-export function AdventOpenedLid(props: { day: number; delayMs: number; large?: boolean }) {
+export function lidDelayStyle(delayMs: number) {
+  return { "--lid-delay": `${delayMs}ms` };
+}
+
+/** Glitter thrown off as today's wrapping comes away: a ring of little stars, unevenly spread and sized. */
+const GLITTER = Array.from({ length: 10 }, (_, index) => {
+  const angle = (index / 10) * Math.PI * 2 + (index % 2 ? 0.25 : -0.1);
+  const reach = 0.8 + ((index * 7) % 5) * 0.09;
+  return {
+    x: (Math.cos(angle) * reach).toFixed(3),
+    y: (Math.sin(angle) * reach).toFixed(3),
+    size: index % 3 ? 1 : 1.5,
+  };
+});
+
+/**
+ * The wrapping an opened day's door still wears when the page loads: it lifts off, a beat after the door appears,
+ * to show the day is open. Today's door also throws off gold glitter. A door out of sight keeps its wrapping on until
+ * it scrolls into view, so days further down the month unwrap as the visitor reaches them. Its timing comes from
+ * `lidDelayStyle` on the door. Purely decorative, and not drawn when the visitor prefers reduced motion.
+ */
+export function AdventOpenedLid(props: { day: number; large?: boolean; glitter?: boolean }) {
   let lid: HTMLSpanElement | undefined;
 
   onMount(() => {
     const door = lid?.parentElement;
-    if (lid == null || door == null || typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
-    const element = lid;
+    if (door == null || typeof IntersectionObserver === "undefined" || prefersReducedMotion()) return;
     let firstLook = true;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -137,7 +146,7 @@ export function AdventOpenedLid(props: { day: number; delayMs: number; large?: b
         firstLook = false;
         if (!entry.isIntersecting) {
           // Out of sight on load: hold the wrapping on until the door comes into view.
-          if (wasFirstLook) element.dataset.lid = "waiting";
+          if (wasFirstLook) door.dataset.lid = "waiting";
           return;
         }
         observer.disconnect();
@@ -145,8 +154,8 @@ export function AdventOpenedLid(props: { day: number; delayMs: number; large?: b
         if (wasFirstLook) return;
         // Doors that come into view in the same frame unwrap one after another.
         if (lidsArriving === 0) requestAnimationFrame(() => (lidsArriving = 0));
-        element.style.setProperty("--lid-delay", `${IN_VIEW_LID_DELAY_MS + lidsArriving++ * IN_VIEW_LID_STEP_MS}ms`);
-        delete element.dataset.lid;
+        door.style.setProperty("--lid-delay", `${IN_VIEW_LID_DELAY_MS + lidsArriving++ * IN_VIEW_LID_STEP_MS}ms`);
+        delete door.dataset.lid;
       },
       { threshold: 0.6 },
     );
@@ -156,13 +165,28 @@ export function AdventOpenedLid(props: { day: number; delayMs: number; large?: b
   });
 
   return (
-    <span
-      ref={lid}
-      aria-hidden="true"
-      class="advent-lid pointer-events-none absolute inset-0 z-10 rounded-[inherit]"
-      style={{ "--lid-delay": `${props.delayMs}ms` }}
-    >
-      <AdventPresentTile day={props.day} look="lid" large={props.large} />
-    </span>
+    <>
+      <span ref={lid} aria-hidden="true" class="advent-lid pointer-events-none absolute inset-0 z-10 rounded-[inherit]">
+        <AdventPresentTile day={props.day} look="lid" large={props.large} />
+      </span>
+      <Show when={props.glitter}>
+        <span
+          aria-hidden="true"
+          class="advent-glitter"
+          style={{ "--spread": props.large ? "2.6rem" : "1.25rem", "--glint": props.large ? "0.45rem" : "0.3rem" }}
+        >
+          <For each={GLITTER}>
+            {(glint, index) => (
+              <svg
+                viewBox="0 0 10 10"
+                style={{ "--gx": glint.x, "--gy": glint.y, "--gs": String(glint.size), "--i": String(index()) }}
+              >
+                <path d={STAR_PATH} />
+              </svg>
+            )}
+          </For>
+        </span>
+      </Show>
+    </>
   );
 }

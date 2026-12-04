@@ -255,6 +255,27 @@
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
   }
 
+  /* Today's door: gold foil, with the same diagonal stripes as the opened days' paper, catching the light. */
+  .advent-gold-paper {
+    position: relative;
+    background-color: var(--color-xmas-gold);
+    background-image:
+      repeating-linear-gradient(135deg, rgb(255 255 255 / 0.2) 0 0.3rem, transparent 0.3rem 0.6rem),
+      linear-gradient(160deg, #fbe8b4, var(--color-xmas-gold) 50%, #d4a94f);
+  }
+
+  /* A sheen that sweeps across the foil once its wrapping is off. */
+  .advent-gold-paper::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.7) 50%, transparent 65%) no-repeat;
+    background-size: 250% 100%;
+    background-position: 150% 0;
+  }
+
   /* An X post: a slightly darker panel with a gold ribbon of light along its top edge. */
   .advent-post {
     position: relative;
@@ -311,8 +332,9 @@
     box-shadow: 0 0 0.6rem var(--bulb);
   }
 
-  /* Without motion the wrapping is already off. */
-  .advent-lid {
+  /* Without motion the wrapping is already off, and nothing glitters. */
+  .advent-lid,
+  .advent-glitter {
     display: none;
   }
 
@@ -394,14 +416,51 @@
       animation-delay: calc(var(--lid-delay, 0ms) + 260ms);
     }
 
-    /* A door out of sight keeps its wrapping on, star hidden, until it scrolls into view. */
-    .advent-lid[data-lid="waiting"] {
+    /* Today's wrapping comes away in a burst of gold glitter, and the foil underneath catches the light. */
+    .advent-glitter {
+      display: block;
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .advent-glitter > svg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: calc(var(--glint) * var(--gs));
+      height: calc(var(--glint) * var(--gs));
+      translate: -50% -50%;
+      fill: var(--color-xmas-gold-soft);
+      filter: drop-shadow(0 0 2px var(--color-xmas-gold));
+      animation: advent-glitter 760ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+      animation-delay: calc(var(--lid-delay, 0ms) + 180ms + var(--i) * 22ms);
+    }
+
+    .advent-glitter > svg:nth-child(3n) {
+      fill: white;
+    }
+
+    .advent-gold-paper::after {
+      animation: advent-sheen 900ms ease-in-out both;
+      animation-delay: calc(var(--lid-delay, 0ms) + 380ms);
+    }
+
+    /* A door out of sight keeps its wrapping on, star and glitter hidden, until it scrolls into view. */
+    [data-lid="waiting"] > .advent-lid,
+    [data-lid="waiting"].advent-gold-paper::after,
+    [data-lid="waiting"] > .advent-gold-paper::after {
       animation: none;
     }
 
-    .advent-opened-star:has(+ .advent-lid[data-lid="waiting"]) {
+    [data-lid="waiting"] > .advent-opened-star {
       animation: none;
       opacity: 0;
+    }
+
+    [data-lid="waiting"] > .advent-glitter {
+      display: none;
     }
 
     /* The string drops down from each day to the next, then its light comes on and twinkles. */
@@ -751,6 +810,32 @@
   100% {
     transform: translateY(-70%) rotate(-16deg) scale(0.92);
     opacity: 0;
+  }
+}
+
+@keyframes advent-glitter {
+  0% {
+    transform: translate(0, 0) scale(0) rotate(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: translate(calc(var(--gx) * var(--spread) * 0.8), calc(var(--gy) * var(--spread) * 0.8)) scale(1)
+      rotate(90deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(var(--gx) * var(--spread)), calc(var(--gy) * var(--spread) + 0.4rem)) scale(0.2)
+      rotate(200deg);
+    opacity: 0;
+  }
+}
+
+@keyframes advent-sheen {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
   }
 }
 

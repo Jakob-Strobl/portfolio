@@ -5,6 +5,7 @@ import type { LatestGift } from "~/components/advent-gift";
 import AdventPresentTile, {
   AdventOpenedLid,
   AdventOpenedStar,
+  lidDelayStyle,
   restartAnimation,
 } from "~/components/advent-present-tile";
 import { scrollToAdventDay } from "~/components/advent-scroll";
@@ -74,13 +75,17 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
               >
                 <Match when={entry}>
                   {(published) => {
-                    const isFresh = () => day === LATEST_ADVENT_DAY.day && props.gift.state() === "wrapped";
+                    const isLatest = day === LATEST_ADVENT_DAY.day;
+                    const isFresh = () => isLatest && props.gift.state() === "wrapped";
                     return (
                       <A
                         href={`${getAdventDayPath(day)}${location.search}`}
                         noScroll
                         ref={(element) => tiles.set(key, element)}
-                        style={pageBarItemStyle(day + 1)}
+                        style={{
+                          ...pageBarItemStyle(day + 1),
+                          ...lidDelayStyle(OPENING_START_MS + day * OPENING_STEP_MS),
+                        }}
                         data-active={isActive()}
                         aria-label={
                           isFresh() ? `Day ${day}: a new present, ready to open` : `Day ${day}: ${published().title}`
@@ -88,26 +93,35 @@ export default function AdventDayStrip(props: { gift: LatestGift }) {
                         class={`${tileClass} group`}
                         classList={{ "advent-tile-shake": isFresh() }}
                       >
+                        {/* Today is gold foil with a bauble, like its door on the page; earlier days are pine paper
+                            with a star. A ring of gold shows the day whose card is in view. */}
+                        <span
+                          class="absolute inset-0 flex items-center justify-center rounded-[inherit] border text-[0.8rem] leading-none font-semibold tabular-nums transition-[border-color,box-shadow] duration-200"
+                          classList={{
+                            // Until today's present is opened, its tile glows on and off.
+                            "advent-tile-fresh": isFresh(),
+                            "advent-gold-paper advent-tile-present border-xmas-gold-soft/80 text-night-900 group-data-active:shadow-[0_0_0_1px_var(--color-xmas-gold-soft),0_0_0.7rem_rgb(243_210_126/0.75)]":
+                              isLatest,
+                            "advent-opened-paper border-xmas-pine/45 text-white/90 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:shadow-[0_0_0.6rem_rgb(243_210_126/0.55)]":
+                              !isLatest,
+                          }}
+                        >
+                          {day}
+                        </span>
                         <Show
-                          when={!isFresh()}
+                          when={isLatest}
                           fallback={
-                            <AdventPresentTile day={day} look={day === ADVENT_FINALE_DAY ? "finale" : "fresh"} />
+                            <>
+                              <AdventOpenedStar class="-top-1 -right-1 size-2.5" />
+                              <AdventOpenedLid day={day} />
+                            </>
                           }
                         >
-                          {/* Unwrapped: pine paper, gold while its card is in view. Its wrapping lifts off on load. */}
-                          <span class="advent-opened-paper absolute inset-0 flex items-center justify-center rounded-[inherit] border border-xmas-pine/45 text-[0.8rem] leading-none font-semibold text-white/90 tabular-nums transition-colors duration-200 group-hover:border-xmas-pine group-data-active:border-xmas-gold group-data-active:bg-xmas-gold group-data-active:bg-none group-data-active:text-night-900">
-                            {day}
-                          </span>
-                          <Show when={day !== LATEST_ADVENT_DAY.day}>
-                            <AdventOpenedStar class="-top-1 -right-1 size-2.5" />
-                          </Show>
-                          <AdventOpenedLid day={day} delayMs={OPENING_START_MS + day * OPENING_STEP_MS} />
-                        </Show>
-                        <Show when={day === LATEST_ADVENT_DAY.day}>
                           <span
                             aria-hidden="true"
-                            class="absolute -top-1 -right-1 size-2 rounded-full bg-xmas-red shadow-[0_0_6px_var(--color-xmas-red)]"
+                            class="absolute -top-1 -right-1 z-20 size-2 rounded-full bg-xmas-red shadow-[0_0_6px_var(--color-xmas-red)]"
                           />
+                          <AdventOpenedLid day={day} glitter />
                         </Show>
                       </A>
                     );

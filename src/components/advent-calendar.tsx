@@ -4,7 +4,7 @@ import type { JSX } from "solid-js";
 
 import { GIFT_UNWRAP_MS, type GiftState, type LatestGift } from "~/components/advent-gift";
 import AdventDayBody from "~/components/advent-media";
-import { AdventOpenedLid, AdventOpenedStar } from "~/components/advent-present-tile";
+import { AdventOpenedLid, AdventOpenedStar, lidDelayStyle } from "~/components/advent-present-tile";
 import AdventProjectLabel from "~/components/advent-project-label";
 import { getAdventEntryId } from "~/components/advent-scroll";
 import AdventSleigh from "~/components/advent-sleigh";
@@ -43,9 +43,10 @@ function EntryDoor(props: { entry: AdventDay; isLatest: boolean; openingDelayMs:
       href={`${getAdventDayPath(props.entry.day)}${location.search}`}
       noScroll
       aria-label={`Link to Day ${props.entry.day}`}
+      style={lidDelayStyle(props.openingDelayMs)}
       class="relative flex size-14 shrink-0 flex-col items-center justify-center rounded-lg border leading-none tabular-nums transition-[border-color,box-shadow] duration-300 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-xmas-gold sm:size-16"
       classList={{
-        "border-xmas-gold-soft/80 bg-xmas-gold text-night-900 shadow-[0_0_1.25rem_rgb(243_210_126/0.45)] hover:shadow-[0_0_1.75rem_rgb(243_210_126/0.7)]":
+        "advent-gold-paper border-xmas-gold-soft/80 text-night-900 shadow-[0_0_1.25rem_rgb(243_210_126/0.45)] hover:shadow-[0_0_1.75rem_rgb(243_210_126/0.7)]":
           props.isLatest,
         "advent-opened-paper border-xmas-pine/45 text-white hover:border-xmas-pine hover:shadow-[0_0_0.9rem_rgb(116_214_164/0.35)]":
           !props.isLatest,
@@ -56,11 +57,12 @@ function EntryDoor(props: { entry: AdventDay; isLatest: boolean; openingDelayMs:
         fallback={
           <>
             <AdventOpenedStar class="-top-1.5 -right-1.5 size-3.5" />
-            <AdventOpenedLid day={props.entry.day} delayMs={props.openingDelayMs} large />
+            <AdventOpenedLid day={props.entry.day} large />
           </>
         }
       >
-        <span aria-hidden="true" class={`${BAUBLE_CLASS} size-2.5`} />
+        <span aria-hidden="true" class={`${BAUBLE_CLASS} z-20 size-2.5`} />
+        <AdventOpenedLid day={props.entry.day} large glitter />
       </Show>
       <span
         class="text-[0.55rem] font-semibold tracking-[0.12em] uppercase"
