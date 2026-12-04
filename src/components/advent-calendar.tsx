@@ -188,7 +188,7 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
       <div class="grid min-w-0 flex-1 [grid-template-areas:'heading']">
         <Show when={isLatest}>
           <div inert={!isWrapped() || undefined} class="advent-gift-teaser [grid-area:heading]">
-            <p class="text-sm font-medium tracking-wide text-xmas-gold">{getAdventLongDate(props.entry.day)}</p>
+            <p class="text-sm font-medium tracking-wide text-xmas-gold-soft">{getAdventLongDate(props.entry.day)}</p>
             <p id={teaserId} class="mt-1 text-2xl leading-tight font-medium tracking-tight sm:text-4xl">
               A new present is ready
             </p>

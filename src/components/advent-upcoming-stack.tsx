@@ -196,7 +196,7 @@ export default function AdventUpcomingStack(props: { warmupDelayMs: number }) {
                     <AdventPresentTile day={day()} look={day() === ADVENT_FINALE_DAY ? "finale" : "next"} large />
                   </button>
                   <div class="min-w-0 flex-1 cursor-pointer" onClick={tryOpen}>
-                    <p class="text-sm font-medium tracking-wide text-xmas-gold/90">Up next · Day {day()}</p>
+                    <p class="text-sm font-medium tracking-wide text-xmas-gold-soft">Up next · Day {day()}</p>
                     <OpeningLine
                       date={
                         day() === ADVENT_FINALE_DAY
