@@ -76,6 +76,13 @@ describe("living tessellation vertex packing", () => {
     expect(fragmentSource.toLowerCase()).not.toContain("pointer");
   });
 
+  test("lets glow lift edge ink while the glass faces read glow no higher than 1", () => {
+    expect(fragmentSource).toContain("float glowHeat(float glow)");
+    expect(fragmentSource).toContain("float naturalGlow = min(glow, 1.0);");
+    expect(fragmentSource).toContain("float wake = smoothstep(0.08, 0.88, naturalGlow);");
+    expect(fragmentSource).toMatch(/edgeColor \*= .*GLOW_INK_LIFT \* heat/);
+  });
+
   test("packs one stable stained-glass style and flat light uniformly across a selected facet", () => {
     const model = createTessellationModel(704);
     const anchorsById = new Map(model.anchors.map((anchor) => [anchor.id, anchor]));

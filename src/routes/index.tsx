@@ -1,13 +1,17 @@
+import { useLocation } from "@solidjs/router";
 import ExternalLink from "lucide-solid/icons/external-link";
 import X from "lucide-solid/icons/x";
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import { BackgroundSettingsPanel, BackgroundSettingsTrigger } from "~/components/background-settings";
 import Seo from "~/components/seo";
+import { getAdventCaptureMode } from "~/data/advent-of-building";
 
 import Menu from "../components/menu";
 
 export default function Home() {
+  const location = useLocation();
+  const captureDayThree = () => getAdventCaptureMode(location.pathname, location.search) === "day-3";
   const SETTINGS_HINT_DURATION_MS = 7_000;
   const SETTINGS_HINT_FADE_MS = 300;
   const [isReady, setReady] = createSignal(false);
@@ -95,6 +99,8 @@ export default function Home() {
   onMount(() => {
     setTimeout(() => setReady(true), 0);
 
+    if (captureDayThree()) return;
+
     try {
       if (window.sessionStorage.getItem(settingsHintStorageKey) === "true") return;
     } catch (error) {
@@ -134,7 +140,7 @@ export default function Home() {
           <h1 class="font-medium text-white text-5xl">Jakob Strobl</h1>
           <p class="text-center text-base font-light text-gray-300">Full-stack developer &amp; indie builder</p>
           <div class="w-full">
-            <Show when={isSettingsOpen()} fallback={<Menu />}>
+            <Show when={isSettingsOpen()} fallback={<Menu captureDayThree={captureDayThree()} />}>
               <BackgroundSettingsPanel id={settingsPanelId} onClose={closeSettings} />
             </Show>
           </div>

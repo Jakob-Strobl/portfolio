@@ -17,6 +17,7 @@ export default createHandler(() => (
             // NOTE(style):
             //    To avoid flashbanging the user on refresh, we set inline style
             //    because we can't guarantee the tailwind styles will be loaded in time
+            // The theme's --color-night-page, written out: this paints before the stylesheet loads.
             "background-color": "#130d20",
           }}
         >

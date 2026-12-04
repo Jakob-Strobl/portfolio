@@ -1,8 +1,9 @@
-import { A, useLocation } from "@solidjs/router";
-import ArrowBigLeft from "lucide-solid/icons/arrow-big-left";
+import { useLocation } from "@solidjs/router";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { getImageUrl } from "~/actions/photo-actions";
+import { PAGE_ANCHOR_SCROLL_MARGIN, PAGE_SECTION_ATTRIBUTE, SectionNav } from "~/components/page-bar";
 import PhotoCollection from "~/components/photo-collection";
+import { CARD_CONTENT_DELAY_MS, cardEntranceDelay } from "~/components/shadow/entrance";
 import Shadow from "~/components/shadow/shadow";
 import Seo from "~/components/seo";
 import {
@@ -82,20 +83,27 @@ export default function Gallery() {
         structuredData={galleryPhotoList}
       />
       <TimelineLayout
-        navBack={() => (
-          <A href="/">
-            <ArrowBigLeft size={20} />
-            <span class="hidden sm:inline">Home</span>
-          </A>
-        )}
+        header={{ title: "Travel Photography", subtitle: "Korea and Japan" }}
+        nav={
+          <SectionNav
+            label="Photo collections"
+            sections={collections().map(({ collection }) => ({ id: collection.key, label: collection.shortTitle }))}
+          />
+        }
         content={
           <>
-            <h1 class="sr-only">Travel Photography</h1>
             <For each={collections()}>
               {(group, idx) => (
-                <Shadow warmupDelayMs={Math.min(125 + idx() * 125, 500)} contentFadeInDelayMs={500}>
-                  <PhotoCollection collection={group.collection} photos={group.photos} />
-                </Shadow>
+                <section
+                  id={group.collection.key}
+                  {...{ [PAGE_SECTION_ATTRIBUTE]: group.collection.key }}
+                  aria-label={group.collection.title}
+                  class={PAGE_ANCHOR_SCROLL_MARGIN}
+                >
+                  <Shadow warmupDelayMs={cardEntranceDelay(idx())} contentFadeInDelayMs={CARD_CONTENT_DELAY_MS}>
+                    <PhotoCollection collection={group.collection} photos={group.photos} />
+                  </Shadow>
+                </section>
               )}
             </For>
             <Show when={hasMorePhotos()}>

@@ -54,11 +54,17 @@ describe("Experience Page", () => {
 
     it("preserves the main section order", async () => {
       const page = await renderExperiencePage();
-      const headers = Array.from(page.container.querySelectorAll(".experience-section-title")).map((header) =>
+      const headers = Array.from(page.container.querySelectorAll("h1, .experience-section-title")).map((header) =>
         header.textContent?.trim(),
       );
 
-      expect(headers).toEqual(["Experience", "Education", "Technical Skills", "Project Highlights"]);
+      expect(headers).toEqual([
+        "Experience",
+        "Professional Work",
+        "Education",
+        "Technical Skills",
+        "Project Highlights",
+      ]);
     });
 
     it("does not render a scroll-linked year indicator", async () => {
@@ -99,12 +105,10 @@ describe("Experience Page", () => {
       it("keeps the collapsed history at the full timeline width", async () => {
         const page = await renderExperiencePage();
         const details = page.getByText("Cox Automotive").closest("details");
-        const timelineRow = [...page.container.querySelectorAll("div")].find(
-          (element) => element.classList.contains("flex-row") && element.classList.contains("h-screen"),
-        );
+        const pageRoot = page.container.querySelector("[data-page-root]");
 
         expect(details).toHaveClass("min-w-0", "w-full");
-        expect(timelineRow).toHaveClass("min-w-0", "w-full");
+        expect(pageRoot).toHaveClass("min-w-0", "w-full");
       });
 
       it("displays date range (Aug 2021 - Jul 2025)", async () => {

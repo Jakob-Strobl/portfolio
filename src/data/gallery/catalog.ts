@@ -4,13 +4,15 @@ import { PhotoResource } from "~/types/photo-resource";
 export type GalleryCollection = {
   key: string;
   title: string;
+  /** Label for the page bar's jump links. */
+  shortTitle: string;
 };
 
 const GALLERY_COLLECTIONS: GalleryCollection[] = [
-  { key: "korea-seoul", title: "Korea - Seoul" },
-  { key: "korea-jeju", title: "Korea - Jeju" },
-  { key: "himeji", title: "Japan - Himeji" },
-  { key: "korea-pacific-coast", title: "Korea - Around Gangneung (강릉시)" },
+  { key: "korea-seoul", title: "Korea - Seoul", shortTitle: "Seoul" },
+  { key: "korea-jeju", title: "Korea - Jeju", shortTitle: "Jeju" },
+  { key: "himeji", title: "Japan - Himeji", shortTitle: "Himeji" },
+  { key: "korea-pacific-coast", title: "Korea - Around Gangneung (강릉시)", shortTitle: "Gangneung" },
 ];
 
 const typedCatalog = photoCatalog as PhotoResource[];

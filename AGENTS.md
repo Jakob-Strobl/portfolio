@@ -34,6 +34,7 @@
 - **`style`:** Formatting or code-style-only changes; generates a Styles entry.
 - Release Please uses `release-please-config.json` for release behavior and changelog sections, while `.release-please-manifest.json` stores released versions. The workflow uses manifest configuration rather than passing `release-type` directly.
 - Visible non-feature, non-breaking commit types use the default patch-release behavior, so `copy`, `docs`, and `style` commits can create patch releases as well as release-note entries.
+- PRs are squash-merged, so a PR becomes one commit and one changelog entry. When a PR carries more than one user-facing change, end its description with the release notes, one Conventional Commit per line, between `BEGIN_COMMIT_OVERRIDE` and `END_COMMIT_OVERRIDE`. Release Please reads them from the merged PR's description in place of the squash commit's message, so the merge dialog needs no edits. Leave out fixes to changes that aren't on `main` yet.
 
 ## TypeScript
 
