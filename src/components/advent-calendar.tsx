@@ -274,7 +274,7 @@ function seededScatter(seed: number) {
   };
 }
 
-const DIVIDER_LIGHT_COUNT = 25;
+const DIVIDER_LIGHT_COUNT = 37;
 
 /**
  * The lights along the line before the days to come, across its middle where the line is bright, clipped on as a
@@ -283,6 +283,7 @@ const DIVIDER_LIGHT_COUNT = 25;
  */
 const DIVIDER_LIGHTS = (() => {
   const next = seededScatter(1225);
+  const middle = (DIVIDER_LIGHT_COUNT - 1) / 2;
   const lights = [];
   let run = { up: false, length: 0 };
   let color = 0;
@@ -294,11 +295,13 @@ const DIVIDER_LIGHTS = (() => {
     const lean = (next() < 0.5 ? -1 : 1) * (4 + next() * 28);
     lights.push({
       index,
-      x: (6 + (index * 88) / (DIVIDER_LIGHT_COUNT - 1) + (next() - 0.5) * 2.4).toFixed(2),
+      x: (6 + (index * 88) / (DIVIDER_LIGHT_COUNT - 1) + (next() - 0.5) * 1.6).toFixed(2),
       at: `${(0.24 + next() * 0.12).toFixed(3)}rem`,
       tilt: `${(up ? 180 : 0) + Math.round(lean)}deg`,
       color: LIGHT_COLORS[color],
-      fromMiddle: Math.abs(index - (DIVIDER_LIGHT_COUNT - 1) / 2),
+      // In steps from the middle, scaled to a dozen however many lights there are, so the strand lights up and
+      // twinkles at the same pace.
+      fromMiddle: Math.round((Math.abs(index - middle) * 12) / middle),
     });
   }
   return lights;
