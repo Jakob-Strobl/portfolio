@@ -88,7 +88,7 @@ export default function Contact() {
         path="/contact"
       />
       <TimelineLayout
-        header={{ title: "Let's connect", subtitle: "Full-stack developer & indie builder" }}
+        header={{ title: "Let's connect", subtitle: "A bit about me, and how to reach me" }}
         content={
           <Shadow
             warmupDelayMs={cardEntranceDelay(0)}
