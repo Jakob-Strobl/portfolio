@@ -44,7 +44,7 @@ export type AdventDay = {
 export const ADVENT_DAYS: readonly AdventDay[] = [
   {
     day: 1,
-    title: "A terrain study: from voxel blocks to natural ground",
+    title: "Voxel terrain study: blocky to natural",
     spoiler: "Nice try",
     summary: "A look at how I shape voxel terrain so it feels like a landscape you could walk through.",
     videos: [
@@ -59,7 +59,7 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
   },
   {
     day: 2,
-    title: "Can an AI command through the fog of war?",
+    title: "Can AI command through the fog of war?",
     spoiler: "Wait for it",
     summary: "A replay from one agent’s point of view, with only the information it had when it made its decision.",
     videos: [

@@ -273,7 +273,7 @@ describe("Advent of Building calendar", () => {
 
 describe("Advent data", () => {
   it("matches day segments to published days", () => {
-    expect(findAdventDay("day-1")?.title).toBe("A terrain study: from voxel blocks to natural ground");
+    expect(findAdventDay("day-1")?.title).toBe("Voxel terrain study: blocky to natural");
     expect(findAdventDay("day-01")?.day).toBe(1);
     expect(findAdventDay("day-24")).toBeUndefined();
     expect(findAdventDay("1")).toBeUndefined();
