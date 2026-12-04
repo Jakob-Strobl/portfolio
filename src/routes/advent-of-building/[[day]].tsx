@@ -53,6 +53,8 @@ function AdventPage(props: { gift: LatestGift; children: JSX.Element }) {
   return (
     <TimelineLayout
       contentGap="gap-0"
+      // A little wider than the other timelines, so a day's title and words can sit beside its video unwrapped.
+      maxWidth="max-w-[70rem]"
       // Twenty-five presents need more room than the text column: let the bar reach past it on wide screens.
       barClass="xl:-mx-16"
       nav={<AdventDayStrip gift={props.gift} />}

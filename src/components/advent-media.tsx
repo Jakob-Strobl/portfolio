@@ -240,14 +240,14 @@ export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boo
 
   return (
     <div
-      class="grid gap-5"
+      class="grid gap-5 sm:gap-6"
       classList={{
         "mt-4 [grid-template-areas:'summary'_'media'_'posts']": !headed,
-        "md:grid-rows-[auto_1fr] md:gap-x-8 md:[grid-template-areas:'summary_media'_'posts_media']":
+        "md:grid-rows-[auto_1fr] md:gap-x-10 md:[grid-template-areas:'summary_media'_'posts_media']":
           !headed && hasMedia(),
         // With the day's heading on top of the words, the video runs from the top of the card beside them all.
         "[grid-template-areas:'header'_'summary'_'media'_'posts']": headed,
-        "md:grid-rows-[auto_auto_1fr] md:gap-x-8 md:[grid-template-areas:'header_media'_'summary_media'_'posts_media']":
+        "md:grid-rows-[auto_auto_1fr] md:gap-x-10 md:[grid-template-areas:'header_media'_'summary_media'_'posts_media']":
           headed && hasMedia(),
         // With a post beside it, the video gets a full column; with only the summary, a narrower one.
         "md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,17.5rem)]":

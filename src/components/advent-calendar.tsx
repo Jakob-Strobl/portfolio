@@ -179,20 +179,21 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
   };
 
   const header = () => (
-    <div class="flex items-center gap-4 [grid-area:header] sm:gap-5">
+    // The door and the title line up along their tops, so a title that wraps grows down rather than re-centering.
+    <div class="flex items-start gap-4 [grid-area:header] sm:gap-5">
       {/* The door's wrapping lifts off once the card's content has faded in. */}
       <EntryDoor entry={props.entry} isLatest={isLatest} openingDelayMs={entranceDelay(props.index) + 750} />
       {/* The teaser and the real heading share one cell and cross-fade. */}
       <div class="grid min-w-0 flex-1 [grid-template-areas:'heading']">
         <Show when={isLatest}>
-          <div inert={!isWrapped() || undefined} class="advent-gift-teaser self-center [grid-area:heading]">
+          <div inert={!isWrapped() || undefined} class="advent-gift-teaser [grid-area:heading]">
             <p class="text-sm font-medium tracking-wide text-xmas-gold">{getAdventLongDate(props.entry.day)}</p>
             <p id={teaserId} class="mt-1 text-2xl leading-tight font-medium tracking-tight sm:text-4xl">
               A new present is ready
             </p>
           </div>
         </Show>
-        <div inert={isWrapped() || undefined} class="advent-gift-heading self-center [grid-area:heading]">
+        <div inert={isWrapped() || undefined} class="advent-gift-heading [grid-area:heading]">
           <p class="advent-reveal flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium tracking-wide text-xmas-pine">
             <AdventProjectLabel project={props.entry.project} spoiler={props.entry.spoiler} />
           </p>
@@ -202,7 +203,7 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
             tabIndex={-1}
             style={{ "--i": "1" }}
             class="advent-reveal mt-1 leading-tight font-medium tracking-tight text-white outline-none"
-            classList={{ "text-2xl sm:text-4xl": isLatest, "text-2xl sm:text-3xl": !isLatest }}
+            classList={{ "text-2xl sm:text-4xl": isLatest, "text-[1.625rem] sm:text-[2rem]": !isLatest }}
           >
             <span class="sr-only">Day {props.entry.day}: </span>
             {props.entry.title}
@@ -226,7 +227,7 @@ function DayCard(props: { entry: AdventDay; index: number; gift: LatestGift }) {
       <Shadow
         warmupDelayMs={entranceDelay(props.index)}
         contentFadeInDelayMs={400}
-        paddingOverride="p-4 sm:p-6"
+        paddingOverride="p-4 sm:p-7"
         shadowOpacity={isLatest ? () => 0.72 : undefined}
       >
         <article
@@ -287,7 +288,7 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
     <>
       {/* The gap between days is the length of the string between their doors; --door-x is a door's centre. */}
       <ol
-        class="flex list-none flex-col gap-(--advent-gap) p-0 [--advent-gap:1.75rem] [--door-x:2.75rem] sm:[--advent-gap:2.5rem] sm:[--door-x:3.5rem]"
+        class="flex list-none flex-col gap-(--advent-gap) p-0 [--advent-gap:2rem] [--door-x:2.75rem] sm:[--advent-gap:2.75rem] sm:[--door-x:3.75rem]"
         aria-label="Days so far"
       >
         <For each={ADVENT_DAYS}>{(entry, index) => <DayCard entry={entry} index={index()} gift={props.gift} />}</For>
@@ -296,7 +297,7 @@ export default function AdventCalendar(props: { gift: LatestGift }) {
           aria-hidden="true"
           style={{ "--divider-delay": `${entranceDelay(ADVENT_DAYS.length)}ms` }}
           // Two gaps around one line would set the days to come too far apart.
-          class="advent-divider -my-1.5 sm:-my-2.5"
+          class="advent-divider -my-2.5 sm:-my-3.5"
         />
         <AdventUpcomingStack warmupDelayMs={entranceDelay(ADVENT_DAYS.length)} />
       </ol>
