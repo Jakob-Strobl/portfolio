@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1](https://github.com/Jakob-Strobl/portfolio/compare/v0.14.0...v0.14.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **advent:** place today's Short like every other day's, beside its title ([567b5d1](https://github.com/Jakob-Strobl/portfolio/commit/567b5d167a47f77f57fa0950863eeea9cb385578))
+* **advent:** put the X post before the Short on phones, and make the Short smaller there ([567b5d1](https://github.com/Jakob-Strobl/portfolio/commit/567b5d167a47f77f57fa0950863eeea9cb385578))
+
 ## [0.14.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.13.0...v0.14.0) (2026-12-04)
 
 
