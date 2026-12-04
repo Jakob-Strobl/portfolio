@@ -228,52 +228,65 @@ function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
 }
 
 /**
- * A day's words and media. On wider screens the summary and the X post read down one column while the video stands
- * beside them, so the text fills the video's height; on phones they stack as summary, video, post. A `header` (the
- * day's door and title) heads the column, so the video starts level with it. `showMedia` holds the video back, for a
- * present that hasn't been unwrapped yet.
+ * A day's heading, words and media, laid out the same for every day. On wider screens the `header` (the day's door
+ * and title) heads a column of words, the summary and the X post, while the video stands beside them from the top of
+ * the card, so the text fills the video's height. On phones they stack as header, words, then a smaller video, so the
+ * post's words come first.
+ *
+ * `showMedia` holds the video back for a present that hasn't been unwrapped yet; until it shows, the words' column
+ * spans the card. `foldWords` wraps the words, so the newest day can fold them in where its present was.
  */
-export default function AdventDayBody(props: { entry: AdventDay; showMedia?: boolean; header?: () => JSX.Element }) {
+export default function AdventDayBody(props: {
+  entry: AdventDay;
+  header: () => JSX.Element;
+  showMedia?: boolean;
+  foldWords?: (words: JSX.Element) => JSX.Element;
+}) {
   const youtube = () => props.entry.videos.find((video) => video.platform === "youtube");
   const posts = () => props.entry.videos.filter((video) => video.platform === "x");
   const hasMedia = () => youtube() != null || props.entry.still != null;
-  const headed = props.header != null;
+  const showsMedia = () => hasMedia() && props.showMedia !== false;
 
-  return (
-    <div
-      class="grid gap-5 sm:gap-6"
-      classList={{
-        "mt-4 [grid-template-areas:'summary'_'media'_'posts']": !headed,
-        "md:grid-rows-[auto_1fr] md:gap-x-10 md:[grid-template-areas:'summary_media'_'posts_media']":
-          !headed && hasMedia(),
-        // With the day's heading on top of the words, the video runs from the top of the card beside them all.
-        "[grid-template-areas:'header'_'summary'_'media'_'posts']": headed,
-        "md:grid-rows-[auto_auto_1fr] md:gap-x-10 md:[grid-template-areas:'header_media'_'summary_media'_'posts_media']":
-          headed && hasMedia(),
-        // With a post beside it, the video gets a full column; with only the summary, a narrower one.
-        "md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,17.5rem)]":
-          hasMedia() && posts().length > 0,
-        "md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]": hasMedia() && posts().length === 0,
-      }}
-    >
-      {props.header?.()}
-      <div style={{ "--i": "2" }} class="advent-reveal [grid-area:summary]">
+  // The space above the words, and between them, is their own, so it folds away with them.
+  const words = (
+    <div class="flex flex-col gap-5 pt-5 sm:gap-6 sm:pt-6">
+      <div style={{ "--i": "2" }} class="advent-reveal">
         <p class="m-0 max-w-prose text-base leading-relaxed text-white/80">{props.entry.summary}</p>
         <AdventBackgroundPrompt day={props.entry.day} />
       </div>
-      <Show when={hasMedia() && props.showMedia !== false}>
-        <div style={{ "--i": "3" }} class="advent-reveal w-full max-w-[20rem] [grid-area:media] md:max-w-none">
+      <Show when={posts().length > 0}>
+        <div style={{ "--i": "4" }} class="advent-reveal flex max-w-prose flex-col gap-4 self-start">
+          <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
+        </div>
+      </Show>
+    </div>
+  );
+
+  return (
+    <div
+      class="grid [grid-template-areas:'header'_'words'_'media']"
+      classList={{
+        // The video runs from the top of the card, beside the heading and the words under it.
+        "md:grid-rows-[auto_1fr] md:gap-x-10 md:[grid-template-areas:'header_media'_'words_media']": showsMedia(),
+        // With a post beside it, the video gets a full column; with only the summary, a narrower one.
+        "md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,17.5rem)]":
+          showsMedia() && posts().length > 0,
+        "md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]": showsMedia() && posts().length === 0,
+      }}
+    >
+      {props.header()}
+      <div class="min-w-0 [grid-area:words]">{props.foldWords ? props.foldWords(words) : words}</div>
+      <Show when={showsMedia()}>
+        <div
+          style={{ "--i": "3" }}
+          class="advent-reveal mx-auto mt-5 w-full max-w-[15rem] [grid-area:media] sm:mt-6 md:mx-0 md:mt-0 md:max-w-none"
+        >
           <Show
             when={youtube()}
             fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
           >
             {(video) => <YouTubeEmbed video={video()} title={props.entry.title} />}
           </Show>
-        </div>
-      </Show>
-      <Show when={posts().length > 0}>
-        <div style={{ "--i": "4" }} class="advent-reveal flex max-w-prose flex-col gap-4 self-start [grid-area:posts]">
-          <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
         </div>
       </Show>
     </div>
