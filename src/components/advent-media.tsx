@@ -210,6 +210,123 @@ function XPostCard(props: { video: AdventVideoLink }) {
   );
 }
 
+/** How far each video waiting behind the front one peeks out to its right. */
+const STACK_PEEK_PX = 14;
+/** How much smaller each card behind the front one is. */
+const STACK_SHRINK = 0.06;
+
+/**
+ * The day's Short with its older clips stacked to its right, like cards in a deck. The deck turns one way around a
+ * loop: tabs above, the arrow keys, or a click on a card behind bring that video to the front, and every card moves
+ * up as many places. Only the front video gets a player, so the clips cost nothing until they are picked.
+ */
+function VideoStack(props: {
+  day: number;
+  short: AdventVideoLink;
+  title: string;
+  clips: NonNullable<AdventDay["clips"]>;
+}) {
+  const tabs = () => [
+    { href: props.short.href, label: `Day ${props.day}`, title: props.title },
+    ...props.clips.videos.map((clip) => ({ href: clip.href, label: clip.label, title: clip.title })),
+  ];
+  const [selected, setSelected] = createSignal(0);
+  const count = () => tabs().length;
+  /** A video's place in the deck: 0 in front, then 1, 2, … behind it, going around the loop. */
+  const place = (index: number) => (index - selected() + count()) % count();
+  const panelId = `day-${props.day}-video`;
+  const tabRefs: HTMLButtonElement[] = [];
+
+  // Arrow keys move along the tabs, as in any tab list; focus follows, and so does the video.
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = (selected() + step + count()) % count();
+    setSelected(next);
+    tabRefs[next]?.focus();
+  };
+
+  return (
+    <div>
+      <div
+        role="tablist"
+        aria-label={props.clips.heading}
+        onKeyDown={onKeyDown}
+        class="flex gap-1 rounded-md border border-white/10 bg-night-black/40 p-1"
+      >
+        <For each={tabs()}>
+          {(tab, index) => (
+            <button
+              type="button"
+              role="tab"
+              ref={(element) => (tabRefs[index()] = element)}
+              id={`${panelId}-tab-${index()}`}
+              aria-selected={selected() === index()}
+              aria-controls={panelId}
+              tabIndex={selected() === index() ? 0 : -1}
+              title={tab.title}
+              onClick={() => setSelected(index())}
+              class="min-h-8 min-w-0 flex-1 truncate rounded px-2 text-xs font-medium text-white/60 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-xmas-gold aria-selected:bg-white/12 aria-selected:text-white"
+            >
+              {tab.label}
+            </button>
+          )}
+        </For>
+      </div>
+      {/* The deck: the front card fills the width left over after the others' edges, which peek out to its right,
+          each a little smaller than the one before it. Every card slides to its new place when the deck turns. */}
+      <div class="relative mt-2" style={{ "padding-right": `${(count() - 1) * STACK_PEEK_PX}px` }}>
+        <div aria-hidden="true" class="invisible aspect-9/16 w-full" />
+        <For each={tabs()}>
+          {(tab, index) => {
+            const at = () => place(index());
+            // Each card keeps its frame as the deck turns, so it slides from its old place to its new one.
+            return (
+              <div
+                data-stack-place={at()}
+                style={{
+                  right: `${(count() - 1) * STACK_PEEK_PX}px`,
+                  transform: `translateX(${at() * STACK_PEEK_PX}px) scale(${1 - at() * STACK_SHRINK})`,
+                  "z-index": `${count() - at()}`,
+                }}
+                class="absolute inset-y-0 left-0 origin-right transition-transform duration-300 ease-out motion-reduce:transition-none"
+              >
+                <Show
+                  when={at() === 0}
+                  fallback={
+                    // Behind the front: a card edge to click. The tabs already offer the same choice to keyboards
+                    // and screen readers, so the card stays out of their way.
+                    <button
+                      type="button"
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      title={tab.title}
+                      onClick={() => setSelected(index())}
+                      class="absolute inset-0 cursor-pointer rounded-md border border-white/20 bg-night-900 transition-colors hover:border-xmas-gold/60"
+                    />
+                  }
+                >
+                  <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-tab-${index()}`} class="h-full">
+                    <YouTubeEmbed video={{ platform: "youtube", href: tab.href }} title={tab.title} />
+                  </div>
+                </Show>
+              </div>
+            );
+          }}
+        </For>
+      </div>
+      <Show when={selected() > 0}>
+        <p class="m-0 mt-2 text-xs leading-snug text-white/60">
+          <span class="text-white/45">{props.clips.heading}</span>
+          <br />
+          {tabs()[selected()].title}
+        </p>
+      </Show>
+    </div>
+  );
+}
+
 function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
   return (
     <figure class="m-0 w-full">
@@ -285,7 +402,13 @@ export default function AdventDayBody(props: {
             when={youtube()}
             fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
           >
-            {(video) => <YouTubeEmbed video={video()} title={props.entry.title} />}
+            {(video) => (
+              <Show when={props.entry.clips} fallback={<YouTubeEmbed video={video()} title={props.entry.title} />}>
+                {(clips) => (
+                  <VideoStack day={props.entry.day} short={video()} title={props.entry.title} clips={clips()} />
+                )}
+              </Show>
+            )}
           </Show>
         </div>
       </Show>

@@ -5,7 +5,9 @@ import { fireEvent, render } from "@solidjs/testing-library";
 import {
   ADVENT_DAY_COUNT,
   ADVENT_DAYS,
+  ADVENT_LATE_DAYS,
   findAdventDay,
+  getAdventLongDate,
   getAdventWeekday,
   getXPostId,
   getYouTubeVideoId,
@@ -99,6 +101,7 @@ describe("Advent of Building calendar", () => {
     const nav = page.getByRole("navigation", { name: "December days" });
     const tiles = [...nav.querySelectorAll("a, button, [role=img]")];
     const weekStarts = tiles.flatMap((tile, index) => (tile.classList.contains("ml-2") ? [index + 1] : []));
+    // The bar keeps calendar order, even while days open late.
     expect(weekStarts).toEqual([6, 13, 20]);
     expect(weekStarts.map(getAdventWeekday)).toEqual(["Sun", "Sun", "Sun"]);
   });
@@ -148,7 +151,7 @@ describe("Advent of Building calendar", () => {
 
     const next = page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day + 1}[data-advent-door]`);
     expect(next).toHaveTextContent(`Up next · Day ${LATEST_ADVENT_DAY.day + 1}`);
-    expect(next).toHaveTextContent("Opens Friday, December 4");
+    expect(next).toHaveTextContent("Opens Sunday, December 6");
   });
 
   it("layers the next few days behind tomorrow's card and fans them out", async () => {
@@ -161,7 +164,7 @@ describe("Advent of Building calendar", () => {
     expect(layers.map((layer) => layer.id)).toEqual(behind.map((day) => `day-${day}`));
     const peeks = layers.map((layer) => parseFloat(layer.style.getPropertyValue("--peek")));
     expect(peeks).toEqual([...peeks].sort((a, b) => b - a));
-    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent("Day 5, opens Saturday, December 5");
+    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent("Day 6, opens Monday, December 7");
 
     // The count covers every day left, not only the ones in the stack, so the rows trail off.
     const daysLeft = ADVENT_DAY_COUNT - (LATEST_ADVENT_DAY.day + 1);
@@ -184,7 +187,7 @@ describe("Advent of Building calendar", () => {
     const card = page.container.querySelector(`#day-${next}`)!;
     expect(card.querySelector(".advent-tile-present")).toHaveClass("advent-nudge");
     const first = card.querySelector("[aria-live]")!.textContent;
-    expect(first).toContain("Friday");
+    expect(first).toContain("Sunday");
     fireEvent.click(present);
     // Trying again gets a different line.
     expect(card.querySelector("[aria-live]")!.textContent).not.toBe(first);
@@ -250,6 +253,50 @@ describe("Advent of Building calendar", () => {
         const link = quote?.closest("figure")?.querySelector(`a[href="${post.href}"]`);
         expect(link).toHaveTextContent(post.thread ? "Read the thread on X" : "View the post on X");
       }
+    }
+  });
+
+  it("stacks a day's older clips beside its Short, turned by tabs or a click on a card", async () => {
+    const page = await renderAdvent();
+    // The newest day shows its video only once its present is opened.
+    fireEvent.click(page.getByRole("button", { name: `Open Day ${LATEST_ADVENT_DAY.day}` }));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    for (const entry of ADVENT_DAYS.filter((day) => day.clips != null)) {
+      const card = page.container.querySelector(`#day-${entry.day}`)!;
+      const tablist = card.querySelector(`[role="tablist"][aria-label="${entry.clips!.heading}"]`)!;
+      expect(tablist, `Day ${entry.day}'s clip tabs are missing`).not.toBeNull();
+      const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      const short = entry.videos.find((video) => video.platform === "youtube")!;
+      const hrefs = [short.href, ...entry.clips!.videos.map((clip) => clip.href)];
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        `Day ${entry.day}`,
+        ...entry.clips!.videos.map((clip) => clip.label),
+      ]);
+
+      const front = () => card.querySelector('[role="tabpanel"]')!.querySelector("a[href]")!.getAttribute("href");
+      const behind = (place: number) => card.querySelector<HTMLElement>(`[data-stack-place="${place}"] button`)!;
+
+      // The Short is in front, with one card behind it per clip; only the front card has a player.
+      expect(front()).toBe(short.href);
+      expect(card.querySelectorAll("[data-stack-place] button")).toHaveLength(hrefs.length - 1);
+
+      // A tab brings its video to the front.
+      fireEvent.click(tabs[1]);
+      expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+      expect(front()).toBe(hrefs[1]);
+      expect(card).toHaveTextContent(entry.clips!.videos[0].title);
+
+      // Clicking a card behind turns the deck the same way, around the loop: two places back from the second video
+      // is the first again when there are three.
+      fireEvent.click(behind(hrefs.length - 1));
+      expect(front()).toBe(hrefs[0]);
+      expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+      fireEvent.click(behind(1));
+      expect(front()).toBe(hrefs[1]);
+
+      fireEvent.keyDown(tabs[1], { key: "ArrowLeft" });
+      expect(front()).toBe(hrefs[0]);
     }
   });
 
@@ -355,6 +402,17 @@ describe("Advent data", () => {
     }
   });
 
+  it("writes each older clip as a YouTube Short with its title and a short tab label", () => {
+    for (const entry of ADVENT_DAYS) {
+      for (const clip of entry.clips?.videos ?? []) {
+        expect(clip.href).toMatch(/^https:\/\/youtube\.com\/shorts\/[\w-]{11}$/);
+        expect(clip.title.trim(), `a Day ${entry.day} clip needs its title`).toBeTruthy();
+        expect(clip.title, "titles drop the video's hashtags").not.toMatch(/#/);
+        expect(clip.label.length, `"${clip.label}" is too long for its tab`).toBeLessThanOrEqual(11);
+      }
+    }
+  });
+
   it("matches day segments to published days", () => {
     expect(findAdventDay("day-1")?.title).toBe("Voxel terrain study: blocky to natural");
     expect(findAdventDay("day-01")?.day).toBe(1);
@@ -366,6 +424,15 @@ describe("Advent data", () => {
   it("dates days in December 2026", () => {
     expect(getAdventWeekday(1)).toBe("Tue");
     expect(getAdventWeekday(25)).toBe("Fri");
+  });
+
+  it("opens the late days a day after their number, until the series catches up", () => {
+    const { from, until } = ADVENT_LATE_DAYS;
+    expect(getAdventLongDate(from - 1)).toBe(`${getAdventLongDate(from - 1).split(",")[0]}, December ${from - 1}`);
+    expect(getAdventLongDate(5)).toBe("Sunday, December 6");
+    expect(getAdventLongDate(until - 1)).toBe(getAdventLongDate(until));
+    expect(getAdventLongDate(until)).toMatch(new RegExp(`December ${until}$`));
+    expect(getAdventLongDate(25)).toBe("Friday, December 25");
   });
 
   it("reads embed ids from platform links", () => {

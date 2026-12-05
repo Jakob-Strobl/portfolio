@@ -15,6 +15,16 @@ export type AdventVideoLink = {
   thread?: boolean;
 };
 
+/** An older video that gives a day context, such as a clip from the owner's streams. */
+export type AdventClip = {
+  /** A YouTube Short, written `https://youtube.com/shorts/<11-char id>` with no query string. */
+  href: string;
+  /** The video's own title, without its hashtags. */
+  title: string;
+  /** A few words for the clip's tab, short enough to share the video's width with the day's own tab. */
+  label: string;
+};
+
 export type AdventStill = {
   src: string;
   alt: string;
@@ -39,6 +49,8 @@ export type AdventDay = {
   videos: readonly AdventVideoLink[];
   /** Shown in the media slot while a published day has no video yet. */
   still?: AdventStill;
+  /** Older videos for context, stacked behind the day's Short as tabs; `heading` names the set. */
+  clips?: { heading: string; videos: readonly AdventClip[] };
 };
 
 export const ADVENT_DAYS: readonly AdventDay[] = [
@@ -89,6 +101,34 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
       },
     ],
   },
+  {
+    day: 4,
+    title: "The Egg: my webcam face on a 3D egg",
+    project: "3D Webcam Sandbox",
+    spoiler: "Don't crack it",
+    summary:
+      "My webcam face rides a 3D egg in Godot, following my head in real time, and the Egg bluescreens when I leave the frame.",
+    videos: [
+      { platform: "youtube", href: "https://youtube.com/shorts/Xot8SasvPHU" },
+      {
+        platform: "x",
+        href: "https://x.com/jstroblll/status/2129297994067661005",
+        text: "Day 4/25: The Egg.\n\nIn 2023, a Rocket League announcement put Rizzo and Sizz's real faces on eggs in the stands. I wanted to see if I could build a real-time working version of it.\n\nMy 3D modeling / blender skills suck, so my face is rigged in a 3D egg for now. \nLink below.",
+        thread: true,
+      },
+    ],
+    clips: {
+      heading: "Back in the day: Halo clips from my streams",
+      videos: [
+        { href: "https://youtube.com/shorts/F2o_b8H9_JQ", title: "Grunt Spin Roulette", label: "Grunt spin" },
+        {
+          href: "https://youtube.com/shorts/g_cuNoy8P7Y",
+          title: "A Classic Halo CE Coop Experience",
+          label: "Halo co-op",
+        },
+      ],
+    },
+  },
 ];
 
 export const LATEST_ADVENT_DAY = ADVENT_DAYS.reduce((latest, day) => (day.day > latest.day ? day : latest));
@@ -107,9 +147,25 @@ export const VIDEO_PLATFORM_LABELS: Record<AdventVideoLink["platform"], string> 
   x: "X",
 };
 
+/**
+ * Days that open a day after their number, while the series runs a day behind. The owner slept in with a cold on
+ * Day 4 (posted December 5) and moved Day 5 to Sunday, December 6; the series catches up in week 2, when `until`
+ * opens on its own date, the same day as the one before it. Move `until` to wherever the catching up happens.
+ */
+export const ADVENT_LATE_DAYS = { from: 5, until: 12 } as const;
+
+/** When a day opens, at midnight UTC. */
+function getAdventDate(day: number) {
+  const late = day >= ADVENT_LATE_DAYS.from && day < ADVENT_LATE_DAYS.until ? 1 : 0;
+  return new Date(Date.UTC(ADVENT_YEAR, 11, day + late));
+}
+
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 
-/** Short weekday of a December day, e.g. "Fri". Computed in UTC so server and client agree. */
+/**
+ * Short weekday of December `day`, e.g. "Fri", for the day bar, which stays in calendar order even while days open
+ * late. Computed in UTC so server and client agree.
+ */
 export function getAdventWeekday(day: number) {
   return WEEKDAY_FORMAT.format(new Date(Date.UTC(ADVENT_YEAR, 11, day)));
 }
@@ -121,14 +177,14 @@ const LONG_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** A December day written out, e.g. "Friday, December 4". */
+/** The date a day opens, written out, e.g. "Friday, December 4". */
 export function getAdventLongDate(day: number) {
-  return LONG_DATE_FORMAT.format(new Date(Date.UTC(ADVENT_YEAR, 11, day)));
+  return LONG_DATE_FORMAT.format(getAdventDate(day));
 }
 
-/** A day's date as YYYY-MM-DD, for structured data. */
+/** The date a day opens as YYYY-MM-DD, for structured data. */
 export function getAdventIsoDate(day: number) {
-  return new Date(Date.UTC(ADVENT_YEAR, 11, day)).toISOString().slice(0, 10);
+  return getAdventDate(day).toISOString().slice(0, 10);
 }
 
 /** Christmas Day, the last door. */
