@@ -40,15 +40,24 @@ present when the [production deployment](../../../docs/deployment.md) goes live.
 4. **Write it.** Add the entry in day order. For a day already up with a `still` and no posts (as Day 3 went up),
    add both posts, remove the `still`, and delete its image from `public/images/advent/`: the posts replace it.
    Done when the entry matches the approved draft and `git grep` finds no reference to the deleted image.
-5. **Check.** Run `bun run verify`. The data test fails any day without
-   exactly one Short and one post with its text. Then scan the whole diff for the **unrevealed** project names (kept
+5. **Cards.** Make the day's link preview card and remake the series card with the devlog-video skill's
+   `site_card.py` (in the vesperframe repo, `.agents/skills/devlog-video/scripts/`), from each day's Shorts
+   thumbnail in `~/Movies/Advent of Building/Day NN - Artwork/`:
+   - `site_card.py day N "<title>" <Day N Shorts thumbnail> public/images/advent/cards/day-N.png`, with the
+     approved `title`;
+   - `site_card.py series <Day 1 thumbnail> … <Day N thumbnail> public/images/advent/cards/series.png`.
+
+   Look at both, and at every thumbnail in them, for an unrevealed project name. Done when the day's card and the
+   new series card are in `public/images/advent/cards/` and name nothing unrevealed.
+6. **Check.** Run `bun run verify`. The data test fails any day without
+   exactly one Short and one post with its text, or without its card. Then scan the whole diff for the **unrevealed** project names (kept
    in memory as `advent-unrevealed-names`, never in the repo; ask the owner if you don't have them):
    `git grep -niE "<name>|<name>"` must print nothing, and neither may the commit message. Done when local
    verification passes and the diff and commit message keep the names private.
-6. **Look.** With `bun run dev`, open `/advent-of-building/day-N` at about 1440 px wide and at phone width. The title
+7. **Look.** With `bun run dev`, open `/advent-of-building/day-N` at about 1440 px wide and at phone width. The title
    sits on one line on desktop; the gift opens; the Short plays; the post's text and thread line show beside it.
    Done when each of those holds at both widths.
-7. **Commit** on the working branch as `copy(advent): add Day N, <title>` (or `copy(advent): add Day N's posts` for
+8. **Commit** on the working branch as `copy(advent): add Day N, <title>` (or `copy(advent): add Day N's posts` for
    a day that had a still). If the owner asks you to push, use the working branch and open a PR. Use the local
    verification results in the PR because PR activity does not run CI.
 

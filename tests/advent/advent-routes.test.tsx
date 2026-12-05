@@ -2,11 +2,15 @@
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router";
 import { fireEvent, render } from "@solidjs/testing-library";
 
+import { readFileSync } from "node:fs";
+
 import {
   ADVENT_DAY_COUNT,
   ADVENT_DAYS,
   ADVENT_LATE_DAYS,
+  ADVENT_SERIES_CARD_PATH,
   findAdventDay,
+  getAdventCardPath,
   getAdventLongDate,
   getAdventWeekday,
   getXPostId,
@@ -411,6 +415,17 @@ describe("Advent data", () => {
         expect(clip.label.length, `"${clip.label}" is too long for its tab`).toBeLessThanOrEqual(11);
       }
     }
+  });
+
+  it("gives every published day, and the series, a 1200x630 link preview card", () => {
+    // A PNG's width and height sit in its IHDR chunk, 16 bytes in.
+    const size = (path: string) => {
+      const png = readFileSync(`public${path}`);
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    for (const entry of ADVENT_DAYS)
+      expect(size(getAdventCardPath(entry.day)), `Day ${entry.day}`).toEqual([1200, 630]);
+    expect(size(ADVENT_SERIES_CARD_PATH)).toEqual([1200, 630]);
   });
 
   it("matches day segments to published days", () => {
