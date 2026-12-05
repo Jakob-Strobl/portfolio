@@ -49,6 +49,7 @@ present when the [production deployment](../../../docs/deployment.md) goes live.
 
    Look at both, and at every thumbnail in them, for an unrevealed project name. Done when the day's card and the
    new series card are in `public/images/advent/cards/` and name nothing unrevealed.
+
 6. **Check.** Run `bun run verify`. The data test fails any day without
    exactly one Short and one post with its text, or without its card. Then scan the whole diff for the **unrevealed** project names (kept
    in memory as `advent-unrevealed-names`, never in the repo; ask the owner if you don't have them):
