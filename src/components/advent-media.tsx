@@ -210,6 +210,28 @@ function XPostCard(props: { video: AdventVideoLink }) {
   );
 }
 
+/**
+ * A day's older videos, such as clips from the owner's streams: a row of small players under its heading that scrolls
+ * sideways, one clip at a time, when they don't all fit. Each player loads only as it comes near the viewport.
+ */
+function ClipCarousel(props: { clips: NonNullable<AdventDay["clips"]> }) {
+  return (
+    <section aria-label={props.clips.heading} class="max-w-prose">
+      <h3 class="m-0 text-sm font-semibold text-white/70">{props.clips.heading}</h3>
+      <ul class="m-0 mt-3 flex list-none snap-x snap-mandatory gap-3 overflow-x-auto p-0 pb-2">
+        <For each={props.clips.videos}>
+          {(clip) => (
+            <li class="w-36 shrink-0 snap-start sm:w-40">
+              <YouTubeEmbed video={{ platform: "youtube", href: clip.href }} title={clip.title} />
+              <p class="m-0 mt-1.5 text-xs leading-snug text-white/60">{clip.title}</p>
+            </li>
+          )}
+        </For>
+      </ul>
+    </section>
+  );
+}
+
 function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
   return (
     <figure class="m-0 w-full">
@@ -258,6 +280,13 @@ export default function AdventDayBody(props: {
         <div style={{ "--i": "4" }} class="advent-reveal flex max-w-prose flex-col gap-4 self-start">
           <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
         </div>
+      </Show>
+      <Show when={props.entry.clips}>
+        {(clips) => (
+          <div style={{ "--i": "5" }} class="advent-reveal">
+            <ClipCarousel clips={clips()} />
+          </div>
+        )}
       </Show>
     </div>
   );

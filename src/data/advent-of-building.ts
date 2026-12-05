@@ -15,6 +15,14 @@ export type AdventVideoLink = {
   thread?: boolean;
 };
 
+/** An older video that gives a day context, such as a clip from the owner's streams. */
+export type AdventClip = {
+  /** A YouTube Short, written `https://youtube.com/shorts/<11-char id>` with no query string. */
+  href: string;
+  /** The video's own title, without its hashtags. */
+  title: string;
+};
+
 export type AdventStill = {
   src: string;
   alt: string;
@@ -39,6 +47,8 @@ export type AdventDay = {
   videos: readonly AdventVideoLink[];
   /** Shown in the media slot while a published day has no video yet. */
   still?: AdventStill;
+  /** Older videos for context, shown under the day's posts as a row to scroll through, under `heading`. */
+  clips?: { heading: string; videos: readonly AdventClip[] };
 };
 
 export const ADVENT_DAYS: readonly AdventDay[] = [
@@ -88,6 +98,30 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
         thread: true,
       },
     ],
+  },
+  {
+    day: 4,
+    title: "The Egg: my webcam face on a 3D egg",
+    project: "3D Webcam Sandbox",
+    spoiler: "Don't crack it",
+    summary:
+      "My webcam face rides a 3D egg in Godot, following my head in real time, and the Egg bluescreens when I leave the frame.",
+    videos: [
+      { platform: "youtube", href: "https://youtube.com/shorts/Xot8SasvPHU" },
+      {
+        platform: "x",
+        href: "https://x.com/jstroblll/status/2129297994067661005",
+        text: "Day 4/25: The Egg.\n\nIn 2023, a Rocket League announcement put Rizzo and Sizz's real faces on eggs in the stands. I wanted to see if I could build a real-time working version of it.\n\nMy 3D modeling / blender skills suck, so my face is rigged in a 3D egg for now. \nLink below.",
+        thread: true,
+      },
+    ],
+    clips: {
+      heading: "Back in the day: Halo clips from my streams",
+      videos: [
+        { href: "https://youtube.com/shorts/F2o_b8H9_JQ", title: "Grunt Spin Roulette" },
+        { href: "https://youtube.com/shorts/g_cuNoy8P7Y", title: "A Classic Halo CE Coop Experience" },
+      ],
+    },
   },
 ];
 

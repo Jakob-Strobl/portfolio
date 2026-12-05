@@ -148,7 +148,7 @@ describe("Advent of Building calendar", () => {
 
     const next = page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day + 1}[data-advent-door]`);
     expect(next).toHaveTextContent(`Up next · Day ${LATEST_ADVENT_DAY.day + 1}`);
-    expect(next).toHaveTextContent("Opens Friday, December 4");
+    expect(next).toHaveTextContent("Opens Saturday, December 5");
   });
 
   it("layers the next few days behind tomorrow's card and fans them out", async () => {
@@ -161,7 +161,7 @@ describe("Advent of Building calendar", () => {
     expect(layers.map((layer) => layer.id)).toEqual(behind.map((day) => `day-${day}`));
     const peeks = layers.map((layer) => parseFloat(layer.style.getPropertyValue("--peek")));
     expect(peeks).toEqual([...peeks].sort((a, b) => b - a));
-    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent("Day 5, opens Saturday, December 5");
+    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent("Day 6, opens Sunday, December 6");
 
     // The count covers every day left, not only the ones in the stack, so the rows trail off.
     const daysLeft = ADVENT_DAY_COUNT - (LATEST_ADVENT_DAY.day + 1);
@@ -184,7 +184,7 @@ describe("Advent of Building calendar", () => {
     const card = page.container.querySelector(`#day-${next}`)!;
     expect(card.querySelector(".advent-tile-present")).toHaveClass("advent-nudge");
     const first = card.querySelector("[aria-live]")!.textContent;
-    expect(first).toContain("Friday");
+    expect(first).toContain("Saturday");
     fireEvent.click(present);
     // Trying again gets a different line.
     expect(card.querySelector("[aria-live]")!.textContent).not.toBe(first);
@@ -250,6 +250,19 @@ describe("Advent of Building calendar", () => {
         const link = quote?.closest("figure")?.querySelector(`a[href="${post.href}"]`);
         expect(link).toHaveTextContent(post.thread ? "Read the thread on X" : "View the post on X");
       }
+    }
+  });
+
+  it("shows a day's older clips as a row of players under its heading", async () => {
+    const page = await renderAdvent();
+    const withClips = ADVENT_DAYS.filter((entry) => entry.clips != null);
+    expect(withClips.length).toBeGreaterThan(0);
+
+    for (const entry of withClips) {
+      const row = page.container.querySelector(`#day-${entry.day} section[aria-label="${entry.clips!.heading}"]`);
+      expect(row, `Day ${entry.day}'s clips are missing`).not.toBeNull();
+      expect(row!.querySelectorAll("li")).toHaveLength(entry.clips!.videos.length);
+      for (const clip of entry.clips!.videos) expect(row).toHaveTextContent(clip.title);
     }
   });
 
@@ -352,6 +365,16 @@ describe("Advent data", () => {
       expect(shorts[0].href).toMatch(/^https:\/\/youtube\.com\/shorts\/[\w-]{11}$/);
       expect(posts[0].href).toMatch(/^https:\/\/x\.com\/\w+\/status\/\d+$/);
       expect(posts[0].text?.trim(), `Day ${entry.day} needs its X post's text`).toBeTruthy();
+    }
+  });
+
+  it("writes each older clip as a YouTube Short with its title", () => {
+    for (const entry of ADVENT_DAYS) {
+      for (const clip of entry.clips?.videos ?? []) {
+        expect(clip.href).toMatch(/^https:\/\/youtube\.com\/shorts\/[\w-]{11}$/);
+        expect(clip.title.trim(), `a Day ${entry.day} clip needs its title`).toBeTruthy();
+        expect(clip.title, "titles drop the video's hashtags").not.toMatch(/#/);
+      }
     }
   });
 
