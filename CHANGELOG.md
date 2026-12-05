@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.14.2...v0.15.0) (2026-12-05)
+
+
+### Features
+
+* **advent:** add Day 4 with older clips stacked beside its Short, and open Day 5 on Sunday ([#145](https://github.com/Jakob-Strobl/portfolio/issues/145)) ([f1987a2](https://github.com/Jakob-Strobl/portfolio/commit/f1987a28c28945a816dd629ee491f80d24af877f))
+
 ## [0.14.2](https://github.com/Jakob-Strobl/portfolio/compare/v0.14.1...v0.14.2) (2026-12-04)
 
 
