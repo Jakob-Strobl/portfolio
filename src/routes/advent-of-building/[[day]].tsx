@@ -11,15 +11,17 @@ import Seo from "~/components/seo";
 import {
   ADVENT_DAY_COUNT,
   ADVENT_PATH,
+  ADVENT_SERIES_CARD_PATH,
   ADVENT_YEAR,
   type AdventDay,
   findAdventDay,
+  getAdventCardPath,
   getAdventDayPath,
   getAdventIsoDate,
   getYouTubeVideoId,
   LATEST_ADVENT_DAY,
 } from "~/data/advent-of-building";
-import { getCanonicalUrl, type JsonLdNode, PERSON_ID } from "~/data/seo";
+import { getCanonicalUrl, type JsonLdNode, PERSON_ID, SITE_URL } from "~/data/seo";
 import CenteredLayout from "~/layouts/centered-layout";
 import TimelineLayout from "~/layouts/timeline-layout";
 
@@ -122,6 +124,8 @@ export default function AdventOfBuilding() {
             description={SERIES_DESCRIPTION}
             path={ADVENT_PATH}
             pageType="CollectionPage"
+            image={`${SITE_URL}${ADVENT_SERIES_CARD_PATH}`}
+            imageAlt={`Advent of Building: the Shorts thumbnails of Days 1 to ${LATEST_ADVENT_DAY.day}`}
           />
         }
       >
@@ -130,6 +134,8 @@ export default function AdventOfBuilding() {
             title={`Day ${day().day}: ${day().title} | Advent of Building`}
             description={day().summary}
             path={getAdventDayPath(day().day)}
+            image={`${SITE_URL}${getAdventCardPath(day().day)}`}
+            imageAlt={`Day ${day().day} of Advent of Building: ${day().title}`}
             structuredData={getDayVideoStructuredData(day())}
           />
         )}

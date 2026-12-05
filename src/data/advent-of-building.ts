@@ -194,6 +194,17 @@ export function getAdventDayPath(day: number) {
   return `${ADVENT_PATH}/day-${day}`;
 }
 
+/**
+ * The link preview card (1200x630) of a day's page: its Shorts thumbnail beside its title. Every published day has
+ * one; make it with the devlog-video skill's `site_card.py` (see the `advent-day` skill).
+ */
+export function getAdventCardPath(day: number) {
+  return `/images/advent/cards/day-${day}.png`;
+}
+
+/** The series page's card: every published day's Shorts thumbnail under the series name. Remade with each new day. */
+export const ADVENT_SERIES_CARD_PATH = "/images/advent/cards/series.png";
+
 /** Matches a `day-N` route segment to a published day. */
 export function findAdventDay(segment: string | undefined) {
   if (segment == null) return;
