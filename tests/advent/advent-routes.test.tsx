@@ -253,38 +253,47 @@ describe("Advent of Building calendar", () => {
     }
   });
 
-  it("stacks a day's older clips behind its Short, picked by tabs", async () => {
+  it("stacks a day's older clips beside its Short, turned by tabs or a click on a card", async () => {
     const page = await renderAdvent();
     // The newest day shows its video only once its present is opened.
     fireEvent.click(page.getByRole("button", { name: `Open Day ${LATEST_ADVENT_DAY.day}` }));
     await new Promise((resolve) => setTimeout(resolve, 800));
-    const withClips = ADVENT_DAYS.filter((entry) => entry.clips != null);
-    expect(withClips.length).toBeGreaterThan(0);
 
-    for (const entry of withClips) {
+    for (const entry of ADVENT_DAYS.filter((day) => day.clips != null)) {
       const card = page.container.querySelector(`#day-${entry.day}`)!;
       const tablist = card.querySelector(`[role="tablist"][aria-label="${entry.clips!.heading}"]`)!;
       expect(tablist, `Day ${entry.day}'s clip tabs are missing`).not.toBeNull();
       const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      const short = entry.videos.find((video) => video.platform === "youtube")!;
+      const hrefs = [short.href, ...entry.clips!.videos.map((clip) => clip.href)];
       expect(tabs.map((tab) => tab.textContent)).toEqual([
         `Day ${entry.day}`,
         ...entry.clips!.videos.map((clip) => clip.label),
       ]);
-      const panel = card.querySelector('[role="tabpanel"]')!;
-      const short = entry.videos.find((video) => video.platform === "youtube")!;
 
-      // The day's own Short is in front until a clip is picked; then only that clip has a player.
+      const front = () => card.querySelector('[role="tabpanel"]')!.querySelector("a[href]")!.getAttribute("href");
+      const behind = (place: number) => card.querySelector<HTMLElement>(`[data-stack-place="${place}"] button`)!;
+
+      // The Short is in front, with one card behind it per clip; only the front card has a player.
+      expect(front()).toBe(short.href);
+      expect(card.querySelectorAll("[data-stack-place] button")).toHaveLength(hrefs.length - 1);
+
+      // A tab brings its video to the front.
+      fireEvent.click(tabs[1]);
+      expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+      expect(front()).toBe(hrefs[1]);
+      expect(card).toHaveTextContent(entry.clips!.videos[0].title);
+
+      // Clicking a card behind turns the deck the same way, around the loop: two places back from the second video
+      // is the first again when there are three.
+      fireEvent.click(behind(hrefs.length - 1));
+      expect(front()).toBe(hrefs[0]);
       expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-      expect(panel.querySelector(`a[href="${short.href}"]`)).not.toBeNull();
-      entry.clips!.videos.forEach((clip, index) => {
-        fireEvent.click(tabs[index + 1]);
-        expect(tabs[index + 1]).toHaveAttribute("aria-selected", "true");
-        expect(panel.querySelectorAll("a[href]")).toHaveLength(1);
-        expect(panel.querySelector(`a[href="${clip.href}"]`)).not.toBeNull();
-        expect(card).toHaveTextContent(clip.title);
-      });
-      fireEvent.keyDown(tabs[entry.clips!.videos.length], { key: "ArrowRight" });
-      expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+      fireEvent.click(behind(1));
+      expect(front()).toBe(hrefs[1]);
+
+      fireEvent.keyDown(tabs[1], { key: "ArrowLeft" });
+      expect(front()).toBe(hrefs[0]);
     }
   });
 

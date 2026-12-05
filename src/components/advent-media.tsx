@@ -210,12 +210,15 @@ function XPostCard(props: { video: AdventVideoLink }) {
   );
 }
 
-/** How far each video waiting behind the front one peeks out above it. */
-const STACK_PEEK_PX = 9;
+/** How far each video waiting behind the front one peeks out to its right. */
+const STACK_PEEK_PX = 14;
+/** How much smaller each card behind the front one is. */
+const STACK_SHRINK = 0.06;
 
 /**
- * The day's Short with its older clips stacked behind it, like cards in a deck: tabs above pick which one is in
- * front. Only the front video gets a player, so the clips cost nothing until they are picked.
+ * The day's Short with its older clips stacked to its right, like cards in a deck. The deck turns one way around a
+ * loop: tabs above, the arrow keys, or a click on a card behind bring that video to the front, and every card moves
+ * up as many places. Only the front video gets a player, so the clips cost nothing until they are picked.
  */
 function VideoStack(props: {
   day: number;
@@ -228,8 +231,9 @@ function VideoStack(props: {
     ...props.clips.videos.map((clip) => ({ href: clip.href, label: clip.label, title: clip.title })),
   ];
   const [selected, setSelected] = createSignal(0);
-  const front = () => tabs()[selected()];
-  const behind = () => tabs().length - 1;
+  const count = () => tabs().length;
+  /** A video's place in the deck: 0 in front, then 1, 2, … behind it, going around the loop. */
+  const place = (index: number) => (index - selected() + count()) % count();
   const panelId = `day-${props.day}-video`;
   const tabRefs: HTMLButtonElement[] = [];
 
@@ -238,7 +242,7 @@ function VideoStack(props: {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
-    const next = (selected() + step + tabs().length) % tabs().length;
+    const next = (selected() + step + count()) % count();
     setSelected(next);
     tabRefs[next]?.focus();
   };
@@ -270,32 +274,53 @@ function VideoStack(props: {
           )}
         </For>
       </div>
-      {/* The videos not in front peek out above it, one edge each, smaller the further back they sit. */}
-      <div class="relative mt-2" style={{ "padding-top": `${behind() * STACK_PEEK_PX}px` }}>
-        <For each={Array.from({ length: behind() }, (_, layer) => layer)}>
-          {(layer) => (
-            <div
-              aria-hidden="true"
-              class="absolute inset-x-0 bottom-0 rounded-md border border-white/20 bg-white/8"
-              style={{
-                top: `${(behind() - 1 - layer) * STACK_PEEK_PX}px`,
-                scale: `${1 - (behind() - layer) * 0.04} 1`,
-                opacity: `${0.35 + (0.25 * layer) / Math.max(1, behind())}`,
-              }}
-            />
-          )}
+      {/* The deck: the front card fills the width left over after the others' edges, which peek out to its right,
+          each a little smaller than the one before it. Every card slides to its new place when the deck turns. */}
+      <div class="relative mt-2" style={{ "padding-right": `${(count() - 1) * STACK_PEEK_PX}px` }}>
+        <div aria-hidden="true" class="invisible aspect-9/16 w-full" />
+        <For each={tabs()}>
+          {(tab, index) => {
+            const at = () => place(index());
+            // Each card keeps its frame as the deck turns, so it slides from its old place to its new one.
+            return (
+              <div
+                data-stack-place={at()}
+                style={{
+                  right: `${(count() - 1) * STACK_PEEK_PX}px`,
+                  transform: `translateX(${at() * STACK_PEEK_PX}px) scale(${1 - at() * STACK_SHRINK})`,
+                  "z-index": `${count() - at()}`,
+                }}
+                class="absolute inset-y-0 left-0 origin-right transition-transform duration-300 ease-out motion-reduce:transition-none"
+              >
+                <Show
+                  when={at() === 0}
+                  fallback={
+                    // Behind the front: a card edge to click. The tabs already offer the same choice to keyboards
+                    // and screen readers, so the card stays out of their way.
+                    <button
+                      type="button"
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      title={tab.title}
+                      onClick={() => setSelected(index())}
+                      class="absolute inset-0 cursor-pointer rounded-md border border-white/20 bg-night-900 transition-colors hover:border-xmas-gold/60"
+                    />
+                  }
+                >
+                  <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-tab-${index()}`} class="h-full">
+                    <YouTubeEmbed video={{ platform: "youtube", href: tab.href }} title={tab.title} />
+                  </div>
+                </Show>
+              </div>
+            );
+          }}
         </For>
-        <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-tab-${selected()}`} class="relative">
-          <Show when={front()} keyed>
-            {(video) => <YouTubeEmbed video={{ platform: "youtube", href: video.href }} title={video.title} />}
-          </Show>
-        </div>
       </div>
       <Show when={selected() > 0}>
         <p class="m-0 mt-2 text-xs leading-snug text-white/60">
           <span class="text-white/45">{props.clips.heading}</span>
           <br />
-          {front().title}
+          {tabs()[selected()].title}
         </p>
       </Show>
     </div>
