@@ -147,11 +147,24 @@ export const VIDEO_PLATFORM_LABELS: Record<AdventVideoLink["platform"], string> 
   x: "X",
 };
 
+/**
+ * Days that open a day after their number, while the series runs a day behind. The owner slept in with a cold on
+ * Day 4 (posted December 5) and moved Day 5 to Sunday, December 6; the series catches up in week 2, when `until`
+ * opens on its own date, the same day as the one before it. Move `until` to wherever the catching up happens.
+ */
+export const ADVENT_LATE_DAYS = { from: 5, until: 12 } as const;
+
+/** When a day opens, at midnight UTC. */
+function getAdventDate(day: number) {
+  const late = day >= ADVENT_LATE_DAYS.from && day < ADVENT_LATE_DAYS.until ? 1 : 0;
+  return new Date(Date.UTC(ADVENT_YEAR, 11, day + late));
+}
+
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 
-/** Short weekday of a December day, e.g. "Fri". Computed in UTC so server and client agree. */
+/** Short weekday a day opens on, e.g. "Fri". Computed in UTC so server and client agree. */
 export function getAdventWeekday(day: number) {
-  return WEEKDAY_FORMAT.format(new Date(Date.UTC(ADVENT_YEAR, 11, day)));
+  return WEEKDAY_FORMAT.format(getAdventDate(day));
 }
 
 const LONG_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -161,14 +174,14 @@ const LONG_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-/** A December day written out, e.g. "Friday, December 4". */
+/** The date a day opens, written out, e.g. "Friday, December 4". */
 export function getAdventLongDate(day: number) {
-  return LONG_DATE_FORMAT.format(new Date(Date.UTC(ADVENT_YEAR, 11, day)));
+  return LONG_DATE_FORMAT.format(getAdventDate(day));
 }
 
-/** A day's date as YYYY-MM-DD, for structured data. */
+/** The date a day opens as YYYY-MM-DD, for structured data. */
 export function getAdventIsoDate(day: number) {
-  return new Date(Date.UTC(ADVENT_YEAR, 11, day)).toISOString().slice(0, 10);
+  return getAdventDate(day).toISOString().slice(0, 10);
 }
 
 /** Christmas Day, the last door. */
