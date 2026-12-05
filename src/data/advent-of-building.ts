@@ -21,6 +21,8 @@ export type AdventClip = {
   href: string;
   /** The video's own title, without its hashtags. */
   title: string;
+  /** A few words for the clip's tab, short enough to share the video's width with the day's own tab. */
+  label: string;
 };
 
 export type AdventStill = {
@@ -47,7 +49,7 @@ export type AdventDay = {
   videos: readonly AdventVideoLink[];
   /** Shown in the media slot while a published day has no video yet. */
   still?: AdventStill;
-  /** Older videos for context, shown under the day's posts as a row to scroll through, under `heading`. */
+  /** Older videos for context, stacked behind the day's Short as tabs; `heading` names the set. */
   clips?: { heading: string; videos: readonly AdventClip[] };
 };
 
@@ -118,8 +120,12 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
     clips: {
       heading: "Back in the day: Halo clips from my streams",
       videos: [
-        { href: "https://youtube.com/shorts/F2o_b8H9_JQ", title: "Grunt Spin Roulette" },
-        { href: "https://youtube.com/shorts/g_cuNoy8P7Y", title: "A Classic Halo CE Coop Experience" },
+        { href: "https://youtube.com/shorts/F2o_b8H9_JQ", title: "Grunt Spin Roulette", label: "Grunt spin" },
+        {
+          href: "https://youtube.com/shorts/g_cuNoy8P7Y",
+          title: "A Classic Halo CE Coop Experience",
+          label: "Halo co-op",
+        },
       ],
     },
   },

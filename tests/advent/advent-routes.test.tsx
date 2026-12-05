@@ -253,16 +253,38 @@ describe("Advent of Building calendar", () => {
     }
   });
 
-  it("shows a day's older clips as a row of players under its heading", async () => {
+  it("stacks a day's older clips behind its Short, picked by tabs", async () => {
     const page = await renderAdvent();
+    // The newest day shows its video only once its present is opened.
+    fireEvent.click(page.getByRole("button", { name: `Open Day ${LATEST_ADVENT_DAY.day}` }));
+    await new Promise((resolve) => setTimeout(resolve, 800));
     const withClips = ADVENT_DAYS.filter((entry) => entry.clips != null);
     expect(withClips.length).toBeGreaterThan(0);
 
     for (const entry of withClips) {
-      const row = page.container.querySelector(`#day-${entry.day} section[aria-label="${entry.clips!.heading}"]`);
-      expect(row, `Day ${entry.day}'s clips are missing`).not.toBeNull();
-      expect(row!.querySelectorAll("li")).toHaveLength(entry.clips!.videos.length);
-      for (const clip of entry.clips!.videos) expect(row).toHaveTextContent(clip.title);
+      const card = page.container.querySelector(`#day-${entry.day}`)!;
+      const tablist = card.querySelector(`[role="tablist"][aria-label="${entry.clips!.heading}"]`)!;
+      expect(tablist, `Day ${entry.day}'s clip tabs are missing`).not.toBeNull();
+      const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        `Day ${entry.day}`,
+        ...entry.clips!.videos.map((clip) => clip.label),
+      ]);
+      const panel = card.querySelector('[role="tabpanel"]')!;
+      const short = entry.videos.find((video) => video.platform === "youtube")!;
+
+      // The day's own Short is in front until a clip is picked; then only that clip has a player.
+      expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+      expect(panel.querySelector(`a[href="${short.href}"]`)).not.toBeNull();
+      entry.clips!.videos.forEach((clip, index) => {
+        fireEvent.click(tabs[index + 1]);
+        expect(tabs[index + 1]).toHaveAttribute("aria-selected", "true");
+        expect(panel.querySelectorAll("a[href]")).toHaveLength(1);
+        expect(panel.querySelector(`a[href="${clip.href}"]`)).not.toBeNull();
+        expect(card).toHaveTextContent(clip.title);
+      });
+      fireEvent.keyDown(tabs[entry.clips!.videos.length], { key: "ArrowRight" });
+      expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     }
   });
 
@@ -368,12 +390,13 @@ describe("Advent data", () => {
     }
   });
 
-  it("writes each older clip as a YouTube Short with its title", () => {
+  it("writes each older clip as a YouTube Short with its title and a short tab label", () => {
     for (const entry of ADVENT_DAYS) {
       for (const clip of entry.clips?.videos ?? []) {
         expect(clip.href).toMatch(/^https:\/\/youtube\.com\/shorts\/[\w-]{11}$/);
         expect(clip.title.trim(), `a Day ${entry.day} clip needs its title`).toBeTruthy();
         expect(clip.title, "titles drop the video's hashtags").not.toMatch(/#/);
+        expect(clip.label.length, `"${clip.label}" is too long for its tab`).toBeLessThanOrEqual(11);
       }
     }
   });

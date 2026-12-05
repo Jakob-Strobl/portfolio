@@ -210,25 +210,95 @@ function XPostCard(props: { video: AdventVideoLink }) {
   );
 }
 
+/** How far each video waiting behind the front one peeks out above it. */
+const STACK_PEEK_PX = 9;
+
 /**
- * A day's older videos, such as clips from the owner's streams: a row of small players under its heading that scrolls
- * sideways, one clip at a time, when they don't all fit. Each player loads only as it comes near the viewport.
+ * The day's Short with its older clips stacked behind it, like cards in a deck: tabs above pick which one is in
+ * front. Only the front video gets a player, so the clips cost nothing until they are picked.
  */
-function ClipCarousel(props: { clips: NonNullable<AdventDay["clips"]> }) {
+function VideoStack(props: {
+  day: number;
+  short: AdventVideoLink;
+  title: string;
+  clips: NonNullable<AdventDay["clips"]>;
+}) {
+  const tabs = () => [
+    { href: props.short.href, label: `Day ${props.day}`, title: props.title },
+    ...props.clips.videos.map((clip) => ({ href: clip.href, label: clip.label, title: clip.title })),
+  ];
+  const [selected, setSelected] = createSignal(0);
+  const front = () => tabs()[selected()];
+  const behind = () => tabs().length - 1;
+  const panelId = `day-${props.day}-video`;
+  const tabRefs: HTMLButtonElement[] = [];
+
+  // Arrow keys move along the tabs, as in any tab list; focus follows, and so does the video.
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = (selected() + step + tabs().length) % tabs().length;
+    setSelected(next);
+    tabRefs[next]?.focus();
+  };
+
   return (
-    <section aria-label={props.clips.heading} class="max-w-prose">
-      <h3 class="m-0 text-sm font-semibold text-white/70">{props.clips.heading}</h3>
-      <ul class="m-0 mt-3 flex list-none snap-x snap-mandatory gap-3 overflow-x-auto p-0 pb-2">
-        <For each={props.clips.videos}>
-          {(clip) => (
-            <li class="w-36 shrink-0 snap-start sm:w-40">
-              <YouTubeEmbed video={{ platform: "youtube", href: clip.href }} title={clip.title} />
-              <p class="m-0 mt-1.5 text-xs leading-snug text-white/60">{clip.title}</p>
-            </li>
+    <div>
+      <div
+        role="tablist"
+        aria-label={props.clips.heading}
+        onKeyDown={onKeyDown}
+        class="flex gap-1 rounded-md border border-white/10 bg-night-black/40 p-1"
+      >
+        <For each={tabs()}>
+          {(tab, index) => (
+            <button
+              type="button"
+              role="tab"
+              ref={(element) => (tabRefs[index()] = element)}
+              id={`${panelId}-tab-${index()}`}
+              aria-selected={selected() === index()}
+              aria-controls={panelId}
+              tabIndex={selected() === index() ? 0 : -1}
+              title={tab.title}
+              onClick={() => setSelected(index())}
+              class="min-h-8 min-w-0 flex-1 truncate rounded px-2 text-xs font-medium text-white/60 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-xmas-gold aria-selected:bg-white/12 aria-selected:text-white"
+            >
+              {tab.label}
+            </button>
           )}
         </For>
-      </ul>
-    </section>
+      </div>
+      {/* The videos not in front peek out above it, one edge each, smaller the further back they sit. */}
+      <div class="relative mt-2" style={{ "padding-top": `${behind() * STACK_PEEK_PX}px` }}>
+        <For each={Array.from({ length: behind() }, (_, layer) => layer)}>
+          {(layer) => (
+            <div
+              aria-hidden="true"
+              class="absolute inset-x-0 bottom-0 rounded-md border border-white/20 bg-white/8"
+              style={{
+                top: `${(behind() - 1 - layer) * STACK_PEEK_PX}px`,
+                scale: `${1 - (behind() - layer) * 0.04} 1`,
+                opacity: `${0.35 + (0.25 * layer) / Math.max(1, behind())}`,
+              }}
+            />
+          )}
+        </For>
+        <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-tab-${selected()}`} class="relative">
+          <Show when={front()} keyed>
+            {(video) => <YouTubeEmbed video={{ platform: "youtube", href: video.href }} title={video.title} />}
+          </Show>
+        </div>
+      </div>
+      <Show when={selected() > 0}>
+        <p class="m-0 mt-2 text-xs leading-snug text-white/60">
+          <span class="text-white/45">{props.clips.heading}</span>
+          <br />
+          {front().title}
+        </p>
+      </Show>
+    </div>
   );
 }
 
@@ -281,13 +351,6 @@ export default function AdventDayBody(props: {
           <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
         </div>
       </Show>
-      <Show when={props.entry.clips}>
-        {(clips) => (
-          <div style={{ "--i": "5" }} class="advent-reveal">
-            <ClipCarousel clips={clips()} />
-          </div>
-        )}
-      </Show>
     </div>
   );
 
@@ -314,7 +377,13 @@ export default function AdventDayBody(props: {
             when={youtube()}
             fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
           >
-            {(video) => <YouTubeEmbed video={video()} title={props.entry.title} />}
+            {(video) => (
+              <Show when={props.entry.clips} fallback={<YouTubeEmbed video={video()} title={props.entry.title} />}>
+                {(clips) => (
+                  <VideoStack day={props.entry.day} short={video()} title={props.entry.title} clips={clips()} />
+                )}
+              </Show>
+            )}
           </Show>
         </div>
       </Show>
