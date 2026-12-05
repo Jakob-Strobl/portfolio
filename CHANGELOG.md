@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.16.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.15.0...v0.16.0) (2026-12-05)
+
+
+### Features
+
+* **advent:** give each day's page, and the series page, its own link preview card ([#147](https://github.com/Jakob-Strobl/portfolio/issues/147)) ([f4b88ca](https://github.com/Jakob-Strobl/portfolio/commit/f4b88ca54f0db2dfc6406eeb1460acfb0839a4ee))
+
+
+### Bug Fixes
+
+* **skills:** format the advent-day skill so main verifies again ([#149](https://github.com/Jakob-Strobl/portfolio/issues/149)) ([e2f9406](https://github.com/Jakob-Strobl/portfolio/commit/e2f94067db47876760e1ee02bb03428111208173))
+
+
+### Dependencies
+
+* bump lucide-solid, posthog-js, vite, vite-plugin-glsl, wrangler; patch dompurify and ws ([#144](https://github.com/Jakob-Strobl/portfolio/issues/144)) ([53ac86d](https://github.com/Jakob-Strobl/portfolio/commit/53ac86d386da8f80c10fe1be849c561a78b2e207))
+
 ## [0.15.0](https://github.com/Jakob-Strobl/portfolio/compare/v0.14.2...v0.15.0) (2026-12-05)
 
 
