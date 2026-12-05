@@ -162,9 +162,12 @@ function getAdventDate(day: number) {
 
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 
-/** Short weekday a day opens on, e.g. "Fri". Computed in UTC so server and client agree. */
+/**
+ * Short weekday of December `day`, e.g. "Fri", for the day bar, which stays in calendar order even while days open
+ * late. Computed in UTC so server and client agree.
+ */
 export function getAdventWeekday(day: number) {
-  return WEEKDAY_FORMAT.format(getAdventDate(day));
+  return WEEKDAY_FORMAT.format(new Date(Date.UTC(ADVENT_YEAR, 11, day)));
 }
 
 const LONG_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {

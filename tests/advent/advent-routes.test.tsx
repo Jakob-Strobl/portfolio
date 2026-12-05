@@ -101,8 +101,8 @@ describe("Advent of Building calendar", () => {
     const nav = page.getByRole("navigation", { name: "December days" });
     const tiles = [...nav.querySelectorAll("a, button, [role=img]")];
     const weekStarts = tiles.flatMap((tile, index) => (tile.classList.contains("ml-2") ? [index + 1] : []));
-    // Day 5 opens a day late, on Sunday, December 6, so week 2 starts with it.
-    expect(weekStarts).toEqual([5, 13, 20]);
+    // The bar keeps calendar order, even while days open late.
+    expect(weekStarts).toEqual([6, 13, 20]);
     expect(weekStarts.map(getAdventWeekday)).toEqual(["Sun", "Sun", "Sun"]);
   });
 
