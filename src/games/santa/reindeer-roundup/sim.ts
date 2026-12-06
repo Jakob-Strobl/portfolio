@@ -358,10 +358,11 @@ export type Roundup = {
   /** Where Santa has been flattened into the snow this level. */
   imprints: Point[];
   /**
-   * The wind, on a level that has any: seconds until the next gust, seconds of it left to blow, and how hard it is
-   * blowing right now from 0 to 1. `lull` at or under the warning time is the warning.
+   * The wind, on a level that has any: seconds until the next gust, seconds of it left to blow, how hard it is
+   * blowing right now from 0 to 1, and which way this gust, or the next, blows: a step of length 1. `lull` at or
+   * under the warning time is the warning.
    */
-  wind: { lull: number; blowing: number; strength: number };
+  wind: { lull: number; blowing: number; strength: number; x: number; y: number };
   /** Every achievement earned, on this run or before it, and every kind of deer ever walked in. */
   feats: string[];
   book: string[];
@@ -524,7 +525,14 @@ function enterLevel(state: Roundup, number: number) {
     deer.quirk = between(state, 0, Math.PI * 2);
     return deer;
   });
-  state.wind = { lull: level.wind === 0 ? Infinity : between(state, 2.5, 4), blowing: 0, strength: 0 };
+  // The first gust blows straight across, the way the level says; each one after it picks its own way.
+  state.wind = {
+    lull: level.wind === 0 ? Infinity : between(state, 2.5, 4),
+    blowing: 0,
+    strength: 0,
+    x: level.wind,
+    y: 0,
+  };
   // One line about the yard, for the first thing in it this run has not met before, and one about the herd.
   const news: [id: string, there: boolean, text: string][] = [
     ["stables", level.pens.length === 2, `TWO STABLES! EACH HOLDS ${level.pens[0].room}`],
@@ -567,7 +575,7 @@ export function createRoundup(options: RoundupOptions): Roundup {
     pickups: [],
     baits: [],
     imprints: [],
-    wind: { lull: Infinity, blowing: 0, strength: 0 },
+    wind: { lull: Infinity, blowing: 0, strength: 0, x: 0, y: 0 },
     feats: [...(options.feats ?? [])],
     book: [...(options.book ?? [])],
     levelBells: 0,
@@ -769,7 +777,13 @@ function stepSanta(state: Roundup, input: RoundupInput) {
   santa.vy += (y * pace - santa.vy) * grip;
   const before = { x: santa.x, y: santa.y };
   const gust = gustOn(state, santa, TUNING.gustSanta);
-  const blocked = slide(state.level, santa, (santa.vx + gust) * STEP_SECONDS, santa.vy * STEP_SECONDS, inYard);
+  const blocked = slide(
+    state.level,
+    santa,
+    (santa.vx + gust * state.wind.x) * STEP_SECONDS,
+    (santa.vy + gust * state.wind.y) * STEP_SECONDS,
+    inYard,
+  );
   // A fence stops a slide.
   if (blocked.x) santa.vx = 0;
   if (blocked.y) santa.vy = 0;
@@ -797,11 +811,11 @@ function stepSanta(state: Roundup, input: RoundupInput) {
   collect(state);
 }
 
-/** How fast the wind is carrying something at a spot, in pixels a second along the yard: more on ice. */
+/** How fast the wind is carrying something at a spot, in pixels a second the way it blows: more on ice. */
 function gustOn(state: Roundup, spot: Point, pace: number) {
   if (state.wind.strength <= 0) return 0;
   const onIce = surfaceAt(state.level, spot.x, spot.y) === "ice";
-  return state.level.wind * state.wind.strength * pace * (onIce ? TUNING.gustOnIce : 1);
+  return state.wind.strength * pace * (onIce ? TUNING.gustOnIce : 1);
 }
 
 /** The wind's turn: a lull, a moment's warning, a gust that swells and dies away, and round again. */
@@ -810,7 +824,16 @@ function stepWind(state: Roundup) {
   if (state.level.wind === 0) return;
   if (wind.blowing > 0) {
     wind.blowing -= STEP_SECONDS;
-    if (wind.blowing <= 0) wind.lull = between(state, TUNING.gustLull[0], TUNING.gustLull[1]);
+    if (wind.blowing <= 0) {
+      wind.lull = between(state, TUNING.gustLull[0], TUNING.gustLull[1]);
+      // The next gust comes from another quarter: from the other side three times in four, so nothing piles up
+      // against one fence, and straight across or slanting up or down the yard.
+      const side = (random(state) < 0.75 ? -1 : 1) * Math.sign(wind.x);
+      const slant = (Math.floor(random(state) * 3) - 1) * 0.5;
+      const size = Math.sqrt(1 + slant * slant);
+      wind.x = side / size;
+      wind.y = slant / size;
+    }
   } else {
     const before = wind.lull;
     wind.lull -= STEP_SECONDS;
@@ -826,9 +849,11 @@ function stepWind(state: Roundup) {
   const { yard } = state.level;
   for (const loose of [...state.cookies, ...state.pickups]) {
     if (loose.phase !== "rest") continue;
-    const x = clamp(loose.x + gustOn(state, loose, TUNING.gustCookie) * STEP_SECONDS, yard.left + 5, yard.right - 5);
+    const gust = gustOn(state, loose, TUNING.gustCookie) * STEP_SECONDS;
+    const x = clamp(loose.x + gust * wind.x, yard.left + 5, yard.right - 5);
+    const y = clamp(loose.y + gust * wind.y, yard.top + 5, yard.bottom - 3);
     // A rock or a stream's bank stops it.
-    if (inYard(state.level, x + state.level.wind * 4, loose.y)) loose.x = x;
+    if (inYard(state.level, x + wind.x * 4, y + wind.y * 4)) Object.assign(loose, { x, y });
   }
 }
 
@@ -1208,7 +1233,13 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
 
   const before = { x: deer.x, y: deer.y };
   const gust = gustOn(state, deer, TUNING.gustDeer);
-  const blocked = slide(state.level, deer, (deer.vx + gust) * STEP_SECONDS, deer.vy * STEP_SECONDS, deerCanStand);
+  const blocked = slide(
+    state.level,
+    deer,
+    (deer.vx + gust * state.wind.x) * STEP_SECONDS,
+    (deer.vy + gust * state.wind.y) * STEP_SECONDS,
+    deerCanStand,
+  );
   if (deer.hurry > 0) {
     // A dashing deer comes off a fence the way a ball does.
     if (blocked.x) deer.hurryX *= -1;

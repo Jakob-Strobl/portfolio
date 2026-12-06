@@ -185,16 +185,26 @@ function drawDrifts(screen: Screen, drifts: readonly Patch[], tick: number) {
   }
 }
 
-/** Streaks across the screen while the wind gusts, and a few ahead of it as a warning. */
+/** Streaks across the screen the way the wind is gusting, and a few ahead of a gust as a warning of where from. */
 function drawWind(screen: Screen, state: Roundup) {
   const { wind } = state;
+  if (wind.x === 0) return;
   const warning = wind.blowing <= 0 && wind.lull <= TUNING.gustWarning;
   const count = warning ? 4 : Math.round(wind.strength * 12);
+  const side = wind.x < 0 ? -1 : 1;
+  // How far a streak falls for each pixel it goes across: none, or one in two.
+  const slope = wind.y / Math.abs(wind.x);
+  const wrap = (value: number, size: number) => ((value % size) + size) % size;
   for (let streak = 0; streak < count; streak++) {
     const length = 6 + (streak % 5) * 2;
-    const travel = state.tick * (3 + (streak % 3)) * state.level.wind + streak * 61;
-    const x = ((((travel % 190) + 190) % 190) - 15) | 0;
-    screen.rect(x, (streak * 37 + 13) % (HUD_TOP - 4), length, 1, streak % 3 === 0 ? ICE : WHITE);
+    const far = state.tick * (3 + (streak % 3));
+    const x = (wrap(far * side + streak * 61, 190) - 15) | 0;
+    const y = wrap(streak * 37 + 13 + Math.round(far * slope), HUD_TOP - 4);
+    const shade = streak % 3 === 0 ? ICE : WHITE;
+    if (slope === 0) screen.rect(x, y, length, 1, shade);
+    else
+      for (let step = 0; step < length; step += 2)
+        screen.rect(x + step, y + Math.round(step * slope * side), 2, 1, shade);
   }
 }
 

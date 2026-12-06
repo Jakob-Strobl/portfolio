@@ -971,6 +971,36 @@ describe("Reindeer Roundup ground and weather", () => {
     expect(pushed(withPatch("drift"))).toBeLessThan(pushed(createRoundup({ seed: 4, cookie: "never" })) * 0.7);
   });
 
+  it("blows each gust from another quarter, so nothing piles up against one fence", () => {
+    const state = createRoundup({ seed: 4, cookie: "never", level: 6 });
+    Object.assign(state.level, { patches: [], props: [], water: [], bridges: [], rocks: [] });
+    // One deer, dozing in a corner out of his way, so there is a level to play.
+    state.deer.length = 1;
+    Object.assign(state.deer[0], { x: 20, y: 60, idle: 9999, wanderX: 0, wanderY: 0 });
+    const ways: { x: number; y: number }[] = [];
+    for (let gust = 0; gust < 12; gust++) {
+      play(state, still, (run) => run.wind.strength > 0, 12);
+      const from = { x: state.level.width / 2, y: 130 };
+      Object.assign(state.santa, from);
+      const way = { x: state.wind.x, y: state.wind.y };
+      ways.push(way);
+      play(state, still, (run) => run.wind.blowing <= 0, 5);
+      // He is carried the way it blows, and no other.
+      const gone = { x: state.santa.x - from.x, y: state.santa.y - from.y };
+      expect(Math.hypot(way.x, way.y)).toBeCloseTo(1, 10);
+      expect(gone.x * way.x + gone.y * way.y).toBeGreaterThan(25);
+      expect(Math.abs(gone.x * way.y - gone.y * way.x)).toBeLessThan(0.001);
+    }
+    // The first goes straight across, the way the level says.
+    expect(ways[0]).toEqual({ x: state.level.wind, y: 0 });
+    // After it they come both ways across, some slanting up the yard and some down it.
+    expect(ways.some(({ x }) => x > 0) && ways.some(({ x }) => x < 0)).toBe(true);
+    expect(ways.some(({ y }) => y > 0) && ways.some(({ y }) => y < 0)).toBe(true);
+    // More often than not a gust comes from the other side to the one before.
+    const turns = ways.filter((way, index) => index > 0 && Math.sign(way.x) !== Math.sign(ways[index - 1].x));
+    expect(turns.length).toBeGreaterThan((ways.length - 1) / 2);
+  });
+
   it("gusts across the yard after a warning, pushing Santa, the deer and the cookies, then dies away", () => {
     const state = createRoundup({ seed: 4, cookie: "never", level: 6 });
     const { wind } = state.level;
