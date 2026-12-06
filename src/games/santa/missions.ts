@@ -1,0 +1,41 @@
+/**
+ * Santa's Mission: five small games on one handheld, one of them out so far. This file is only the list, so the
+ * calendar and its routes can name a mission without loading any game.
+ */
+export type SantaMissionId = "reindeer-roundup";
+
+export type SantaMission = {
+  id: SantaMissionId;
+  /** Its place among the five, from 1. */
+  number: number;
+  title: string;
+  /** What the player is asked to do, in a sentence. */
+  goal: string;
+  /** A few lines on how to play, for the page around the game. Short of spoiling what is funnier found out. */
+  howTo: readonly string[];
+};
+
+export const SANTA_MISSION_COUNT = 5;
+
+/** The missions that can be played, in order. A new mission is added here and to `MISSION_GAMES`. */
+export const SANTA_MISSIONS: readonly SantaMission[] = [
+  {
+    id: "reindeer-roundup",
+    number: 1,
+    title: "Reindeer Roundup",
+    goal: "Herd three reindeer through the stable gate.",
+    howTo: [
+      "Reindeer back away from Santa. Circle round behind a straggler and walk it toward the gate.",
+      "The bell hurries every deer in earshot, and scatters them a little. Ring it out in the open yard; think twice at the gate.",
+      "Mind the cookies. Walk too close to one and Santa helps himself, and the reindeer do not care for what follows.",
+      "Restarting is instant.",
+    ],
+  },
+];
+
+export function findSantaMission(id: string | undefined) {
+  return SANTA_MISSIONS.find((mission) => mission.id === id);
+}
+
+/** The handheld's screen in CSS pixels at 1x, for sizing whatever frames the game. */
+export const SANTA_SCREEN = { width: 160, height: 144 } as const;

@@ -1,0 +1,451 @@
+import { herd } from "../../src/games/santa/reindeer-roundup/bot";
+import { drawRoundup } from "../../src/games/santa/reindeer-roundup/render";
+import {
+  COOKIE_TIMING,
+  countPenned,
+  createRoundup,
+  findSnack,
+  GATE_MOUTH,
+  NO_INPUT,
+  type Roundup,
+  type RoundupEvent,
+  type RoundupInput,
+  STABLE,
+  STALLS,
+  stepRoundup,
+  throwCookie,
+  TUNING,
+  YARD,
+} from "../../src/games/santa/reindeer-roundup/sim";
+import { createScreen, SCREEN_HEIGHT, SCREEN_PALETTE, SCREEN_WIDTH } from "../../src/games/santa/screen";
+
+const SECOND = 60;
+
+/** Steps a run until `done` or the time runs out, collecting what happened and when (in steps). */
+function play(
+  state: Roundup,
+  input: (state: Roundup) => RoundupInput,
+  done: (state: Roundup) => boolean,
+  seconds = 120,
+) {
+  const events: { event: RoundupEvent; step: number }[] = [];
+  for (let step = 0; step < seconds * SECOND && !done(state); step++) {
+    stepRoundup(state, input(state));
+    for (const event of state.events) events.push({ event, step });
+  }
+  return events;
+}
+
+const names = (events: { event: RoundupEvent }[]) => events.map(({ event }) => event);
+const still = () => NO_INPUT;
+const isOver = (state: Roundup) => state.mode === "won";
+const gapTo = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Puts a deer in the stable, as if it had just been walked in. */
+function penDeer(state: Roundup, index: number) {
+  const deer = state.deer[index];
+  Object.assign(deer, { x: STALLS[index].x, y: STALLS[index].y, mode: "penned", stall: index, vx: 0, vy: 0 });
+}
+
+describe("Reindeer Roundup herding", () => {
+  it("starts with Santa by the gate and three loose deer down the yard", () => {
+    const state = createRoundup({ seed: 1 });
+
+    expect(state.mode).toBe("play");
+    expect(state.deer).toHaveLength(3);
+    expect(countPenned(state)).toBe(0);
+    for (const deer of state.deer) expect(deer.y).toBeGreaterThan(state.santa.y + 20);
+  });
+
+  it("moves a deer away from Santa, the faster the closer he is", () => {
+    const retreat = (gap: number) => {
+      const state = createRoundup({ seed: 2, cookie: "never" });
+      const [deer] = state.deer;
+      Object.assign(deer, { x: 80, y: 90 });
+      Object.assign(state.santa, { x: 80 - gap, y: 90 });
+      for (let step = 0; step < SECOND / 2; step++) stepRoundup(state);
+      return deer.x - 80;
+    };
+
+    expect(retreat(60)).toBeLessThan(6);
+    expect(retreat(30)).toBeGreaterThan(2);
+    expect(retreat(12)).toBeGreaterThan(retreat(30) * 2);
+  });
+
+  it("lets Santa circle behind a straggler and steer it through the gate", () => {
+    const state = createRoundup({ seed: 5, cookie: "never" });
+    const events = play(
+      state,
+      (run) => herd(run),
+      (run) => countPenned(run) === 1,
+    );
+
+    expect(countPenned(state)).toBe(1);
+    expect(names(events)).toContain("penned");
+    const penned = state.deer.find((deer) => deer.mode === "penned")!;
+    expect(penned.y).toBeLessThanOrEqual(STABLE.bottom);
+  });
+
+  it("is won by herding all three in, on every seed tried, with and without the bell", () => {
+    for (const bell of [false, true]) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const state = createRoundup({ seed, cookie: "never" });
+        const events = play(state, (run) => herd(run, { bell }), isOver);
+
+        expect(state.mode, `seed ${seed}, bell ${bell}`).toBe("won");
+        expect(countPenned(state)).toBe(3);
+        expect(names(events).filter((event) => event === "won")).toHaveLength(1);
+        expect(state.time).toBeLessThan(90);
+      }
+    }
+  });
+
+  it("stops the clock at the win and swings the gate shut", () => {
+    const state = createRoundup({ seed: 3, cookie: "never" });
+    play(state, (run) => herd(run), isOver);
+    const time = state.time;
+    for (let step = 0; step < SECOND; step++) stepRoundup(state);
+
+    expect(state.time).toBe(time);
+    expect(state.gate).toBe(1);
+    expect(state.ended).toBeGreaterThan(0.9);
+    // Every deer has found its own stall.
+    expect(new Set(state.deer.map((deer) => deer.stall)).size).toBe(3);
+  });
+
+  it("keeps Santa in the yard and out of the stable", () => {
+    const state = createRoundup({ seed: 4, cookie: "never" });
+    for (let step = 0; step < 5 * SECOND; step++) stepRoundup(state, { x: 0, y: -1, bell: false });
+    expect(state.santa.y).toBeGreaterThanOrEqual(YARD.top);
+    expect(state.santa.y).toBeLessThan(YARD.top + 1);
+    for (let step = 0; step < 5 * SECOND; step++) stepRoundup(state, { x: -1, y: 1, bell: false });
+    expect(state.santa.x).toBeGreaterThanOrEqual(YARD.left);
+    expect(state.santa.y).toBeLessThanOrEqual(YARD.bottom);
+  });
+
+  it("replays the same run from the same seed and inputs", () => {
+    const run = (seed: number) => {
+      const state = createRoundup({ seed, cookie: "never" });
+      play(state, (current) => herd(current, { bell: true }), isOver);
+      return JSON.stringify(state);
+    };
+
+    expect(run(9)).toBe(run(9));
+    expect(run(9)).not.toBe(run(10));
+  });
+});
+
+describe("Reindeer Roundup bell", () => {
+  it("hurries a nearby deer away from Santa, off the straight line", () => {
+    const state = createRoundup({ seed: 6, cookie: "never" });
+    const [deer, ...others] = state.deer;
+    Object.assign(deer, { x: 80, y: 100 });
+    for (const other of others) Object.assign(other, { x: 20, y: 120 });
+    Object.assign(state.santa, { x: 80, y: 124 });
+    // Out of the range where Santa alone would move it.
+    expect(Math.hypot(deer.x - state.santa.x, deer.y - state.santa.y)).toBeLessThan(TUNING.fearRadius);
+    const walked = createRoundup({ seed: 6, cookie: "never" });
+    Object.assign(walked.deer[0], { x: 80, y: 100 });
+    Object.assign(walked.santa, { x: 80, y: 124 });
+
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.events).toContain("bell");
+    for (let step = 0; step < SECOND / 2; step++) {
+      stepRoundup(state);
+      stepRoundup(walked);
+    }
+
+    // Further than a walk would have taken it, up the yard, and not dead straight.
+    expect(100 - deer.y).toBeGreaterThan((100 - walked.deer[0].y) * 2);
+    expect(Math.abs(deer.x - 80)).toBeGreaterThan(3);
+  });
+
+  it("leaves deer out of earshot alone, and needs a moment between rings", () => {
+    const state = createRoundup({ seed: 7, cookie: "never" });
+    const [deer] = state.deer;
+    Object.assign(deer, { x: 150, y: 120 });
+    Object.assign(state.santa, { x: 20, y: 50 });
+
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(deer.hurry).toBe(0);
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.events).toEqual(["bell-wait"]);
+    expect(state.bells).toBe(1);
+
+    for (let step = 0; step < TUNING.bellCooldown * SECOND + 1; step++) stepRoundup(state);
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.bells).toBe(2);
+  });
+
+  it("ruins a nearly perfect run when rung at the gate: penned deer bolt back out", () => {
+    const state = createRoundup({ seed: 8, cookie: "never" });
+    penDeer(state, 0);
+    penDeer(state, 1);
+    Object.assign(state.deer[2], { x: GATE_MOUTH.x, y: GATE_MOUTH.y + 6 });
+    Object.assign(state.santa, { x: GATE_MOUTH.x, y: GATE_MOUTH.y + 20 });
+    expect(countPenned(state)).toBe(2);
+
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.events).toEqual(expect.arrayContaining(["bell", "spooked"]));
+    expect(countPenned(state)).toBe(0);
+    expect(state.escapes).toBe(2);
+
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
+    // Both are back out in the yard, loose again.
+    for (const deer of state.deer.slice(0, 2)) {
+      expect(deer.mode).toBe("free");
+      expect(deer.y).toBeGreaterThan(YARD.top + 20);
+    }
+    expect(state.mode).toBe("play");
+  });
+
+  it("is safe to ring from far down the yard with deer already penned", () => {
+    const state = createRoundup({ seed: 8, cookie: "never" });
+    penDeer(state, 0);
+    Object.assign(state.santa, { x: 80, y: 110 });
+
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.events).toContain("bell");
+    expect(countPenned(state)).toBe(1);
+  });
+});
+
+/** A run with a cookie lying on the snow at Santa's feet, about to take him over. */
+function withCookieAtFeet(seed: number, setUp: (state: Roundup) => void = () => {}) {
+  const state = createRoundup({ seed, cookie: "never" });
+  // The herd out of earshot unless a test says otherwise.
+  state.deer.forEach((deer, index) => Object.assign(deer, { x: 130 + index * 10, y: 50 }));
+  Object.assign(state.santa, { x: 30, y: 118 });
+  setUp(state);
+  throwCookie(state, true);
+  return state;
+}
+
+describe("Reindeer Roundup cookie", () => {
+  it("comes over the fence a while into a run, at once in a rigged playtest, and never when told never", () => {
+    const never = createRoundup({ seed: 1, cookie: "never" });
+    expect(names(play(never, still, () => false, 40))).not.toContain("cookie");
+    expect(never.cookies).toHaveLength(0);
+
+    for (let seed = 1; seed <= 10; seed++) {
+      const state = createRoundup({ seed });
+      const events = play(state, still, (run) => run.cookies.some((cookie) => cookie.phase === "rest"), 40);
+      const thrown = events.find(({ event }) => event === "cookie")!.step / SECOND;
+      expect(thrown).toBeGreaterThanOrEqual(TUNING.cookieFirst[0] - 0.1);
+      expect(thrown).toBeLessThanOrEqual(TUNING.cookieFirst[1] + 0.1);
+      expect(names(events).at(-1)).toBe("land");
+
+      // It lands in the open yard, not on top of him and not in the gateway.
+      const [cookie] = state.cookies;
+      expect(cookie.x).toBeGreaterThan(YARD.left);
+      expect(cookie.x).toBeLessThan(YARD.right);
+      expect(cookie.y).toBeGreaterThan(YARD.top + 10);
+      expect(cookie.y).toBeLessThan(YARD.bottom);
+      expect(gapTo(cookie, state.santa)).toBeGreaterThan(TUNING.cookieLure);
+      expect(state.santa.pose).toBe("walk");
+    }
+
+    const rigged = createRoundup({ seed: 1, cookie: "always" });
+    const events = play(rigged, still, (run) => run.cookies.length > 0, 5);
+    expect(events.at(-1)!.step / SECOND).toBeLessThan(1);
+  });
+
+  it("lies where it lands and is no bother from a few steps off, until Santa strays right up to it", () => {
+    const state = createRoundup({ seed: 4 });
+    play(state, still, (run) => run.cookies.some((cookie) => cookie.phase === "rest"), 40);
+    const [cookie] = state.cookies;
+    const spot = { x: cookie.x, y: cookie.y };
+
+    Object.assign(state.santa, { x: cookie.x, y: cookie.y + TUNING.cookieLure + 3 });
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
+    expect(cookie.phase).toBe("rest");
+    expect({ x: cookie.x, y: cookie.y }).toEqual(spot);
+    expect(findSnack(state)).toBeUndefined();
+
+    // One step closer than that.
+    for (let step = 0; step < SECOND && findSnack(state) == null; step++)
+      stepRoundup(state, { x: 0, y: -1, bell: false });
+    expect(findSnack(state)).toBe(cookie);
+    expect(state.santa.pose).toBe("spot");
+    expect(state.events).toContain("spot");
+  });
+
+  it("takes Santa out of the player's hands: he walks up, eats it, a quiet beat, a belch, and he is theirs again", () => {
+    const state = withCookieAtFeet(7);
+    const start = { x: state.santa.x, y: state.santa.y };
+    play(state, still, (run) => findSnack(run) != null, 5);
+    expect(state.events).toContain("spot");
+    // Holding left and hammering the bell changes nothing once he has seen it.
+    const bells = state.bells;
+    const events = play(
+      state,
+      () => ({ x: -1, y: 0, bell: true }),
+      (run) => run.eaten === 1,
+      12,
+    );
+
+    expect(names(events)).toEqual(["catch", "munch", "munch", "munch", "belch"]);
+    const at = (event: RoundupEvent) => events.find((entry) => entry.event === event)!.step / SECOND;
+    const lastBite = events.filter(({ event }) => event === "munch").at(-1)!.step / SECOND;
+    // Nothing at all happens between the last bite and the belch.
+    expect(at("belch") - lastBite).toBeGreaterThanOrEqual(COOKIE_TIMING.beat);
+    expect(state.bells).toBe(bells);
+    // He went to the cookie, not left.
+    expect(gapTo(state.santa, start)).toBeLessThan(TUNING.cookieLure + 60);
+    expect(state.cookies).toHaveLength(0);
+    expect(state.mode).toBe("play");
+
+    // The clock never stopped, and the pad works again.
+    expect(state.time).toBeCloseTo(state.tick / SECOND, 5);
+    const x = state.santa.x;
+    for (let step = 0; step < SECOND / 2; step++) stepRoundup(state, { x: 1, y: 0, bell: false });
+    expect(state.santa.x).toBeGreaterThan(x + 10);
+    expect(state.santa.pose).toBe("aghast");
+    for (let step = 0; step < SECOND; step++) stepRoundup(state);
+    expect(state.santa.pose).toBe("walk");
+  });
+
+  it("may send deer back out of the stable with the belch, but not always, and none leaves the yard", () => {
+    const fled: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const state = withCookieAtFeet(seed, (run) => {
+        penDeer(run, 0);
+        penDeer(run, 1);
+      });
+      const events = play(state, still, (run) => run.eaten === 1, 12);
+      fled.push(state.escapes);
+      expect(names(events).filter((event) => event === "spooked")).toHaveLength(state.escapes);
+      expect(countPenned(state)).toBe(2 - state.escapes);
+
+      for (let step = 0; step < 4 * SECOND; step++) {
+        stepRoundup(state);
+        for (const deer of state.deer) {
+          expect(deer.x).toBeGreaterThanOrEqual(YARD.left);
+          expect(deer.x).toBeLessThanOrEqual(YARD.right);
+          expect(deer.y).toBeGreaterThanOrEqual(STABLE.top);
+          expect(deer.y).toBeLessThanOrEqual(YARD.bottom);
+        }
+      }
+      expect(state.mode).toBe("play");
+    }
+
+    // Sometimes both stay put, sometimes one goes, sometimes both: more often than not at least one.
+    expect(new Set(fled)).toEqual(new Set([0, 1, 2]));
+    const some = fled.filter((count) => count > 0).length / fled.length;
+    expect(some).toBeGreaterThan(0.5);
+    expect(some).toBeLessThan(0.95);
+  });
+
+  it("empties the stable every time in a rigged playtest, so the shot can be filmed", () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const state = createRoundup({ seed, cookie: "always", stage: "gate" });
+      expect(countPenned(state)).toBe(2);
+      const events = play(state, still, (run) => run.eaten === 1, 12);
+
+      expect(names(events)).toEqual(expect.arrayContaining(["cookie", "land", "spot", "belch", "scatter"]));
+      expect(state.escapes).toBe(2);
+      expect(countPenned(state)).toBe(0);
+      expect(state.time).toBeLessThan(8);
+    }
+  });
+
+  it("holds the loose deer still to watch through the quiet beat, then scatters the ones in earshot", () => {
+    const state = withCookieAtFeet(11, (run) => {
+      Object.assign(run.deer[0], { x: 60, y: 100 });
+      Object.assign(run.deer[1], { x: 150, y: 44 });
+      Object.assign(run.deer[2], { x: 100, y: 46 });
+    });
+    play(state, still, (run) => findSnack(run)?.phase === "beat", 12);
+    const before = state.deer.map((deer) => ({ x: deer.x, y: deer.y }));
+    // Right up to the last moment of the belch, nobody moves.
+    play(
+      state,
+      still,
+      (run) => (findSnack(run)?.phase === "belch" && findSnack(run)!.t > COOKIE_TIMING.belch - 0.05) ?? false,
+      12,
+    );
+    expect(state.deer.map((deer) => ({ x: deer.x, y: deer.y }))).toEqual(before);
+    play(state, still, (run) => run.eaten === 1, 12);
+
+    const [near, far] = state.deer;
+    expect(gapTo(near, state.santa)).toBeLessThan(TUNING.belchRadius);
+    expect(gapTo(far, state.santa)).toBeGreaterThan(TUNING.belchRadius);
+    expect(near.hurry).toBeGreaterThan(0);
+    expect(far.hurry).toBe(0);
+    for (let step = 0; step < SECOND; step++) stepRoundup(state);
+    expect(gapTo(near, before[0])).toBeGreaterThan(20);
+  });
+
+  it("keeps coming while the run drags on, with never more than a few lying about", () => {
+    const state = createRoundup({ seed: 9 });
+    // Parked in a corner, where nothing lands.
+    Object.assign(state.santa, { x: YARD.left, y: YARD.top });
+    let most = 0;
+    for (let step = 0; step < 90 * SECOND; step++) {
+      stepRoundup(state);
+      most = Math.max(most, state.cookies.length);
+    }
+
+    expect(most).toBe(TUNING.cookieMax);
+    expect(state.eaten).toBe(0);
+    expect(state.time).toBeCloseTo(90, 0);
+  });
+
+  it("can be thrown at his feet on demand in a playtest, but only during play", () => {
+    const state = createRoundup({ seed: 13, cookie: "never" });
+    throwCookie(state, true);
+    expect(state.cookies).toHaveLength(1);
+    play(state, still, (run) => run.eaten === 1, 12);
+    expect(state.eaten).toBe(1);
+
+    const won = createRoundup({ seed: 13, cookie: "never" });
+    play(won, (run) => herd(run), isOver);
+    throwCookie(won, true);
+    expect(won.cookies).toHaveLength(0);
+  });
+
+  it("is stepped round by a careful herder, who still gets all three in", () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const state = createRoundup({ seed });
+      play(state, (run) => herd(run), isOver, 180);
+      expect(state.mode, `seed ${seed}`).toBe("won");
+    }
+  });
+});
+
+describe("Reindeer Roundup picture", () => {
+  it("draws every moment of a win and of a cookie gag in the series' colours, without leaving the screen", () => {
+    const screen = createScreen();
+    for (const state of [
+      createRoundup({ seed: 3, cookie: "never" }),
+      createRoundup({ seed: 7, cookie: "always", stage: "gate" }),
+    ]) {
+      for (let step = 0; step < 60 * SECOND && !(isOver(state) && state.ended > 2); step++) {
+        stepRoundup(state, state.eaten === 0 && state.rigged ? NO_INPUT : herd(state, { bell: true }));
+        if (step % 7 === 0) drawRoundup(screen, state, { best: 30, prompt: "BELL = AGAIN" });
+      }
+      drawRoundup(screen, state, { prompt: "BELL = AGAIN" });
+      expect(screen.pixels).toHaveLength(SCREEN_WIDTH * SCREEN_HEIGHT);
+      expect(Math.max(...screen.pixels)).toBeLessThan(SCREEN_PALETTE.length);
+    }
+    expect(SCREEN_HEIGHT).toBe(144);
+  });
+
+  it("keeps the gate and the full stable in view above the news of a win", () => {
+    const state = createRoundup({ seed: 7, cookie: "never" });
+    play(state, (run) => herd(run), isOver);
+    for (let step = 0; step < 3 * SECOND; step++) stepRoundup(state);
+    const without = createScreen();
+    const withPanel = createScreen();
+    const ended = state.ended;
+    state.ended = 0;
+    drawRoundup(without, state);
+    state.ended = ended;
+    drawRoundup(withPanel, state, { prompt: "BELL = AGAIN" });
+
+    // The stable, its fence and its shut gate are untouched by the panel.
+    const gateRows = SCREEN_WIDTH * (GATE_MOUTH.y + 10);
+    expect([...withPanel.pixels.slice(0, gateRows)]).toEqual([...without.pixels.slice(0, gateRows)]);
+    expect([...withPanel.pixels]).not.toEqual([...without.pixels]);
+  });
+});
