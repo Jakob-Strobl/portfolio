@@ -16,9 +16,9 @@
  * pushes whatever is not nailed down, cookies included; and rock and streams, which have to be gone round, or over by
  * a bridge.
  *
- * Later yards have two stables and then three, and none holds the whole herd. Once one is full its gate shuts, and
- * the rest of the herd has to be walked to another. A full stable is as good as banked: the bell cannot empty it,
- * though a belch still may.
+ * Every yard of the game has one stable, which holds the herd. A yard made with two or three has none that holds it
+ * all: once one is full its gate shuts, and the rest of the herd has to be walked to another. A full stable is as
+ * good as banked: the bell cannot empty it, though a belch still may.
  */
 
 import { featById } from "./feats";
@@ -39,6 +39,7 @@ import {
   type Point,
   type Prop,
   STABLE,
+  type Stables,
   STALLS,
   stallsOf,
   STEP_SECONDS,
@@ -340,6 +341,8 @@ export type RoundupOptions = {
   cookie?: CookiePlan;
   /** `gate` starts with two deer in, the third a few steps from the gate and Santa down the yard: a run nearly won. */
   stage?: "start" | "gate";
+  /** How many stables each yard of the run has. The game leaves it at one. */
+  stables?: Stables;
 };
 
 export type Roundup = {
@@ -483,7 +486,7 @@ export function earn(state: Roundup, id: string) {
 
 /** Lays out a level's yard and puts Santa and a fresh herd in it. The score and the run's luck carry over. */
 function enterLevel(state: Roundup, number: number) {
-  const level = makeLevel(state.run, number);
+  const level = makeLevel(state.run, number, state.level.pens.length as Stables);
   state.level = level;
   state.mode = "play";
   state.medal = undefined;
@@ -588,7 +591,7 @@ export function createRoundup(options: RoundupOptions): Roundup {
     hinted: [],
     caught: [],
     run,
-    level: makeLevel(run, start),
+    level: makeLevel(run, start, options.stables),
     score: Math.max(0, Math.floor(options.score ?? 0)),
     cleared: 0,
     bonus: 0,

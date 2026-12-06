@@ -15,8 +15,6 @@ import {
   MAX_HERD,
   stallsOf,
   surfaceAt,
-  THREE_STABLES_FROM,
-  TWO_STABLES_FROM,
   VIEW_HEIGHT,
   VIEW_WIDTH,
 } from "../../src/games/santa/reindeer-roundup/level";
@@ -1490,7 +1488,7 @@ describe("Reindeer Roundup achievements", () => {
   it("marks the red-nosed and the golden deer, the eight with names, and a full herd book", () => {
     const pen = (state: Roundup, kind: string) => {
       const deer = state.deer.find((other) => other.mode === "free")!;
-      Object.assign(deer, { kind, x: GATE_MOUTH.x, y: STABLE.bottom - 1, scored: false });
+      Object.assign(deer, { kind, x: state.level.pens[0].x, y: STABLE.bottom - 1, scored: false });
       stepRoundup(state);
       expect(deer.mode).toBe("penned");
     };
@@ -2048,7 +2046,7 @@ describe("Reindeer Roundup presents and lights", () => {
 describe("Reindeer Roundup stables", () => {
   /** A yard with two stables, Santa out of everyone's way, and the herd out of the gates'. */
   const twoStables = () => {
-    const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "never" });
+    const state = createRoundup({ seed: 2, level: 5, stables: 2, cookie: "never" });
     // Open ground, so that everyone stays where they are put.
     Object.assign(state.level, { rocks: [], patches: [], props: [] });
     Object.assign(state.santa, { x: 160, y: state.level.yard.bottom });
@@ -2061,22 +2059,23 @@ describe("Reindeer Roundup stables", () => {
     stepRoundup(state);
   };
 
-  it("has one stable in the middle that holds the herd at first, then a second out to one side, then a third", () => {
+  it("has one stable in the middle that holds the herd, in every yard of the game; a yard can be made with more", () => {
     for (let seed = 1; seed <= 20; seed++) {
       for (let number = 1; number <= 14; number++) {
-        const level = makeLevel(seed, number);
+        // The game's own yards: one stable, however far the run has got.
+        expect(makeLevel(seed, number).pens).toEqual([
+          { x: makeLevel(seed, number).width / 2, room: herdSize(number), full: false },
+        ]);
+        if (number < 5) continue;
+        const stables = number >= 9 ? 3 : 2;
+        const level = makeLevel(seed, number, stables);
         const count = herdSize(number);
         const rooms = level.pens.map((pen) => pen.room);
-        const stables = number >= THREE_STABLES_FROM ? 3 : number >= TWO_STABLES_FROM ? 2 : 1;
         expect(level.pens).toHaveLength(stables);
         // The first is always in the middle of the top fence, where Santa starts.
         expect(level.pens[0].x).toBe(level.width / 2);
         expect(level.santa.x).toBe(level.pens[0].x);
         expect(level.pens.every((pen) => !pen.full)).toBe(true);
-        if (stables === 1) {
-          expect(rooms).toEqual([count]);
-          continue;
-        }
         // None holds the herd, nor do all but one of them; between them all there is a stall or two to spare.
         expect(new Set(rooms).size).toBe(1);
         expect(rooms[0] * (stables - 1)).toBeLessThan(count);
@@ -2096,24 +2095,24 @@ describe("Reindeer Roundup stables", () => {
     }
     // The first yard's stable is where it always was. A second stable may be on either side of the first.
     expect(makeLevel(3, 1).pens[0].x).toBe(GATE_MOUTH.x);
-    const sides = Array.from({ length: 30 }, (_, seed) => makeLevel(seed, TWO_STABLES_FROM).pens);
+    const sides = Array.from({ length: 30 }, (_, seed) => makeLevel(seed, 5, 2).pens);
     expect(new Set(sides.map(([first, second]) => Math.sign(second.x - first.x)))).toEqual(new Set([-1, 1]));
   });
 
   it("says there are two stables, and how many each holds, the first time a run meets them", () => {
-    const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "never" });
+    const state = createRoundup({ seed: 2, level: 5, stables: 2, cookie: "never" });
     expect(state.toasts.map((toast) => toast.text)).toContain("TWO STABLES! EACH HOLDS 3");
     for (const toast of state.toasts) expect(textWidth(toast.text)).toBeLessThan(SCREEN_WIDTH - 8);
 
     // And three, when they come.
-    const later = createRoundup({ seed: 2, level: THREE_STABLES_FROM, cookie: "never" });
+    const later = createRoundup({ seed: 2, level: 9, stables: 3, cookie: "never" });
     expect(later.level.pens).toHaveLength(3);
     expect(later.toasts.map((toast) => toast.text)).toContain("THREE STABLES! EACH HOLDS 3");
     for (const toast of later.toasts) expect(textWidth(toast.text)).toBeLessThan(SCREEN_WIDTH - 8);
   });
 
   it("sends a deer turned away at a full stable to another, when there are three", () => {
-    const state = createRoundup({ seed: 2, level: THREE_STABLES_FROM, cookie: "never" });
+    const state = createRoundup({ seed: 2, level: 9, stables: 3, cookie: "never" });
     Object.assign(state.level, { rocks: [], patches: [], props: [], water: [], bridges: [] });
     Object.assign(state.santa, { x: 200, y: state.level.yard.bottom });
     state.deer.forEach((deer, index) => Object.assign(deer, { x: 150 + index * 14, y: 120, idle: 99 }));
@@ -2205,7 +2204,7 @@ describe("Reindeer Roundup stables", () => {
 
   it("may still lose a full stable to a belch, and opens its gate again when it does", () => {
     // Rigged, the belch empties every stable every time.
-    const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "always", hearts: 3 });
+    const state = createRoundup({ seed: 2, level: 5, stables: 2, cookie: "always", hearts: 3 });
     Object.assign(state.level, { rocks: [], patches: [], props: [] });
     const [first] = state.level.pens;
     Object.assign(state.santa, { x: 160, y: 150 });
@@ -2221,9 +2220,12 @@ describe("Reindeer Roundup stables", () => {
   });
 
   it("is filled one after the other by the autopilot, which walks the rest of the herd across to the next", () => {
-    for (const number of [TWO_STABLES_FROM, THREE_STABLES_FROM]) {
+    for (const [number, stables] of [
+      [5, 2],
+      [9, 3],
+    ] as const) {
       for (let seed = 1; seed <= 3; seed++) {
-        const state = createRoundup({ seed, level: number, cookie: "never", hearts: 99 });
+        const state = createRoundup({ seed, level: number, stables, cookie: "never", hearts: 99 });
         play(state, (run) => herd(run, { bell: true }), isOver, 400);
         expect(state.mode, `seed ${seed} level ${number}`).toBe("cleared");
         const inEach = state.level.pens.map((_, index) => state.deer.filter((deer) => deer.pen === index).length);
@@ -2260,7 +2262,7 @@ describe("Reindeer Roundup stables", () => {
 
 describe("Reindeer Roundup picture", () => {
   it("points at loose deer and open gates the screen has scrolled away from, whichever way they are", () => {
-    const state = createRoundup({ seed: 2, level: THREE_STABLES_FROM, cookie: "never" });
+    const state = createRoundup({ seed: 2, level: 9, stables: 3, cookie: "never" });
     const [first, left, right] = state.level.pens;
     const screen = createScreen();
     /** How much of a colour shows in a strip down one edge of the picture, below the top line of news. */
@@ -2395,9 +2397,15 @@ describe("Reindeer Roundup picture", () => {
       return false;
     };
     const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
-    for (const number of [1, 3, TWO_STABLES_FROM, THREE_STABLES_FROM]) {
+    for (const [number, stables] of [
+      [1, 1],
+      [3, 1],
+      [9, 1],
+      [5, 2],
+      [9, 3],
+    ] as const) {
       for (let seed = 1; seed <= 6; seed++) {
-        const state = createRoundup({ seed, level: number, cookie: "never" });
+        const state = createRoundup({ seed, level: number, stables, cookie: "never" });
         const [first, ...others] = state.level.pens;
         // Something red stands just past one wall or the other of every stable: the sleigh, or a present.
         for (const pen of [first, ...others]) {

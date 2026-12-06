@@ -92,8 +92,9 @@ export type Level = {
   width: number;
   yard: Yard;
   /**
-   * The stables along the top fence. The first is in the middle of it, where Santa starts and his sleigh is parked;
-   * any others are out toward the ends. Between them they hold the herd, with a stall or two over.
+   * The stables along the top fence. The game's yards have one, in the middle of it, where Santa starts and his
+   * sleigh is parked, and it holds the herd. A yard made with more has the others out toward the ends, and between
+   * them they hold the herd, with a stall or two over.
    */
   pens: Pen[];
   props: Prop[];
@@ -159,25 +160,27 @@ export function herdSize(number: number) {
   return Math.min(MAX_HERD, 3 + Math.floor((number - 1) / 2));
 }
 
-/** From these levels on a yard has two stables, then three, and none of them holds the whole herd. */
-export const TWO_STABLES_FROM = 5;
-export const THREE_STABLES_FROM = 9;
+/**
+ * How many stables a yard has. Every yard of the game has one, which holds the whole herd: a second and a third were
+ * tried, and made a yard no quicker and no slower to clear, only harder to read. The rules still know what to do
+ * with more, where none holds the herd and a full one shuts its gate, for a yard that is made with them.
+ */
+export type Stables = 1 | 2 | 3;
 
 /** How wide each of the first yards is: the first fills the screen and no more, and they spread outward from there. */
 const WIDTHS = [VIEW_WIDTH, 192, 224, 256, 320, 320, 352, 352] as const;
 
 /**
  * The first yard is as wide as the screen and a little longer, so it scrolls down a short way and nowhere else. Each
- * one after it is wider and longer, until there are three stables to keep apart.
+ * one after it is wider and longer, until the ninth, and they stay that size from there.
  */
 function sizeFor(number: number) {
   return { width: WIDTHS[number - 1] ?? 400, bottom: 160 + Math.min(8, number - 1) * 13 };
 }
 
 /** The first stable is always in the middle of the top fence. A second goes out toward one end, a third to the other. */
-function layPens(random: () => number, number: number, width: number, count: number): Pen[] {
+function layPens(random: () => number, width: number, count: number, stables: Stables): Pen[] {
   const middle = width / 2;
-  const stables = number >= THREE_STABLES_FROM ? 3 : number >= TWO_STABLES_FROM ? 2 : 1;
   if (stables === 1) return [{ x: middle, room: count, full: false }];
   // Room for a little more than its share of the herd in each: one has to fill, and the others take the rest.
   const room = Math.floor(count / stables) + 1;
@@ -465,12 +468,12 @@ function layRocks(random: () => number, yard: Yard, pens: readonly Pen[], water:
   return rocks;
 }
 
-export function makeLevel(runSeed: number, number: number): Level {
+export function makeLevel(runSeed: number, number: number, stables: Stables = 1): Level {
   const random = createRng(mixSeed(runSeed, number));
   const { width, bottom } = sizeFor(number);
   const yard: Yard = { left: 7, right: width - 7, top: YARD_TOP, bottom };
   const count = herdSize(number);
-  const pens = layPens(random, number, width, count);
+  const pens = layPens(random, width, count, stables);
   // Santa starts outside the first stable.
   const santa = { x: pens[0].x, y: 62 };
   const inner: Yard = { left: yard.left + 12, right: yard.right - 12, top: yard.top + 22, bottom: yard.bottom - 8 };
