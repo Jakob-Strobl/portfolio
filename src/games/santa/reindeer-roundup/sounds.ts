@@ -30,29 +30,23 @@ const JINGLE: readonly Note[] = [
 ];
 
 /**
- * From the boots up. A belch is a slow, uneven flutter heard through a mouth, so that is how this one is made: a low
- * reed that climbs a little and then sinks, each beat of it a different length, through a mouth that starts open and
- * closes. Under it a rumble, on top its octave so that a phone's small speaker has something to say, a wet pop on
- * every beat, and a last low note as the mouth shuts. The one sound in the game that is not meant to be nice.
+ * From the boots up, and soon over: ten quick flaps of a low reed, its octave on top so that a phone's small speaker
+ * has something to say, a rumble underneath, and a last low note heard through a mouth as it shuts. The one sound in
+ * the game that is not meant to be nice.
  */
-const BELCH_BEATS = [0.05, 0.04, 0.056, 0.042, 0.06, 0.044, 0.058, 0.046, 0.064, 0.05, 0.068, 0.054, 0.074];
-const BELCH_SECONDS = BELCH_BEATS.reduce((sum, beat) => sum + beat, 0);
+const BELCH_SECONDS = 0.45;
 const BELCH: readonly Note[] = [
-  ...BELCH_BEATS.flatMap((beat, index): Note[] => {
-    const at = BELCH_BEATS.slice(0, index).reduce((sum, each) => sum + each, 0);
-    const along = at / BELCH_SECONDS;
-    // Up for the first quarter, then down and down.
-    const pitch = (along < 0.25 ? 72 + along * 96 : 96 - (along - 0.25) * 68) + (index % 2 === 0 ? 7 : -9);
-    const mouth = 780 - along * 380;
-    return [
-      { pitch, slideTo: pitch - 7, at, seconds: beat + 0.012, voice: "reed", volume: 0.68, mouth, mouthTo: mouth - 40 },
-      { pitch: "noise", at, seconds: 0.02, volume: 0.22, tone: 1300 },
-    ];
+  // Ten quick flaps, each lower than the last, alternating high and low.
+  ...Array.from({ length: 10 }, (_, index): Note => {
+    const pitch = (index % 2 === 0 ? 86 : 64) - index * 2.4;
+    return { pitch, slideTo: pitch - 6, at: index * 0.045, seconds: 0.055, voice: "reed", volume: 0.8 };
   }),
-  { pitch: 46, slideTo: 36, at: 0, seconds: BELCH_SECONDS, voice: "reed", volume: 0.3, mouth: 420, mouthTo: 300 },
-  { pitch: 176, slideTo: 98, at: 0, seconds: BELCH_SECONDS, voice: "chip", volume: 0.22, mouth: 900, mouthTo: 480 },
-  { pitch: "noise", at: 0.03, seconds: BELCH_SECONDS - 0.1, volume: 0.16, tone: 1000, slideTo: 420 },
-  { pitch: 47, slideTo: 31, at: BELCH_SECONDS, seconds: 0.24, voice: "reed", volume: 0.62, mouth: 390, mouthTo: 240 },
+  { pitch: 168, slideTo: 104, at: 0, seconds: BELCH_SECONDS, voice: "chip", volume: 0.3 },
+  { pitch: "noise", at: 0.03, seconds: 0.34, volume: 0.3, tone: 900, slideTo: 400 },
+  // Something low underneath, from the stomach.
+  { pitch: 46, slideTo: 38, at: 0, seconds: BELCH_SECONDS, voice: "reed", volume: 0.26, mouth: 420, mouthTo: 320 },
+  // And the mouth closing on the last of it.
+  { pitch: 49, slideTo: 37, at: BELCH_SECONDS, seconds: 0.2, voice: "reed", volume: 0.7, mouth: 420, mouthTo: 260 },
 ];
 
 /**
