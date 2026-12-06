@@ -71,7 +71,7 @@ export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
   "bell-wait": [{ pitch: 196, at: 0, seconds: 0.05, voice: "pluck", volume: 0.4 }],
   penned: tune("bell", [523, 659, 784], 0.07, { volume: 0.5 }),
   spooked: [{ pitch: 880, slideTo: 392, at: 0, seconds: 0.22, volume: 0.45 }],
-  dash: [{ pitch: 587, slideTo: 880, at: 0, seconds: 0.1, volume: 0.4 }],
+  dash: [{ pitch: 587, slideTo: 880, at: 0, seconds: 0.1, volume: 0.5 }],
   cleared: JINGLE,
   next: tune("bell", [523, 784], 0.08, { volume: 0.5 }),
   over: [262, 247, 233, 220, 196, 165].map((pitch, index): Note => ({
@@ -83,17 +83,17 @@ export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
 
   swap: [{ pitch: 880, at: 0, seconds: 0.04, voice: "pluck", volume: 0.45 }],
   // Something coming over the fence whistles as it falls.
-  toss: [{ pitch: 932, slideTo: 440, at: 0, seconds: 0.5, voice: "pure", volume: 0.35 }],
+  toss: [{ pitch: 932, slideTo: 440, at: 0, seconds: 0.5, voice: "pure", volume: 0.26 }],
   pickup: tune("bell", [784, 1175], 0.06, { volume: 0.45 }),
   drop: [{ pitch: 330, slideTo: 220, at: 0, seconds: 0.08, voice: "pluck", volume: 0.6 }],
-  nibble: [{ pitch: "noise", at: 0, seconds: 0.04, volume: 0.4, tone: 1500 }],
+  nibble: [{ pitch: "noise", at: 0, seconds: 0.045, volume: 0.9, tone: 2400 }],
   sip: [0, 0.2, 0.4, 0.6].map((at): Note => ({
     pitch: 392,
     slideTo: 330,
     at,
     seconds: 0.11,
     voice: "pure",
-    volume: 0.6,
+    volume: 0.42,
   })),
   ahh: tune("soft", [659, 784, 1047], 0.1, { hold: 1.4, volume: 0.5 }),
   heart: [
@@ -114,17 +114,18 @@ export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
     ...tune("bell", [523, 659], 0.1, { volume: 0.3 }).map((note) => ({ ...note, at: note.at + 0.26 })),
   ],
   feat: tune("bell", [784, 988, 1175, 1568], 0.1, { volume: 0.5 }).map((note) => ({ ...note, at: note.at + 0.1 })),
-  // Paper coming off, then what was inside.
+  // Paper coming off, then what was inside: the same rising three notes it always was, a step down, where they are
+  // in the key of the yard's tune.
   present: [
     { pitch: "noise", at: 0, seconds: 0.09, volume: 0.35, tone: 2200, slideTo: 900 },
-    ...tune("bell", [659, 880, 1109], 0.07, { volume: 0.45 }).map((note) => ({ ...note, at: note.at + 0.08 })),
+    ...tune("bell", [587, 784, 988], 0.07, { volume: 0.45 }).map((note) => ({ ...note, at: note.at + 0.08 })),
   ],
   // A string of lights coming on, one bulb after another.
   lights: tune("jingle", [1319, 1568, 1760, 2093, 2637], 0.06, { volume: 0.3 }),
   hat: tune("bell", [392, 523, 659, 784], 0.09, { volume: 0.5 }),
   "hat-off": [{ pitch: 392, slideTo: 262, at: 0, seconds: 0.2, volume: 0.35 }],
 
-  cookie: [{ pitch: 1245, slideTo: 466, at: 0, seconds: 0.55, voice: "pure", volume: 0.4 }],
+  cookie: [{ pitch: 1245, slideTo: 466, at: 0, seconds: 0.55, voice: "pure", volume: 0.32 }],
   land: [
     { pitch: 196, slideTo: 147, at: 0, seconds: 0.06, voice: "pluck", volume: 0.6 },
     { pitch: "noise", at: 0, seconds: 0.05, volume: 0.25, tone: 800 },
@@ -137,7 +138,7 @@ export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
   ],
   spot: tune("bell", [988, 1319], 0.06, { volume: 0.4 }),
   catch: tune("pluck", [659, 880], 0.05, { volume: 0.5 }),
-  munch: [{ pitch: "noise", at: 0, seconds: 0.07, volume: 0.6, tone: 1300 }],
+  munch: [{ pitch: "noise", at: 0, seconds: 0.07, volume: 0.9, tone: 1800 }],
   belch: BELCH,
   // The herd leaving: a run down the scale, and hooves.
   scatter: [
