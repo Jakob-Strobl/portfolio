@@ -28,6 +28,7 @@ import {
   BackgroundProvider,
 } from "../../src/providers/background";
 import { findSantaMission, SANTA_MISSIONS } from "../../src/games/santa/missions";
+import { PLAY_BACKDROP_KEY, playBackdrop } from "../../src/providers/play-backdrop";
 import AdventOfBuilding from "../../src/routes/advent-of-building/[[day]]";
 import AdventPlay from "../../src/routes/advent-of-building/[day]/play";
 import { PAGE_SECTION_ATTRIBUTE } from "../../src/components/page-bar";
@@ -509,6 +510,48 @@ describe("Advent game days", () => {
     );
     expect(meta("twitter:card")).toBe("player");
     expect(meta("twitter:player")).toBe("https://jstrobl.dev/advent-of-building/day-5/play");
+  });
+
+  it("shows the site's background behind the game on its own, with a switch that is remembered", async () => {
+    const page = await renderAdvent("/advent-of-building/day-5/play");
+    const frame = page.container.querySelector("[data-backdrop]")!;
+    // On unless switched off, with the way back to the site beside the way back to the day.
+    expect(frame).toHaveAttribute("data-backdrop", "on");
+    expect(playBackdrop()).toBe(true);
+    const home = page.getByRole("link", { name: "jstrobl.dev" });
+    expect(home).toHaveAttribute("href", "/");
+    expect(home).toHaveAttribute("target", "_top");
+
+    const toggle = page.getByRole("button", { name: "Background on" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    expect(frame).toHaveAttribute("data-backdrop", "off");
+    expect(page.getByRole("button", { name: "Background off" })).toHaveAttribute("aria-pressed", "false");
+    expect(localStorage.getItem(PLAY_BACKDROP_KEY)).toBe("off");
+    page.unmount();
+
+    // The next visit remembers.
+    const again = await renderAdvent("/advent-of-building/day-5/play");
+    expect(again.container.querySelector("[data-backdrop]")).toHaveAttribute("data-backdrop", "off");
+    fireEvent.click(again.getByRole("button", { name: "Background off" }));
+    expect(localStorage.getItem(PLAY_BACKDROP_KEY)).toBe("on");
+    again.unmount();
+    localStorage.removeItem(PLAY_BACKDROP_KEY);
+  });
+
+  it("leaves the background off for a visitor who has asked for less motion, until they switch it on", async () => {
+    const matchMedia = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation(
+        (query) => ({ matches: query.includes("prefers-reduced-motion"), media: query }) as MediaQueryList,
+      );
+    const page = await renderAdvent("/advent-of-building/day-5/play");
+    expect(page.container.querySelector("[data-backdrop]")).toHaveAttribute("data-backdrop", "off");
+    fireEvent.click(page.getByRole("button", { name: "Background off" }));
+    expect(page.container.querySelector("[data-backdrop]")).toHaveAttribute("data-backdrop", "on");
+    page.unmount();
+    matchMedia.mockRestore();
+    localStorage.removeItem(PLAY_BACKDROP_KEY);
   });
 
   it("has no game-only page for a day without a game, or for a day that isn't out", async () => {

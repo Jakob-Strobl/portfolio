@@ -5,6 +5,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, Show, Suspense }
 import type { BackgroundConfig } from "~/backgrounds/types";
 import { getAdventCaptureMode, isAdventPlayPath, isTessellationDayPath } from "~/data/advent-of-building";
 import { BackgroundProvider, useBackground } from "~/providers/background";
+import { playBackdrop } from "~/providers/play-backdrop";
 import { PostHogProvider } from "~/providers/posthog";
 
 import IsomorphicBackground, { BACKGROUND_CROSSFADE_MS, type BackgroundLayer } from "../components/background";
@@ -80,8 +81,8 @@ export default function BaseLayout(props: RouteSectionProps) {
       <Title>Jakob Strobl | Full-stack developer &amp; indie builder</Title>
       <PostHogProvider>
         <BackgroundProvider>
-          {/* A game-only page is framed small inside a post: it skips the animated background. */}
-          <Show when={!isAdventPlayPath(location.pathname)}>
+          {/* A game-only page is framed small inside a post: its background is the visitor's to switch off. */}
+          <Show when={!isAdventPlayPath(location.pathname) || playBackdrop()}>
             <PageBackground capture={capture() != null} pathname={location.pathname} />
           </Show>
           <main
