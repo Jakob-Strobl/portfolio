@@ -38,6 +38,8 @@ export const SANTA_MISSIONS: readonly SantaMission[] = [
       "The bell hurries every deer in earshot, and scatters them a little. Ring it out in the open yard; think twice at the gate.",
       "Mind the cookies. Walk too close to one and Santa helps himself, and the reindeer do not care for what follows. A glass of milk in hand changes that.",
       "Carrots come over the fence too. Swap to one, put it down, and the herd comes to it.",
+      "Every yard runs on past the edge of the screen. An arrow at the edge points to a deer out of sight, or to an open gate.",
+      "Later yards have two stables, and neither holds the whole herd. A full one shuts its gate.",
       "Santa has three hearts, and a deer at a dash will run him down. Every yard is a little bigger than the last, and the weather does not help.",
       "Progress is kept on this device. Restarting a level is instant.",
     ],
