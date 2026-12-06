@@ -148,7 +148,7 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
     project: "Santa's Mission",
     spoiler: "Ho ho hold on",
     summary:
-      "A tiny handheld-style game you can play right here: Santa herds three reindeer through the stable gate, with one bell that hurries them along and scatters them a little.",
+      "A tiny handheld-style game you can play right here: Santa herds reindeer through the stable gate, yard after yard, with a bell that hurries them along and scatters them a little, carrots to tempt them, and cookies he should really leave alone.",
     videos: [],
     game: { mission: "reindeer-roundup" },
   },
