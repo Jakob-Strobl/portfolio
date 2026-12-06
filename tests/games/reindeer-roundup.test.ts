@@ -1832,19 +1832,45 @@ describe("Reindeer Roundup stables", () => {
     expect(state.gates).toEqual([1, 1]);
   });
 
-  it("opens a full stable again when the bell sends its deer back out", () => {
+  it("keeps a full stable shut against the bell, which still empties one that has room", () => {
     const state = twoStables();
-    const [first] = state.level.pens;
+    const [first, second] = state.level.pens;
     for (const deer of state.deer.slice(0, 3)) walkIn(state, deer, first.x);
+    walkIn(state, state.deer[3], second.x);
     for (let step = 0; step < SECOND; step++) stepRoundup(state);
-    expect(first.full).toBe(true);
-    expect(state.gates[0]).toBe(1);
+    expect([first.full, second.full]).toEqual([true, false]);
+    expect(state.gates).toEqual([1, 0]);
 
+    // Rung right at the full stable's gate: nothing stirs.
     Object.assign(state.santa, { x: first.x, y: GATE_MOUTH.y + 10 });
     stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.events).toContain("bell");
+    expect(state.escapes).toBe(0);
+    expect(first.full).toBe(true);
+    for (const deer of state.deer.slice(0, 3)) expect([deer.mode, deer.pen]).toEqual(["penned", 0]);
+
+    // At the other, which has room yet, the one deer in it is off.
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
+    Object.assign(state.santa, { x: second.x, y: GATE_MOUTH.y + 10 });
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.escapes).toBe(1);
+    expect([state.deer[3].mode, state.deer[3].pen, state.deer[3].stall]).toEqual(["spooked", -1, -1]);
+    expect(countPenned(state)).toBe(3);
+  });
+
+  it("may still lose a full stable to a belch, and opens its gate again when it does", () => {
+    // Rigged, the belch empties every stable every time.
+    const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "always", hearts: 3 });
+    Object.assign(state.level, { rocks: [], patches: [], props: [] });
+    const [first] = state.level.pens;
+    Object.assign(state.santa, { x: 160, y: 150 });
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: 60 + index * 14, y: 200, idle: 99 }));
+    for (const deer of state.deer.slice(0, 3)) walkIn(state, deer, first.x);
+    expect(first.full).toBe(true);
+    const events = play(state, still, (run) => run.eaten > 0, 20);
+    expect(names(events)).toContain("belch");
     expect(state.escapes).toBe(3);
     expect(first.full).toBe(false);
-    for (const deer of state.deer.slice(0, 3)) expect([deer.mode, deer.pen, deer.stall]).toEqual(["spooked", -1, -1]);
     for (let step = 0; step < SECOND; step++) stepRoundup(state);
     expect(state.gates[0]).toBe(0);
   });

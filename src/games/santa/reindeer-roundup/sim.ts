@@ -16,7 +16,8 @@
  * a bridge.
  *
  * Later yards have two stables and then three, and none holds the whole herd. Once one is full its gate shuts, and
- * the rest of the herd has to be walked to another.
+ * the rest of the herd has to be walked to another. A full stable is as good as banked: the bell cannot empty it,
+ * though a belch still may.
  */
 
 import { featById } from "./feats";
@@ -58,7 +59,10 @@ export const TUNING = {
   deerWalk: 10,
   /** A little faster than Santa, so a pushed deer keeps a few steps ahead instead of being run over. */
   deerTrot: 56,
-  /** How far the bell carries: a little under a third of the screen. Penned deer inside it bolt back out of the stable. */
+  /**
+   * How far the bell carries: a little under a third of the screen. Penned deer inside it bolt back out of their
+   * stable, unless it is full and its gate shut.
+   */
   bellRadius: 48,
   bellCooldown: 1,
   hurrySpeed: 96,
@@ -701,8 +705,10 @@ function ringBell(state: Roundup) {
   for (const deer of state.deer) {
     const gap = distance(deer, santa);
     if (gap > TUNING.bellRadius) continue;
-    if (deer.mode === "penned") spook(state, deer);
-    else if (deer.mode === "free") startle(state, deer);
+    if (deer.mode === "penned") {
+      // A full stable has its gate shut, and the bell does not carry through it.
+      if (!state.level.pens[deer.pen].full) spook(state, deer);
+    } else if (deer.mode === "free") startle(state, deer);
   }
 }
 
