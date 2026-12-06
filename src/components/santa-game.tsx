@@ -100,13 +100,13 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     setKnob({ x: 0, y: 0 });
   };
 
-  /** Any press: switches the speaker on, and takes a paused game up again without also ringing the bell. */
-  const touched = () => {
-    speaker.wake();
-    if (!handheld.paused()) return false;
-    handheld.setPaused(false);
-    controls.read();
-    return true;
+  /** Any press switches the speaker on. */
+  const touched = () => speaker.wake();
+
+  /** Holds the run still under its menu, or takes it up again. */
+  const togglePause = () => {
+    letGo();
+    handheld.setPaused(!handheld.paused());
   };
 
   const restart = () => {
@@ -148,10 +148,12 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
   };
 
   const pressAction = () => {
-    if (!touched()) controls.pressAction();
+    touched();
+    controls.pressAction();
   };
   const pressSecond = () => {
-    if (!touched()) controls.pressSecond();
+    touched();
+    controls.pressSecond();
   };
 
   onMount(() => {
@@ -166,10 +168,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     const stopKeys = bindGameKeys(props.compact ? window : root, controls, {
       restart,
       toggleSound,
-      togglePause: () => {
-        letGo();
-        handheld.setPaused(!handheld.paused());
-      },
+      togglePause,
       touched,
       other: (code) => import.meta.env.DEV && handheld.playtest(code),
     });
@@ -245,19 +244,17 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
   // A drag anywhere on the screen steers, from wherever the finger first came down. Starting a run waits for a whole
   // tap: a swipe that scrolls the page past the title card is not a press.
   let drag: { id: number; x: number; y: number } | undefined;
-  let resumed = false;
   const onScreenDown = (event: PointerEvent) => {
     if (event.pointerType === "touch") sawTouch();
     root.focus({ preventScroll: true });
-    resumed = touched();
-    if (resumed || handheld.awaitsStart()) return;
+    touched();
+    if (handheld.awaitsStart()) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture?.(event.pointerId);
   };
   const onScreenClick = () => {
-    // The press that took a paused game up again has done its work.
-    if (!resumed && handheld.awaitsStart()) controls.pressAction();
-    resumed = false;
+    // A card or a menu is up: a tap on the screen is a press of the big button.
+    if (handheld.awaitsStart()) controls.pressAction();
   };
   const onScreenMove = (event: PointerEvent) => {
     if (drag?.id !== event.pointerId) return;

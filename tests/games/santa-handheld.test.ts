@@ -153,7 +153,7 @@ describe("Santa handheld", () => {
       { id: "continue", label: "CONTINUE LEVEL 4" },
       { id: "new", label: "NEW GAME" },
       { id: "daily", label: "DAILY YARD" },
-      { id: "records", label: "RECORDS", page: true },
+      { id: "achievements", label: "ACHIEVEMENTS", page: true },
     ]);
     game.draw();
 
@@ -183,11 +183,11 @@ describe("Santa handheld", () => {
     expect((fresh.inspect() as Roundup).run).toBe(77);
   });
 
-  it("opens the records from the title's menu, scrolls them with the pad, and closes them on a button", () => {
+  it("opens the achievements from the title's menu, scrolls them with the pad, and closes them on a button", () => {
     const storage = memoryStorage();
     storage.setItem(SAVE, JSON.stringify({ level: 1, best: 800, furthest: 3, feats: ["roundup"], herd: ["plain"] }));
     const game = handheld({ storage });
-    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "achievements"]);
 
     // Down to the last line, and in.
     for (let line = 0; line < 2; line++) {
@@ -196,7 +196,7 @@ describe("Santa handheld", () => {
     }
     expect(game.picked()).toBe(2);
     game.step(PRESS);
-    expect(game.page()).toBe("records");
+    expect(game.page()).toBe("achievements");
     expect(game.phase()).toBe("title");
     expect(game.awaitsStart()).toBe(true);
     game.draw();
@@ -225,7 +225,7 @@ describe("Santa handheld", () => {
     expect(game.phase()).toBe("run");
   });
 
-  it("keeps an achievement once it is earned, and has no records to show a new player", () => {
+  it("keeps an achievement once it is earned, and has only a start to show a new player", () => {
     const storage = memoryStorage();
     const game = handheld({ storage });
     expect(game.menu()).toEqual([{ id: "new", label: "START" }]);
@@ -236,7 +236,7 @@ describe("Santa handheld", () => {
     expect(JSON.parse(storage.items.get(SAVE)!).feats).toEqual(["snowman"]);
 
     const later = handheld({ storage });
-    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
+    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "achievements"]);
     later.step(PRESS);
     expect((later.inspect() as Roundup).feats).toEqual(["snowman"]);
   });
@@ -426,10 +426,11 @@ describe("Santa handheld", () => {
     expect(game.outcome()).toBeUndefined();
   });
 
-  it("holds a run still while paused, and has nothing to pause on the title", () => {
-    const game = handheld();
+  it("holds a run still under a menu while paused, and has nothing to pause on the title", () => {
+    const game = handheld({ storage: memoryStorage() });
     game.setPaused(true);
     expect(game.paused()).toBe(false);
+    expect(game.pauseMenu()).toEqual([]);
 
     game.restart();
     game.step(IDLE);
@@ -437,12 +438,122 @@ describe("Santa handheld", () => {
     const before = [...game.screen.pixels];
     game.setPaused(true);
     expect(game.paused()).toBe(true);
-    for (let step = 0; step < 90; step++) game.step({ x: 1, y: 0, action: true, second: false });
+    expect(game.isLive()).toBe(false);
+    // A card is up, so a tap on the screen counts as the big button.
+    expect(game.awaitsStart()).toBe(true);
+    expect(game.pauseMenu().map(({ id }) => id)).toEqual(["resume", "restart", "achievements", "title"]);
+    expect(game.picked()).toBe(0);
+    game.draw();
+    expect([...game.screen.pixels]).not.toEqual(before);
+    // The pad picks a line of the menu and does nothing to the run, however long it is held.
+    for (let step = 0; step < 90; step++) game.step({ x: 1, y: 0, action: false, second: false });
+    expect(game.picked()).toBe(0);
     game.setPaused(false);
     game.draw();
     expect([...game.screen.pixels]).toEqual(before);
     // Playtest keys are for a run in play.
     game.setPaused(true);
     expect(game.playtest("KeyC")).toBe(false);
+  });
+
+  it("takes a paused run up again on RESUME or the second button, without ringing the bell", () => {
+    const game = handheld();
+    game.restart();
+    game.step(IDLE);
+    const state = game.inspect() as Roundup;
+    for (const resume of [PRESS, { ...IDLE, second: true }]) {
+      game.setPaused(true);
+      game.step(resume);
+      expect(game.paused()).toBe(false);
+      expect(game.isLive()).toBe(true);
+      // The press that closed the menu was the menu's, not the run's.
+      expect(state.tick).toBe(1);
+      expect(state.bells).toBe(0);
+    }
+    game.step(IDLE);
+    expect(state.tick).toBe(2);
+  });
+
+  it("starts the level over, opens the achievements, or goes back to the main menu from the pause menu", () => {
+    const storage = memoryStorage();
+    const game = handheld({ storage });
+    game.restart();
+    for (let step = 0; step < 40; step++) game.step({ ...IDLE, y: 1 });
+    expect((game.inspect() as Roundup).tick).toBe(40);
+    /** Moves the pointer down a line: the pad pushed, and let go. */
+    const down = () => {
+      game.step({ ...IDLE, y: 1 });
+      game.step(IDLE);
+    };
+
+    // RESTART LEVEL.
+    game.setPaused(true);
+    down();
+    expect(game.picked()).toBe(1);
+    // Holding the pad moves one line, not one a frame.
+    game.step({ ...IDLE, y: 1 });
+    game.step({ ...IDLE, y: 1 });
+    expect(game.picked()).toBe(2);
+    game.step(IDLE);
+    game.step({ ...IDLE, y: -1 });
+    game.step(IDLE);
+    game.step(PRESS);
+    expect(game.paused()).toBe(false);
+    expect(game.phase()).toBe("run");
+    expect((game.inspect() as Roundup).tick).toBe(0);
+
+    // ACHIEVEMENTS: read over the paused run, scrolled with the pad, and closed back onto the pause menu.
+    for (let step = 0; step < 10; step++) game.step(IDLE);
+    game.setPaused(true);
+    down();
+    down();
+    game.step(PRESS);
+    expect(game.page()).toBe("achievements");
+    expect(game.paused()).toBe(true);
+    game.draw();
+    const top = [...game.screen.pixels];
+    for (let step = 0; step < 40; step++) game.step({ ...IDLE, y: 1 });
+    game.draw();
+    expect([...game.screen.pixels]).not.toEqual(top);
+    game.step(PRESS);
+    expect(game.page()).toBeUndefined();
+    expect(game.paused()).toBe(true);
+    expect(game.picked()).toBe(2);
+    expect((game.inspect() as Roundup).tick).toBe(10);
+    // The pointer wraps round: down from the bottom is the top, and up from there the bottom again.
+    game.step(IDLE);
+    down();
+    down();
+    expect(game.picked()).toBe(0);
+    game.step({ ...IDLE, y: -1 });
+    game.step(IDLE);
+    expect(game.picked()).toBe(3);
+
+    // MAIN MENU: the title, with the run kept for another go.
+    game.step(PRESS);
+    expect(game.phase()).toBe("title");
+    expect(game.paused()).toBe(false);
+    expect(game.inspect()).toBeUndefined();
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "achievements"]);
+    game.step(IDLE);
+    game.step(PRESS);
+    expect(game.phase()).toBe("run");
+    expect((game.inspect() as Roundup).level.number).toBe(1);
+  });
+
+  it("closes a page left open when the pause is lifted from outside, by the page's own pause key", () => {
+    const game = handheld({ storage: memoryStorage() });
+    game.restart();
+    game.step(IDLE);
+    game.setPaused(true);
+    for (let line = 0; line < 2; line++) {
+      game.step({ ...IDLE, y: 1 });
+      game.step(IDLE);
+    }
+    game.step(PRESS);
+    expect(game.page()).toBe("achievements");
+    game.setPaused(false);
+    expect(game.page()).toBeUndefined();
+    expect(game.isLive()).toBe(true);
   });
 });

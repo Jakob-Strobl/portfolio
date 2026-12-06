@@ -21,8 +21,8 @@ export type HandheldOptions = {
 
 /**
  * The handheld itself, without a browser: a title card where a mission and a way to start it are picked, the run in
- * play, pause, and an instant restart. The page around it feeds it input sixty times a second and puts its screen on a
- * canvas.
+ * play, a pause menu over it (carry on, start the level over, read a page of the menu, or go back to the title), and
+ * an instant restart. The page around it feeds it input sixty times a second and puts its screen on a canvas.
  */
 export type Handheld = {
   screen: Screen;
@@ -34,17 +34,22 @@ export type Handheld = {
   outcome(): "won" | "lost" | undefined;
   /** The player is in the middle of a run: the page shouldn't scroll under their thumb, and a lost focus pauses. */
   isLive(): boolean;
-  /** The action button answers a card on screen (the title, a level cleared), so a tap anywhere counts as a press. */
+  /**
+   * The action button answers a card on screen (the title, a level cleared, the pause menu), so a tap anywhere counts
+   * as a press.
+   */
   awaitsStart(): boolean;
   /** What the action button would use right now, in a run of a mission that swaps it: see `SantaMission.hands`. */
   inHand(): string | undefined;
   /** The title's menu for the mission on screen, and which line of it is picked. */
   menu(): readonly MissionMenuItem[];
   picked(): number;
-  /** The page of the menu that is open over the title, if one is: see `MissionMenuItem.page`. */
+  /** The page of the menu that is open over the title or the pause menu, if one is: see `MissionMenuItem.page`. */
   page(): string | undefined;
+  /** A run is held still, with the pause menu over it. Its lines, and which is picked, are `pauseMenu` and `picked`. */
   paused(): boolean;
   setPaused(paused: boolean): void;
+  pauseMenu(): readonly MissionMenuItem[];
   /** Moves on one sixtieth of a second. */
   step(input: MissionInput): void;
   draw(): void;
@@ -101,6 +106,8 @@ export function createHandheld(options: HandheldOptions): Handheld {
   let scroll = 0;
   let furthest = 0;
   let paused = false;
+  /** The pause menu's own picked line: the title's is kept for when the run ends. */
+  let pausePicked = 0;
   let tick = 0;
   /** Which way the pad was leaning on the last step, so one push moves a picker one place. */
   let leaning = { x: 0, y: 0 };
@@ -172,13 +179,37 @@ export function createHandheld(options: HandheldOptions): Handheld {
     screen.text(`< MISSION ${slot} OF ${SANTA_MISSION_COUNT} >`, middle, 104, DARK, { align: "center" });
   };
 
+  /** What a paused run offers: to carry on, to start the level over, the menu's pages to read, and the way out. */
+  const pauseMenu = (): MissionMenuItem[] => [
+    { id: "resume", label: "RESUME" },
+    { id: "restart", label: "RESTART LEVEL" },
+    ...menu().filter((line) => line.page === true),
+    { id: "title", label: "MAIN MENU" },
+  ];
+
   const drawPaused = () => {
     const middle = SCREEN_WIDTH / 2;
+    const lines = pauseMenu();
+    const blink = Math.floor(tick / 24) % 2 === 0;
+    const height = 24 + lines.length * 9;
+    const top = Math.round((HUD_TOP - height) / 2);
     screen.dither(0, 0, SCREEN_WIDTH, HUD_TOP, ICE);
-    screen.rect(middle - 37, 55, 74, 30, INK);
-    screen.rect(middle - 36, 56, 72, 28, WHITE);
-    screen.text("PAUSED", middle, 61, RED, { scale: 2, align: "center" });
-    screen.text("PRESS ANY BUTTON", middle, 75, DARK, { align: "center" });
+    screen.rect(middle - 49, top - 1, 98, height + 2, INK);
+    screen.rect(middle - 48, top, 96, height, WHITE);
+    screen.text("PAUSED", middle, top + 5, RED, { scale: 2, align: "center" });
+    lines.forEach((line, index) => {
+      const y = top + 21 + index * 9;
+      const isPicked = index === pausePicked;
+      screen.text(line.label, middle, y, isPicked ? INK : DARK, { align: "center" });
+      if (isPicked && blink) screen.text(">", middle - textWidth(line.label) / 2 - 7, y, RED);
+    });
+  };
+
+  /** A page of the menu is read with the pad, and either button closes it. */
+  const readPage = (input: MissionInput) => {
+    if (input.action || input.second) page = undefined;
+    else scroll = Math.min(furthest, Math.max(0, scroll + input.y * 1.5));
+    leaning = { x: 0, y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0 };
   };
 
   return {
@@ -187,16 +218,20 @@ export function createHandheld(options: HandheldOptions): Handheld {
     mission: () => mission()?.id,
     slot: () => slot,
     menu,
-    picked: () => picked,
     page: () => page,
     inHand: () => (phase === "run" ? run?.inHand?.() : undefined),
     outcome: () => run?.outcome(),
-    isLive: () => phase === "run" && run != null && run.outcome() == null && !run.awaitsAction(),
-    awaitsStart: () => phase === "title" || run?.canRestart() === true || run?.awaitsAction() === true,
+    isLive: () => phase === "run" && !paused && run != null && run.outcome() == null && !run.awaitsAction(),
+    awaitsStart: () => paused || phase === "title" || run?.canRestart() === true || run?.awaitsAction() === true,
     paused: () => paused,
+    pauseMenu: () => (paused ? pauseMenu() : []),
+    picked: () => (paused ? pausePicked : picked),
     setPaused(next) {
       // Only a run in play has anything to hold still.
-      paused = next && phase === "run" && run != null && run.outcome() == null && !run.awaitsAction();
+      const held = next && phase === "run" && run != null && run.outcome() == null && !run.awaitsAction();
+      if (held && !paused) pausePicked = 0;
+      if (!held) page = undefined;
+      paused = held;
     },
     restart,
     inspect: () => run?.inspect?.(),
@@ -206,13 +241,23 @@ export function createHandheld(options: HandheldOptions): Handheld {
       return button != null;
     },
     step(input) {
-      if (paused) return;
       tick++;
-      if (phase === "title" && page != null) {
-        // A page is read with the pad, and either button closes it.
-        if (input.action || input.second) page = undefined;
-        else scroll = Math.min(furthest, Math.max(0, scroll + input.y * 1.5));
-        leaning = { x: 0, y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0 };
+      if (page != null) return readPage(input);
+      if (paused) {
+        // The run holds still under its menu: the pad picks a line, the big button takes it, the small one carries on.
+        const lines = pauseMenu();
+        const lean = input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0;
+        if (lean !== 0 && lean !== leaning.y) pausePicked = (pausePicked + lean + lines.length) % lines.length;
+        leaning = { x: 0, y: lean };
+        const line = lines[pausePicked];
+        if (input.second || (input.action && line.id === "resume")) paused = false;
+        else if (!input.action) return;
+        else if (line.id === "restart") restart();
+        else if (line.id === "title") toTitle();
+        else {
+          page = line.id;
+          scroll = 0;
+        }
         return;
       }
       if (phase === "title") {
@@ -246,7 +291,7 @@ export function createHandheld(options: HandheldOptions): Handheld {
     },
     draw() {
       const current = mission();
-      if (phase === "title" && page != null && current != null) {
+      if (page != null && current != null) {
         furthest = gameFor(current.id).drawPage?.(screen, page, tick, scroll) ?? 0;
         scroll = Math.min(scroll, furthest);
         return;
