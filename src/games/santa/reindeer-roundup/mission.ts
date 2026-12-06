@@ -4,6 +4,8 @@ import { formatSeconds } from "../stage";
 import { seedFromText } from "./level";
 import { drawRecords } from "./records";
 import { drawRoundup, drawRoundupTitle } from "./render";
+import { createRunRecorder } from "./replay";
+import { queueRun, RUN_UPLOADS } from "./run-uploads";
 import { betterMedal, DAYS_KEPT, readSave, type RoundupSave } from "./save";
 import { SOUNDS } from "./sounds";
 import {
@@ -12,7 +14,6 @@ import {
   createRoundup,
   earn,
   type RoundupOptions,
-  stepRoundup,
   throwCookie,
   knockSnowman,
   throwPickup,
@@ -106,6 +107,13 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         ...readPlaytest(playtest),
       });
       if (daily) state.toasts = [{ text: "DAILY YARD: THE SAME FOR ALL", age: 0, feat: false }];
+      // Each level's inputs, kept to check its score later, in a build that asks for them. Never a playtest's. The
+      // recorder rounds the pad on its way to the rules either way, so the game plays the same kept or not.
+      const recorder = createRunRecorder(state, {
+        keep: RUN_UPLOADS && !rehearsal && playtest.toString() === "",
+        daily: daily ? today : null,
+        send: queueRun,
+      });
       const dailyBest = (current: RoundupSave) => (current.daily?.day === today ? current.daily.best : 0);
       const bestBefore = daily ? dailyBest(save) : save.best;
       const remember = (change: (save: RoundupSave) => void) => {
@@ -147,7 +155,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
 
       return {
         step(input) {
-          stepRoundup(state, { x: input.x, y: input.y, bell: input.action, swap: input.second });
+          recorder.step({ x: input.x, y: input.y, bell: input.action, swap: input.second });
           let say: string | undefined;
           if (state.hatTrick !== hatTrick) {
             // Three under one hat, in this yard: written down the moment it happens, whatever comes after.

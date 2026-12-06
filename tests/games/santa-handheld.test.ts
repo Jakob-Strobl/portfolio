@@ -2,6 +2,7 @@ import { createHandheld, type HandheldOptions } from "../../src/games/santa/hand
 import { SANTA_MISSION_COUNT, SANTA_MISSIONS } from "../../src/games/santa/missions";
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { dailySeed } from "../../src/games/santa/reindeer-roundup/mission";
+import { quantiseInput } from "../../src/games/santa/reindeer-roundup/run-record";
 import {
   createRoundup,
   NO_INPUT,
@@ -34,7 +35,8 @@ function clearingInputs(options: RoundupOptions, wait = 0) {
   while (state.mode === "play") {
     const input: RoundupInput = inputs.length < wait * 60 ? NO_INPUT : herd(state);
     inputs.push({ x: input.x, y: input.y, action: input.bell, second: false });
-    stepRoundup(state, input);
+    // As the mission rounds the pad before the rules see it.
+    stepRoundup(state, quantiseInput(input));
   }
   return { inputs, time: state.time, score: state.score, eaten: state.eaten, escapes: state.escapes };
 }

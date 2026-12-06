@@ -2,7 +2,13 @@
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { FEATS } from "../../src/games/santa/reindeer-roundup/feats";
 import { DEER_KINDS } from "../../src/games/santa/reindeer-roundup/kinds";
-import { createRunRecorder, replayRun, startOptions, verifyRun } from "../../src/games/santa/reindeer-roundup/replay";
+import {
+  createRunRecorder,
+  replayRun,
+  standingOf,
+  startOptions,
+  verifyRun,
+} from "../../src/games/santa/reindeer-roundup/replay";
 import {
   countSteps,
   decodeSteps,
@@ -297,6 +303,17 @@ describe("Reindeer Roundup run records: replay", () => {
     expect(createRoundup({ seed: 1, tool: "carrot" }).tool).toBe("bell");
     expect(createRoundup({ seed: 1, tool: "lights", lights: 1 }).tool).toBe("lights");
     expect(createRoundup({ seed: 1, tool: "carrot", carrots: 1 }).tool).toBe("carrot");
+  });
+
+  it("leaves the run's luck and Santa's pockets alone while the card for a cleared level is up", () => {
+    // The next level's record has to start exactly where this one's ended, however long the card was read.
+    const state = createRoundup({ seed: 20261206 });
+    const [made] = record(state, (run) => herd(run, { bell: true }), 1);
+    expect(state.mode).toBe("cleared");
+    for (let step = 0; step < 60 * SECOND; step++) {
+      stepRoundup(state, { x: step % 3 === 0 ? 1 : -1, y: 0.5, bell: false, swap: step % 7 === 0 });
+    }
+    expect(standingOf(state)).toEqual(made.result);
   });
 
   it("replays a level lost to a cookie", () => {
