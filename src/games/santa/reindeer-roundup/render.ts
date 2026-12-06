@@ -30,6 +30,7 @@ import {
   ICE,
   INK,
   MAROON,
+  PEACH,
   RED,
   type Screen,
   SCREEN_WIDTH,
@@ -53,7 +54,7 @@ import {
 } from "../stage";
 
 import { type DeerKind, deerKind, type Temper } from "./kinds";
-import { type Level, type Patch, VIEW_HEIGHT } from "./level";
+import { type Level, type Patch, type Rect, VIEW_HEIGHT } from "./level";
 import {
   type Bait,
   CARD_SECONDS,
@@ -135,7 +136,61 @@ function drawWind(screen: Screen, state: Roundup) {
   }
 }
 
-function drawGround(screen: Screen, level: Level) {
+/** A stream: dark water between pale banks, with ripples going by. */
+function drawWater(screen: Screen, water: Rect, tick: number) {
+  // It runs in under the fence at one side.
+  const left = Math.max(water.left, 3);
+  const right = Math.min(water.right, SCREEN_WIDTH - 3);
+  const width = right - left;
+  screen.rect(left, water.top - 1, width, 1, WHITE);
+  screen.rect(left, water.top, width, water.bottom - water.top, DARK);
+  screen.rect(left, water.bottom, width, 1, ICE);
+  // Rounded off where it ends out in the yard.
+  for (const end of [left, right - 1]) {
+    if (end <= 3 || end >= SCREEN_WIDTH - 4) continue;
+    screen.rect(end, water.top - 1, 1, 2, SNOW);
+    screen.rect(end, water.bottom - 1, 1, 2, SNOW);
+  }
+  for (let row = 0; row < 3; row++) {
+    const y = water.top + 2 + row * 3;
+    if (y >= water.bottom - 1) break;
+    const drift = Math.floor(tick / (5 + row)) + row * 9;
+    for (let x = left + 2 + ((drift + row * 5) % 14); x < right - 5; x += 14) {
+      screen.rect(x, y, 3 + (row % 2), 1, row === 1 ? WHITE : ICE);
+    }
+  }
+}
+
+/** Planks across the stream, with a rail down each side. */
+function drawBridge(screen: Screen, bridge: Rect) {
+  const width = bridge.right - bridge.left;
+  screen.rect(bridge.left, bridge.top, width, bridge.bottom - bridge.top, BROWN);
+  for (let y = bridge.top + 2; y < bridge.bottom; y += 3) screen.rect(bridge.left + 2, y, width - 4, 1, UMBER);
+  screen.rect(bridge.left, bridge.top, 2, bridge.bottom - bridge.top, UMBER);
+  screen.rect(bridge.right - 2, bridge.top, 2, bridge.bottom - bridge.top, UMBER);
+  screen.rect(bridge.left, bridge.top, width, 1, PEACH);
+}
+
+/** A ledge of rock with snow lying along the top of it. */
+function drawRock(screen: Screen, rock: Rect) {
+  const width = rock.right - rock.left;
+  const height = rock.bottom - rock.top;
+  screen.rect(rock.left, rock.top - 2, width, height + 4, UMBER);
+  screen.rect(rock.left + 1, rock.top - 4, width - 2, 3, WHITE);
+  screen.rect(rock.left + 3, rock.top - 5, width - 6, 1, WHITE);
+  screen.rect(rock.left + 1, rock.bottom + 2, width - 2, 1, INK);
+  // Facets and cracks, the same every frame.
+  for (let x = rock.left + 3; x < rock.right - 4; x += 9) {
+    const tall = 2 + ((x * 7) % 3);
+    screen.rect(x, rock.top + 1, 4, 1, BROWN);
+    screen.rect(x + 1, rock.top + 2, 2, tall, BROWN);
+    screen.rect(x + 5, rock.top + ((x * 3) % 4), 1, 4, INK);
+    // Snow sags over the lip here and there.
+    if ((x * 5) % 4 < 2) screen.rect(x + 2, rock.top - 1, 3, 1, WHITE);
+  }
+}
+
+function drawGround(screen: Screen, level: Level, tick = 0) {
   // The yard's bottom fence, a few pixels below where feet can go.
   const end = level.yard.bottom + 3;
   screen.clear(SNOW);
@@ -161,6 +216,8 @@ function drawGround(screen: Screen, level: Level) {
   }
   drawRail(screen, 0, SCREEN_WIDTH, end);
   for (const patch of level.patches) drawPatch(screen, patch);
+  for (const water of level.water) drawWater(screen, water, tick);
+  for (const bridge of level.bridges) drawBridge(screen, bridge);
 }
 
 function drawStableFence(screen: Screen, gate: number) {
@@ -419,7 +476,7 @@ function drawOutcome(screen: Screen, state: Roundup, view: RoundupView) {
 export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = {}) {
   // The world, in its own positions, seen from wherever the screen has scrolled to.
   screen.shift(0, -state.camera);
-  drawGround(screen, state.level);
+  drawGround(screen, state.level, state.tick);
 
   for (const print of state.imprints) screen.draw(IMPRINT, print.x - 6, print.y - 7);
 
@@ -429,6 +486,8 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
     { y: FENCE_Y + 1, draw: () => drawStableFence(screen, state.gate) },
     { y: state.santa.y, draw: () => drawSanta(screen, state) },
     ...state.deer.map((deer) => ({ y: deer.y, draw: () => drawDeer(screen, deer, state.tick) })),
+    // A ledge sorts by its foot, so a body above it is drawn behind it.
+    ...state.level.rocks.map((rock) => ({ y: rock.bottom + 2, draw: () => drawRock(screen, rock) })),
     ...state.level.props.map((prop) => ({
       y: prop.y,
       draw: () => {

@@ -10,8 +10,9 @@
  * a glass of milk in hand gives one back. With none left the run is over. Cookies, carrots and milk all come over the
  * fence: a carrot put down draws the deer to it.
  *
- * Later yards have ice, which nobody can turn or stop on; drifts of deep snow, which slow everyone down; and a wind
- * that gusts across and pushes whatever is not nailed down, cookies included.
+ * Later yards have ice, which nobody can turn or stop on; drifts of deep snow, which slow everyone down; a wind that
+ * gusts across and pushes whatever is not nailed down, cookies included; and rock faces and streams, which have to
+ * be gone round, or over by a bridge.
  */
 
 import { deerKind } from "./kinds";
@@ -22,6 +23,7 @@ import {
   GATE,
   GATE_MOUTH,
   inYard,
+  isClearLine,
   type Level,
   makeLevel,
   type Point,
@@ -436,6 +438,8 @@ function enterLevel(state: Roundup, number: number) {
   });
   state.wind = { lull: level.wind === 0 ? Infinity : between(state, 2.5, 4), blowing: 0, strength: 0 };
   if (level.wind !== 0) hint(state, "wind", "WIND! IT GUSTS ACROSS THE YARD");
+  else if (level.water.length > 0) hint(state, "stream", "A STREAM! OVER THE BRIDGE, OR ROUND");
+  else if (level.rocks.length > 0) hint(state, "rocks", "ROCKS! THE HERD GOES ROUND");
   else if (level.patches.some(({ kind }) => kind === "ice")) hint(state, "ice", "ICE! NOBODY STOPS ON IT");
   else if (level.patches.length > 0) hint(state, "drift", "DEEP SNOW IS SLOW GOING");
   if (level.herd.includes("red-nose")) hint(state, "red-nose", "RED NOSE! THE OTHERS FOLLOW IT");
@@ -555,11 +559,19 @@ function spook(state: Roundup, deer: Deer) {
   deer.alarm = 0.5;
   deer.speed = TUNING.spookSpeed;
   const { yard } = state.level;
-  deer.path = [
-    { x: GATE.x, y: STABLE.bottom + 2 },
-    { x: GATE.x, y: YARD_TOP + 6 },
-    { x: clamp(GATE.x + between(state, -60, 60), yard.left + 8, yard.right - 8), y: between(state, 72, 116) },
-  ];
+  const out = { x: GATE.x, y: YARD_TOP + 6 };
+  // Out through the gate and off down the yard, to somewhere it can run to in a straight line.
+  let far: Point = { x: GATE.x, y: YARD_TOP + 18 };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const spot = {
+      x: clamp(GATE.x + between(state, -60, 60), yard.left + 8, yard.right - 8),
+      y: between(state, 72, 116),
+    };
+    if (!isClearLine(state.level, out, spot)) continue;
+    far = spot;
+    break;
+  }
+  deer.path = [{ x: GATE.x, y: STABLE.bottom + 2 }, out, far];
   state.escapes++;
   state.events.push("spooked");
 }
@@ -670,7 +682,9 @@ function stepWind(state: Roundup) {
   const { yard } = state.level;
   for (const loose of [...state.cookies, ...state.pickups]) {
     if (loose.phase !== "rest") continue;
-    loose.x = clamp(loose.x + gustOn(state, loose, TUNING.gustCookie) * STEP_SECONDS, yard.left + 5, yard.right - 5);
+    const x = clamp(loose.x + gustOn(state, loose, TUNING.gustCookie) * STEP_SECONDS, yard.left + 5, yard.right - 5);
+    // A rock or a stream's bank stops it.
+    if (inYard(state.level, x + state.level.wind * 4, loose.y)) loose.x = x;
   }
 }
 
@@ -1055,6 +1069,10 @@ function pickLanding(state: Roundup): Point {
   for (let attempt = 0; attempt < 8; attempt++) {
     spot = { x: between(state, yard.left + 11, yard.right - 11), y: between(state, yard.top + 20, yard.bottom - 7) };
     const clear =
+      // On open ground, with a step of room round it.
+      [-6, 6].every(
+        (offset) => inYard(state.level, spot.x + offset, spot.y) && inYard(state.level, spot.x, spot.y + offset),
+      ) &&
       distance(spot, state.santa) > 30 &&
       distance(spot, GATE_MOUTH) > 26 &&
       props.every((obstacle) => distance(spot, obstacle) > 14) &&
@@ -1090,9 +1108,11 @@ function launch(state: Roundup, atSanta: boolean): Toss {
   const fromRight = random(state) < 0.5;
   // At his feet means a few steps toward the middle of the yard, where there is room for it.
   const lean = Math.atan2((yard.top + yard.bottom) / 2 - santa.y, GATE.x - santa.x);
-  const landing = atSanta
-    ? { x: santa.x + Math.cos(lean) * 9, y: clamp(santa.y + Math.sin(lean) * 9, yard.top + 6, yard.bottom - 2) }
-    : pickLanding(state);
+  const beside = {
+    x: santa.x + Math.cos(lean) * 9,
+    y: clamp(santa.y + Math.sin(lean) * 9, yard.top + 6, yard.bottom - 2),
+  };
+  const landing = !atSanta ? pickLanding(state) : inYard(state.level, beside.x, beside.y) ? beside : { ...santa };
   const from = { x: fromRight ? 170 : -10, y: clamp(landing.y - 24, yard.top + 4, yard.bottom - 30) };
   // It skips on a little after it first touches down; aim short by that much.
   const run = Math.hypot(landing.x - from.x, landing.y - from.y);
@@ -1160,7 +1180,8 @@ function stepCookies(state: Roundup) {
         state.events.push("land");
       }
     } else if (cookie.phase === "rest") {
-      if (snack == null && distance(santa, cookie) < TUNING.cookieLure) {
+      // Near enough to tread on, and nothing between him and it.
+      if (snack == null && distance(santa, cookie) < TUNING.cookieLure && isClearLine(state.level, santa, cookie)) {
         // He has seen it. The player has lost him.
         snack = cookie;
         santa.vx = 0;
