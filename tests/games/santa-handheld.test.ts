@@ -26,8 +26,8 @@ function handheld(options: Partial<HandheldOptions> = {}) {
   return createHandheld({ mission: "reindeer-roundup", seed: () => 3, ...options });
 }
 
-/** The inputs of a winning run on a seed, worked out on a copy of the rules. `wait` stands still first. */
-function winningInputs(options: RoundupOptions, wait = 0) {
+/** The inputs that clear a level on a seed, worked out on a copy of the rules. `wait` stands still first. */
+function clearingInputs(options: RoundupOptions, wait = 0) {
   const state = createRoundup(options);
   const inputs = [];
   while (state.mode === "play") {
@@ -35,8 +35,10 @@ function winningInputs(options: RoundupOptions, wait = 0) {
     inputs.push({ x: input.x, y: input.y, action: input.bell, second: false });
     stepRoundup(state, input);
   }
-  return { inputs, outcome: state.mode, time: state.time, eaten: state.eaten, escapes: state.escapes };
+  return { inputs, time: state.time, score: state.score, eaten: state.eaten, escapes: state.escapes };
 }
+
+const SAVE = "santas-mission:save:reindeer-roundup";
 
 describe("Santa handheld", () => {
   it("opens on the title of the mission it was given, and starts on the action button", () => {
@@ -45,6 +47,7 @@ describe("Santa handheld", () => {
     expect(game.mission()).toBe("reindeer-roundup");
     expect(game.awaitsStart()).toBe(true);
     expect(game.isLive()).toBe(false);
+    expect(game.menu()).toEqual([{ id: "new", label: "START" }]);
 
     game.step(PRESS);
     expect(game.phase()).toBe("run");
@@ -60,6 +63,7 @@ describe("Santa handheld", () => {
     game.step({ x: 1, y: 0, action: false, second: false });
     expect(game.slot()).toBe(2);
     expect(game.mission()).toBeUndefined();
+    expect(game.menu()).toEqual([]);
 
     game.step(PRESS);
     expect(game.phase()).toBe("title");
@@ -82,7 +86,7 @@ describe("Santa handheld", () => {
     expect(SANTA_MISSIONS[0].id).toBe("reindeer-roundup");
   });
 
-  it("restarts at once from the middle of a run, with a fresh yard", () => {
+  it("restarts at once from the middle of a run, with the same yard as it began", () => {
     const game = handheld();
     game.restart();
     for (let step = 0; step < 120; step++) game.step({ x: 1, y: 1, action: false, second: false });
@@ -105,40 +109,109 @@ describe("Santa handheld", () => {
     expect([...other.screen.pixels]).toEqual(fresh);
   });
 
-  it("plays a full win: reports it once, saves the best time, and restarts on the action button", () => {
+  it("clears a level: says so once, keeps the progress, and opens the next yard on the action button", () => {
     const storage = memoryStorage();
-    const onOutcome = vi.fn();
+    const onAnnounce = vi.fn();
     const play = vi.fn();
-    const game = handheld({ storage, onOutcome, play, playtest: new URLSearchParams("cookie=never") });
-    const { inputs, outcome, time } = winningInputs({ seed: 3, cookie: "never" });
-    expect(outcome).toBe("won");
+    const game = handheld({ storage, onAnnounce, play, playtest: new URLSearchParams("cookie=never") });
+    const { inputs, score } = clearingInputs({ seed: 3, cookie: "never" });
 
     game.restart();
+    expect(JSON.parse(storage.items.get(SAVE)!)).toMatchObject({ level: 1, seed: 3, score: 0 });
     for (const input of inputs) game.step(input);
-    expect(game.outcome()).toBe("won");
-    expect(game.isLive()).toBe(false);
-    expect(onOutcome).toHaveBeenCalledTimes(1);
-    expect(onOutcome).toHaveBeenCalledWith("won", expect.stringContaining("All three reindeer"));
-    expect(Number(storage.items.get("santas-mission:best:reindeer-roundup"))).toBeCloseTo(time, 1);
+    expect((game.inspect() as Roundup).mode).toBe("cleared");
+    expect(game.outcome()).toBeUndefined();
+    expect(onAnnounce).toHaveBeenCalledTimes(1);
+    expect(onAnnounce).toHaveBeenCalledWith(
+      expect.stringMatching(/^Level 1 cleared in \d:\d\d: a \w+ medal\. Score \d+/),
+    );
+    const kept = JSON.parse(storage.items.get(SAVE)!);
+    expect(kept).toMatchObject({ level: 2, seed: 3, score, best: score, furthest: 2 });
+    expect(kept.medals["1"]).toMatch(/gold|silver|bronze/);
     expect(play).toHaveBeenCalled();
 
-    // The win has to be seen before the bell starts another run.
+    // The card has to be seen before the bell opens the next yard.
     game.step(PRESS);
-    expect(game.outcome()).toBe("won");
+    expect((game.inspect() as Roundup).level.number).toBe(1);
+    expect(game.isLive()).toBe(true);
     for (let step = 0; step < 60; step++) game.step(IDLE);
     expect(game.awaitsStart()).toBe(true);
+    expect(game.isLive()).toBe(false);
     game.draw();
     game.step(PRESS);
-    expect(game.outcome()).toBeUndefined();
+    expect((game.inspect() as Roundup).level.number).toBe(2);
+    expect((game.inspect() as Roundup).score).toBe(score);
     expect(game.isLive()).toBe(true);
   });
 
-  it("plays on through a cookie: Santa is lost to it, the stable empties, and the run can still be won", () => {
+  it("picks a saved run up where it left off, or starts over, from a menu on the title", () => {
     const storage = memoryStorage();
-    const onOutcome = vi.fn();
-    const game = handheld({ storage, onOutcome, playtest: new URLSearchParams("shot=cookie") });
-    const { inputs, outcome, eaten, escapes, time } = winningInputs({ seed: 3, cookie: "always", stage: "gate" }, 8);
-    expect(outcome).toBe("won");
+    storage.setItem(SAVE, JSON.stringify({ level: 4, seed: 11, score: 900, best: 1500, furthest: 6, medals: {} }));
+    const game = handheld({ storage, seed: () => 77 });
+    expect(game.menu()).toEqual([
+      { id: "continue", label: "CONTINUE LEVEL 4" },
+      { id: "new", label: "NEW GAME" },
+    ]);
+    game.draw();
+
+    // A plain press continues: the same run's fourth yard, with the score it had.
+    game.step(PRESS);
+    let state = game.inspect() as Roundup;
+    expect(state).toMatchObject({ run: 11, score: 900 });
+    expect(state.level.number).toBe(4);
+    // Restarting mid-level starts that level over, not the run.
+    for (let step = 0; step < 30; step++) game.step({ x: 1, y: 0, action: false, second: false });
+    game.restart();
+    state = game.inspect() as Roundup;
+    expect(state).toMatchObject({ run: 11, score: 900, tick: 0 });
+    expect(state.level.number).toBe(4);
+
+    // Down one line on a fresh title is a new game: the first yard of a new run. The records stay.
+    const fresh = handheld({ storage, seed: () => 77 });
+    fresh.step({ x: 0, y: 1, action: false, second: false });
+    expect(fresh.picked()).toBe(1);
+    fresh.step({ x: 0, y: 1, action: true, second: false });
+    state = fresh.inspect() as Roundup;
+    expect(state).toMatchObject({ run: 77, score: 0 });
+    expect(state.level.number).toBe(1);
+    expect(JSON.parse(storage.items.get(SAVE)!)).toMatchObject({ level: 1, seed: 77, best: 1500, furthest: 6 });
+    // And restarting that is still the new run, not another new one.
+    fresh.restart();
+    expect((fresh.inspect() as Roundup).run).toBe(77);
+  });
+
+  it("starts fresh from a save it cannot read, and plays without anywhere to keep one", () => {
+    const storage = memoryStorage();
+    storage.setItem(SAVE, "{not json");
+    const game = handheld({ storage });
+    expect(game.menu()).toEqual([{ id: "new", label: "START" }]);
+    game.step(PRESS);
+    expect((game.inspect() as Roundup).level.number).toBe(1);
+
+    const forgetful = handheld({ storage: undefined });
+    forgetful.step(PRESS);
+    expect(forgetful.phase()).toBe("run");
+  });
+
+  it("goes back to the title on the second button while a level's card is up", () => {
+    const storage = memoryStorage();
+    const game = handheld({ storage, playtest: new URLSearchParams("cookie=never") });
+    const { inputs } = clearingInputs({ seed: 3, cookie: "never" });
+    game.restart();
+    // Mid-run the second button is the mission's own.
+    game.step({ x: 0, y: 0, action: false, second: true });
+    expect(game.phase()).toBe("run");
+    for (const input of inputs) game.step(input);
+    for (let step = 0; step < 60; step++) game.step(IDLE);
+
+    game.step({ x: 0, y: 0, action: false, second: true });
+    expect(game.phase()).toBe("title");
+    expect(game.menu()[0]).toEqual({ id: "continue", label: "CONTINUE LEVEL 2" });
+  });
+
+  it("plays on through a cookie: Santa is lost to it, the stable empties, and the level can still be cleared", () => {
+    const game = handheld({ playtest: new URLSearchParams("shot=cookie") });
+    const { inputs, eaten, escapes } = clearingInputs({ seed: 3, cookie: "always", stage: "gate" }, 8);
     expect(eaten).toBeGreaterThanOrEqual(1);
     expect(escapes).toBeGreaterThanOrEqual(2);
 
@@ -146,13 +219,10 @@ describe("Santa handheld", () => {
     for (const input of inputs.slice(0, 8 * 60)) game.step(input);
     // The cookie has come and gone, and nothing has ended.
     expect((game.inspect() as Roundup).eaten).toBe(1);
-    expect(game.outcome()).toBeUndefined();
     expect(game.isLive()).toBe(true);
-    expect(onOutcome).not.toHaveBeenCalled();
 
     for (const input of inputs.slice(8 * 60)) game.step(input);
-    expect(game.outcome()).toBe("won");
-    expect(Number(storage.items.get("santas-mission:best:reindeer-roundup"))).toBeCloseTo(time, 1);
+    expect((game.inspect() as Roundup).mode).toBe("cleared");
   });
 
   it("drops a cookie at Santa's feet on the playtest key", () => {

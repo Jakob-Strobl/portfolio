@@ -1,0 +1,55 @@
+import type { Medal } from "./sim";
+
+/**
+ * What Reindeer Roundup remembers on the device between visits: where the game picks up, and the records so far. It is
+ * kept as one line of JSON; anything missing or odd in it reads as a fresh start.
+ */
+export type RoundupSave = {
+  /** The level the game picks up on, the seed of the run it belongs to, and the score that run had on reaching it. */
+  level: number;
+  seed?: number;
+  score: number;
+  /** The best score of any run. */
+  best: number;
+  /** The furthest level any run has reached. */
+  furthest: number;
+  /** The best medal earned on each level, by its number. */
+  medals: Record<string, Medal>;
+};
+
+const MEDAL_RANK: Record<Medal, number> = { bronze: 1, silver: 2, gold: 3 };
+
+export function betterMedal(a: Medal | undefined, b: Medal): Medal {
+  return a != null && MEDAL_RANK[a] >= MEDAL_RANK[b] ? a : b;
+}
+
+export function emptySave(): RoundupSave {
+  return { level: 1, score: 0, best: 0, furthest: 1, medals: {} };
+}
+
+function wholeNumber(value: unknown, fallback: number, least = 0) {
+  return typeof value === "number" && Number.isFinite(value) ? Math.max(least, Math.floor(value)) : fallback;
+}
+
+export function readSave(text: string | null | undefined): RoundupSave {
+  const save = emptySave();
+  if (text == null) return save;
+  try {
+    const kept: unknown = JSON.parse(text);
+    if (typeof kept !== "object" || kept == null) return save;
+    const fields = kept as Record<string, unknown>;
+    save.level = wholeNumber(fields.level, 1, 1);
+    save.score = wholeNumber(fields.score, 0);
+    save.best = wholeNumber(fields.best, 0);
+    save.furthest = Math.max(save.level, wholeNumber(fields.furthest, 1, 1));
+    if (typeof fields.seed === "number" && Number.isFinite(fields.seed)) save.seed = fields.seed | 0;
+    if (typeof fields.medals === "object" && fields.medals != null) {
+      for (const [level, medal] of Object.entries(fields.medals)) {
+        if (medal === "gold" || medal === "silver" || medal === "bronze") save.medals[level] = medal;
+      }
+    }
+  } catch {
+    // Not JSON: a fresh start.
+  }
+  return save;
+}

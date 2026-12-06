@@ -1,4 +1,4 @@
-import { GATE, type Point, type Roundup, type RoundupInput, STABLE, TUNING, YARD } from "./sim";
+import { CARD_SECONDS, GATE, type Point, type Roundup, type RoundupInput, STABLE, TUNING } from "./sim";
 
 /** How far out Santa swings when he circles a deer: outside the range where it starts to edge away. */
 const CIRCLE_RADIUS = TUNING.fearRadius + 3;
@@ -25,13 +25,21 @@ function toward(from: Point, to: Point): { x: number; y: number } {
  * A patient herder, for tests and for filming a clean run: it takes the loose deer nearest the gate, circles round
  * behind it, and walks it in, stepping round any cookie in its way. With `bell`, it rings once it is lined up behind a deer far down the yard, and never
  * within earshot of the stable. With `gather`, it first brings the whole herd together below the gate, fetching
- * whichever deer is furthest out, so all three arrive at the gate at once.
+ * whichever deer is furthest out, so all three arrive at the gate at once. With `onward`, it rings for the next yard
+ * once a level's card has been up a moment.
  */
-export function herd(state: Roundup, options: { bell?: boolean; gather?: boolean } = {}): RoundupInput {
+export function herd(
+  state: Roundup,
+  options: { bell?: boolean; gather?: boolean; onward?: boolean } = {},
+): RoundupInput {
   const { santa } = state;
+  const { yard } = state.level;
   const gate = { x: GATE.x, y: STABLE.bottom };
   const loose = state.deer.filter((deer) => deer.mode === "free");
-  if (state.mode !== "play" || loose.length === 0) return { x: 0, y: 0, bell: false };
+  if (state.mode === "cleared") {
+    return { x: 0, y: 0, bell: options.onward === true && state.ended > CARD_SECONDS + 0.5 };
+  }
+  if (loose.length === 0) return { x: 0, y: 0, bell: false };
 
   const from = (point: Point) => (deer: Point) => Math.hypot(deer.x - point.x, deer.y - point.y);
   const fromGate = from(gate);
@@ -58,8 +66,8 @@ export function herd(state: Roundup, options: { bell?: boolean; gather?: boolean
   } else {
     target = { x: deer.x + Math.cos(behind) * PUSH_GAP, y: deer.y + Math.sin(behind) * PUSH_GAP };
   }
-  target.x = Math.min(YARD.right, Math.max(YARD.left, target.x));
-  target.y = Math.min(YARD.bottom, Math.max(YARD.top, target.y));
+  target.x = Math.min(yard.right, Math.max(yard.left, target.x));
+  target.y = Math.min(yard.bottom, Math.max(yard.top, target.y));
   const move = toward(santa, target);
   // Round any cookie lying near his path: the closer it is, the harder he leans away from it.
   for (const cookie of state.cookies) {

@@ -140,6 +140,11 @@ export function textWidth(text: string, scale = 1) {
 
 export type Screen = {
   pixels: Uint8Array;
+  /**
+   * Moves everything drawn from now on by this many pixels, until it is called again: a mission draws its world in
+   * world positions with the screen shifted by where its camera is, then shifts back to draw what stays put.
+   */
+  shift(x: number, y: number): void;
   clear(shade: Shade): void;
   set(x: number, y: number, shade: Shade): void;
   rect(x: number, y: number, width: number, height: number, shade: Shade): void;
@@ -154,19 +159,21 @@ export type Screen = {
 
 export function createScreen(): Screen {
   const pixels = new Uint8Array(SCREEN_WIDTH * SCREEN_HEIGHT);
+  let shiftX = 0;
+  let shiftY = 0;
 
   const set = (x: number, y: number, shade: Shade) => {
-    x = Math.round(x);
-    y = Math.round(y);
+    x = Math.round(x) + shiftX;
+    y = Math.round(y) + shiftY;
     if (x < 0 || y < 0 || x >= SCREEN_WIDTH || y >= SCREEN_HEIGHT) return;
     pixels[y * SCREEN_WIDTH + x] = shade;
   };
 
   const rect = (x: number, y: number, width: number, height: number, shade: Shade) => {
-    const left = Math.max(0, Math.round(x));
-    const top = Math.max(0, Math.round(y));
-    const right = Math.min(SCREEN_WIDTH, Math.round(x) + width);
-    const bottom = Math.min(SCREEN_HEIGHT, Math.round(y) + height);
+    const left = Math.max(0, Math.round(x) + shiftX);
+    const top = Math.max(0, Math.round(y) + shiftY);
+    const right = Math.min(SCREEN_WIDTH, Math.round(x) + shiftX + width);
+    const bottom = Math.min(SCREEN_HEIGHT, Math.round(y) + shiftY + height);
     for (let row = top; row < bottom; row++) pixels.fill(shade, row * SCREEN_WIDTH + left, row * SCREEN_WIDTH + right);
   };
 
@@ -174,6 +181,10 @@ export function createScreen(): Screen {
     pixels,
     set,
     rect,
+    shift(x, y) {
+      shiftX = Math.round(x);
+      shiftY = Math.round(y);
+    },
     clear: (shade) => void pixels.fill(shade),
     dither(x, y, width, height, shade) {
       const left = Math.round(x);
@@ -185,8 +196,8 @@ export function createScreen(): Screen {
       }
     },
     draw(image, x, y, options) {
-      const left = Math.round(x);
-      const top = Math.round(y);
+      const left = Math.round(x) + shiftX;
+      const top = Math.round(y) + shiftY;
       for (let row = 0; row < image.height; row++) {
         const screenY = top + row;
         if (screenY < 0 || screenY >= SCREEN_HEIGHT) continue;

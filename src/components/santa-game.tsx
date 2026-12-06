@@ -82,7 +82,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     })(),
     seed: playtest?.has("seed") ? () => Number(playtest.get("seed")) | 0 : undefined,
     play: (cue) => speaker.play(cue),
-    onOutcome: (_, summary) => setAnnouncement(summary),
+    onAnnounce: (text) => setAnnouncement(text),
   });
 
   // A handle for playtest tools in development: `__santaGame.inspect()` is the run's state.
@@ -330,7 +330,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
             width={SCREEN_WIDTH}
             height={SCREEN_HEIGHT}
             role="img"
-            aria-label="The game's screen: Santa in a snowy yard with three reindeer and a stable gate"
+            aria-label="The game's screen: Santa in a snowy yard with his reindeer and a stable gate"
             style={{
               width: `${SCREEN_WIDTH * scale()}px`,
               height: `${SCREEN_HEIGHT * scale()}px`,

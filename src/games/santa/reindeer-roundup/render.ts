@@ -1,4 +1,17 @@
-import { ALARM, BELL_ICON, COOKIE, DEER, DEER_ICON, SANTA, SNOWMAN, SWEAT, TREE } from "../cast";
+import {
+  ALARM,
+  BELL_ICON,
+  COOKIE,
+  DEER,
+  DEER_ICON,
+  MARK_DOWN,
+  MARK_UP,
+  MEDAL,
+  SANTA,
+  SNOWMAN,
+  SWEAT,
+  TREE,
+} from "../cast";
 import {
   BROWN,
   DARK,
@@ -11,6 +24,7 @@ import {
   type Shade,
   SNOW,
   type Sprite,
+  textWidth,
   UMBER,
   WHITE,
 } from "../screen";
@@ -26,7 +40,18 @@ import {
   HUD_TOP,
 } from "../stage";
 
-import { type Cookie, type Deer, findSnack, GATE, OBSTACLES, type Roundup, type Santa, TUNING } from "./sim";
+import { type Level, VIEW_HEIGHT } from "./level";
+import {
+  CARD_SECONDS,
+  COOKIE_TIMING,
+  type Cookie,
+  type Deer,
+  findSnack,
+  GATE,
+  type Roundup,
+  type Santa,
+  TUNING,
+} from "./sim";
 
 /** The rail between the stable and the yard, with the gate in it. */
 const FENCE_Y = 35;
@@ -34,10 +59,10 @@ const GATE_LEFT = GATE.x - GATE.halfWidth - 3;
 const GATE_RIGHT = GATE.x + GATE.halfWidth + 3;
 
 export type RoundupView = {
-  /** The fastest roundup on this device, in seconds, if there has been one. */
+  /** The best score on this device before this run, if there has been one. */
   best?: number;
-  /** What pressing the bell does once the run is over, e.g. "BELL = AGAIN". */
-  prompt?: string;
+  /** What the bell is called on the handheld, for "BELL = NEXT YARD". */
+  action?: string;
 };
 
 const STRAW = Array.from({ length: 30 }, (_, index) => ({
@@ -46,9 +71,11 @@ const STRAW = Array.from({ length: 30 }, (_, index) => ({
   shade: (index % 3 === 0 ? WHITE : BROWN) as Shade,
 }));
 
-function drawGround(screen: Screen) {
+function drawGround(screen: Screen, level: Level) {
+  // The yard's bottom fence, a few pixels below where feet can go.
+  const end = level.yard.bottom + 3;
   screen.clear(SNOW);
-  drawSnowMarks(screen, 42);
+  drawSnowMarks(screen, 42, end);
 
   // The stable: a red roof under snow, over a floor of straw, open at the front.
   screen.rect(38, 0, 84, 12, RED);
@@ -62,13 +89,13 @@ function drawGround(screen: Screen) {
   screen.rect(119, 0, 3, 36, UMBER);
 
   // The yard's other three sides.
-  screen.rect(2, FENCE_Y, 1, 97, UMBER);
-  screen.rect(157, FENCE_Y, 1, 97, UMBER);
-  for (let y = FENCE_Y + 5; y < 130; y += 8) {
+  screen.rect(2, FENCE_Y, 1, end - FENCE_Y + 2, UMBER);
+  screen.rect(157, FENCE_Y, 1, end - FENCE_Y + 2, UMBER);
+  for (let y = FENCE_Y + 5; y < end; y += 8) {
     screen.rect(1, y, 3, 2, UMBER);
     screen.rect(156, y, 3, 2, UMBER);
   }
-  drawRail(screen, 0, SCREEN_WIDTH, 130);
+  drawRail(screen, 0, SCREEN_WIDTH, end);
 }
 
 function drawStableFence(screen: Screen, gate: number) {
@@ -127,9 +154,9 @@ function drawSanta(screen: Screen, state: Roundup) {
   if (santa.pose === "eat" && snack != null && snack.bites < COOKIE.length) {
     screen.draw(COOKIE[snack.bites], santa.x - 3, santa.y - 7);
   }
-  if (santa.pose === "belch" && snack != null) {
-    // The word for it, drifting up from his beard, and it is not a small one.
-    const rise = Math.min(4, Math.floor(snack.t * 12));
+  if (santa.burp > 0) {
+    // The word for it, drifting up from his beard, and it is not a small one. It goes with him when he walks off.
+    const rise = Math.min(4, Math.floor((COOKIE_TIMING.bubble - santa.burp) * 12));
     const left = Math.min(santa.x + 7, SCREEN_WIDTH - 24);
     screen.rect(left - 1, santa.y - 21 - rise, 23, 9, INK);
     screen.rect(left, santa.y - 20 - rise, 21, 7, WHITE);
@@ -157,36 +184,69 @@ function drawRings(screen: Screen, state: Roundup) {
 
 function drawHud(screen: Screen, state: Roundup) {
   screen.rect(0, HUD_TOP, SCREEN_WIDTH, HUD_HEIGHT, INK);
+  const y = HUD_TOP + 3;
   const penned = state.deer.filter((deer) => deer.mode === "penned").length;
-  for (let index = 0; index < state.deer.length; index++) {
-    screen.draw(DEER_ICON, 4 + index * 10, HUD_TOP + 2, { tint: index < penned ? WHITE : DARK });
-  }
-  screen.text(`${penned}/${state.deer.length}`, 36, HUD_TOP + 3, WHITE);
+  screen.draw(DEER_ICON, 2, HUD_TOP + 2, { tint: penned === state.deer.length ? GOLD : WHITE });
+  screen.text(`${penned}/${state.deer.length}`, 11, y, WHITE);
   // The bell goes dim while it's still ringing out, and while a cookie has Santa's attention.
   const ready = state.santa.bellCooldown <= 0 && state.mode === "play" && findSnack(state) == null;
-  screen.draw(BELL_ICON, 72, HUD_TOP + 2, { tint: ready ? GOLD : DARK });
-  screen.text("BELL", 80, HUD_TOP + 3, ready ? WHITE : DARK);
+  screen.draw(BELL_ICON, 27, HUD_TOP + 2, { tint: ready ? GOLD : DARK });
+
+  screen.text(`L${state.level.number}`, 84, y, GOLD);
   const clock = formatSeconds(state.time);
-  screen.text(clock, SCREEN_WIDTH - 4 - clock.length * 4, HUD_TOP + 3, WHITE);
+  screen.text(clock, SCREEN_WIDTH - 3 - textWidth(clock), y, WHITE);
+  const score = String(state.score);
+  screen.text(score, 137 - textWidth(score), y, WHITE);
 }
 
-/** How the run ended, across the middle of the yard: the gate and the full stable stay in view above it. */
+/** A line of news in a box at the top of the screen. */
+function drawToast(screen: Screen, state: Roundup) {
+  const [toast] = state.toasts;
+  if (toast == null) return;
+  const width = textWidth(toast.text) + 8;
+  const left = Math.round((SCREEN_WIDTH - width) / 2);
+  screen.rect(left, 0, width, 10, INK);
+  screen.rect(left + 1, 0, width - 2, 9, WHITE);
+  screen.text(toast.text, SCREEN_WIDTH / 2, 2, INK, { align: "center" });
+}
+
+/** Arrows at the screen's edge for what it has scrolled away from: loose deer below, the gate above. */
+function drawMarks(screen: Screen, state: Roundup) {
+  if (state.mode !== "play") return;
+  const camera = Math.round(state.camera);
+  for (const deer of state.deer) {
+    if (deer.mode === "penned" || deer.y - camera < VIEW_HEIGHT + 6) continue;
+    screen.draw(MARK_DOWN, deer.x - 3, VIEW_HEIGHT - 7);
+  }
+  // The gate's posts are still in sight until the screen has scrolled this far.
+  if (camera > 24) screen.draw(MARK_UP, GATE.x - 3, 2);
+}
+
+const MEDAL_NAMES = { gold: "GOLD", silver: "SILVER", bronze: "BRONZE" } as const;
+
+/** How the level ended, across the middle of the screen: the gate and the full stable stay in view above it. */
 function drawOutcome(screen: Screen, state: Roundup, view: RoundupView) {
-  if (state.mode !== "won" || state.ended <= 0.7) return;
+  if (state.mode !== "cleared" || state.ended <= 0.7 || state.medal == null) return;
   const blink = Math.floor(state.ended * 2.5) % 2 === 0;
   const middle = SCREEN_WIDTH / 2;
-  const isBest = view.best == null || state.time < view.best;
-  drawPanel(screen, 62, 92, 46);
-  screen.text("ROUNDUP!", middle, 68, RED, { scale: 2, align: "center" });
-  screen.text(`TIME ${formatSeconds(state.time)}`, middle, 83, DARK, { align: "center" });
-  screen.text(isBest ? "NEW BEST!" : `BEST ${formatSeconds(view.best ?? state.time)}`, middle, 90, DARK, {
-    align: "center",
-  });
-  if (blink && view.prompt) screen.text(view.prompt, middle, 99, INK, { align: "center" });
+  drawPanel(screen, 57, 104, 56);
+  screen.text("ROUNDUP!", middle, 62, RED, { scale: 2, align: "center" });
+  screen.text(`LEVEL ${state.level.number} IN ${formatSeconds(state.time)}`, middle, 76, DARK, { align: "center" });
+  const prize = `${MEDAL_NAMES[state.medal]} MEDAL +${state.bonus}`;
+  const left = Math.round(middle - (textWidth(prize) + 10) / 2);
+  screen.draw(MEDAL[state.medal], left, 82);
+  screen.text(prize, left + 10, 85, INK);
+  const isBest = view.best != null && state.score > view.best;
+  screen.text(isBest ? `SCORE ${state.score} BEST!` : `SCORE ${state.score}`, middle, 94, DARK, { align: "center" });
+  if (blink && state.ended > CARD_SECONDS && view.action) {
+    screen.text(`${view.action} = NEXT YARD`, middle, 103, INK, { align: "center" });
+  }
 }
 
 export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = {}) {
-  drawGround(screen);
+  // The world, in its own positions, seen from wherever the screen has scrolled to.
+  screen.shift(0, -state.camera);
+  drawGround(screen, state.level);
 
   // Back to front, by where each thing's feet are: the stable's fence stands among them.
   type Drawable = { y: number; draw: () => void };
@@ -194,11 +254,11 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
     { y: FENCE_Y + 1, draw: () => drawStableFence(screen, state.gate) },
     { y: state.santa.y, draw: () => drawSanta(screen, state) },
     ...state.deer.map((deer) => ({ y: deer.y, draw: () => drawDeer(screen, deer) })),
-    ...OBSTACLES.map((obstacle) => ({
-      y: obstacle.y,
+    ...state.level.props.map((prop) => ({
+      y: prop.y,
       draw: () => {
-        drawShadow(screen, obstacle.x, obstacle.y, 12);
-        drawBody(screen, obstacle.kind === "tree" ? TREE : SNOWMAN, obstacle.x, obstacle.y + 1);
+        drawShadow(screen, prop.x, prop.y, 12);
+        drawBody(screen, prop.kind === "tree" ? TREE : SNOWMAN, prop.x, prop.y + 1);
       },
     })),
   ];
@@ -207,9 +267,13 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
   for (const item of scene) item.draw();
 
   drawRings(screen, state);
+  screen.shift(0, 0);
+
   drawSnowfall(screen, state.tick);
+  drawMarks(screen, state);
   drawHud(screen, state);
   drawOutcome(screen, state, view);
+  drawToast(screen, state);
 }
 
 /** The title card's picture: the name, and Santa facing three deer who have other plans. */

@@ -1,7 +1,7 @@
 import type { Note } from "./audio";
-import { MISSION_GAMES, type MissionGame, type MissionInput, type MissionRun } from "./game";
+import { MISSION_GAMES, type MissionGame, type MissionInput, type MissionMenuItem, type MissionRun } from "./game";
 import { SANTA_MISSION_COUNT, SANTA_MISSIONS, type SantaMissionId } from "./missions";
-import { createScreen, DARK, ICE, INK, RED, type Screen, SCREEN_WIDTH, SNOW, WHITE } from "./screen";
+import { createScreen, DARK, ICE, INK, RED, type Screen, SCREEN_WIDTH, SNOW, textWidth, WHITE } from "./screen";
 import { drawSnowfall, HUD_TOP } from "./stage";
 
 export type HandheldOptions = {
@@ -9,17 +9,18 @@ export type HandheldOptions = {
   mission: SantaMissionId;
   /** The page's query string in development, for playtest switches; leave out otherwise. */
   playtest?: URLSearchParams;
-  /** Where best times are kept. Left out, nothing is remembered. */
+  /** Where each mission's progress is kept. Left out, nothing is remembered. */
   storage?: Pick<Storage, "getItem" | "setItem">;
   seed?: () => number;
   play?(cue: readonly Note[]): void;
-  /** A run ended; `summary` says how, for screen readers. */
-  onOutcome?(outcome: "won" | "lost", summary: string): void;
+  /** News from the game for screen readers: a level cleared, a run over. */
+  onAnnounce?(text: string): void;
 };
 
 /**
- * The handheld itself, without a browser: a title card where a mission is picked, the run in play, pause, and an
- * instant restart. The page around it feeds it input sixty times a second and puts its screen on a canvas.
+ * The handheld itself, without a browser: a title card where a mission and a way to start it are picked, the run in
+ * play, pause, and an instant restart. The page around it feeds it input sixty times a second and puts its screen on a
+ * canvas.
  */
 export type Handheld = {
   screen: Screen;
@@ -31,14 +32,17 @@ export type Handheld = {
   outcome(): "won" | "lost" | undefined;
   /** The player is in the middle of a run: the page shouldn't scroll under their thumb, and a lost focus pauses. */
   isLive(): boolean;
-  /** The next action press starts a run, rather than doing something in one. */
+  /** The action button answers a card on screen (the title, a level cleared), so a tap anywhere counts as a press. */
   awaitsStart(): boolean;
+  /** The title's menu for the mission on screen, and which line of it is picked. */
+  menu(): readonly MissionMenuItem[];
+  picked(): number;
   paused(): boolean;
   setPaused(paused: boolean): void;
   /** Moves on one sixtieth of a second. */
   step(input: MissionInput): void;
   draw(): void;
-  /** Starts a fresh run of the mission on screen, at once, from wherever the handheld is. */
+  /** Starts the mission on screen at once, from wherever the handheld is: mid-run, it starts that run's level over. */
   restart(): void;
   /** The key codes the run in play offers a development playtest. */
   playtest(code: string): boolean;
@@ -46,7 +50,7 @@ export type Handheld = {
   inspect(): unknown;
 };
 
-const BEST_KEY = "santas-mission:best:";
+const SAVE_KEY = "santas-mission:save:";
 
 function randomSeed() {
   return (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) | 0;
@@ -57,51 +61,71 @@ export function createHandheld(options: HandheldOptions): Handheld {
   const games = new Map<SantaMissionId, MissionGame>();
   const gameFor = (id: SantaMissionId) => {
     let game = games.get(id);
-    if (game == null) games.set(id, (game = MISSION_GAMES[id]()));
+    if (game == null) {
+      const save = {
+        read() {
+          try {
+            return options.storage?.getItem(SAVE_KEY + id) ?? undefined;
+          } catch {
+            return undefined;
+          }
+        },
+        write(text: string) {
+          try {
+            options.storage?.setItem(SAVE_KEY + id, text);
+          } catch (error) {
+            console.error("Could not save the game's progress", error);
+          }
+        },
+      };
+      games.set(id, (game = MISSION_GAMES[id]({ save })));
+    }
     return game;
   };
 
   let slot = Math.max(1, SANTA_MISSIONS.findIndex(({ id }) => id === options.mission) + 1);
   let phase: "title" | "run" = "title";
   let run: MissionRun | undefined;
+  /** The menu line the run in play was started from, and the line picked on the title. */
+  let mode: string | undefined;
+  let picked = 0;
   let paused = false;
-  let reported = false;
   let tick = 0;
-  /** Which way the pad was leaning on the last step, so one push moves the mission picker one slot. */
-  let leaning = 0;
+  /** Which way the pad was leaning on the last step, so one push moves a picker one place. */
+  let leaning = { x: 0, y: 0 };
 
   const mission = () => SANTA_MISSIONS.find(({ number }) => number === slot);
-
-  const readBest = (id: SantaMissionId) => {
-    try {
-      const best = Number(options.storage?.getItem(BEST_KEY + id));
-      return Number.isFinite(best) && best > 0 ? best : undefined;
-    } catch {
-      return undefined;
-    }
+  const menu = () => {
+    const current = mission();
+    return current == null ? [] : gameFor(current.id).menu();
   };
-  const saveBest = (id: SantaMissionId, seconds: number) => {
-    try {
-      const best = readBest(id);
-      if (best == null || seconds < best) options.storage?.setItem(BEST_KEY + id, seconds.toFixed(2));
-    } catch (error) {
-      console.error("Could not save the best time", error);
-    }
-  };
-  /** The best time as it stood when the run started, so a new best can be told from the old one. */
-  let bestAtStart: number | undefined;
 
-  const restart = () => {
+  const start = (from: string, again: boolean) => {
     const current = mission();
     if (current == null) return;
-    bestAtStart = readBest(current.id);
+    mode = from;
     run = gameFor(current.id).start({
+      mode: from,
+      again,
       seed: options.seed?.() ?? randomSeed(),
       playtest: options.playtest ?? new URLSearchParams(),
     });
     phase = "run";
     paused = false;
-    reported = false;
+  };
+
+  const restart = () => {
+    const again = phase === "run" && mode != null;
+    const from = again ? mode : menu()[0]?.id;
+    if (from != null) start(from, again);
+  };
+
+  const toTitle = () => {
+    phase = "title";
+    run = undefined;
+    mode = undefined;
+    picked = 0;
+    paused = false;
   };
 
   const drawTitle = () => {
@@ -117,17 +141,20 @@ export function createHandheld(options: HandheldOptions): Handheld {
       screen.text("OPENS ON A LATER DAY", middle, 72, DARK, { align: "center" });
     } else {
       const game = gameFor(current.id);
+      const lines = game.menu();
       game.drawTitle(screen, tick);
-      if (blink) screen.text(`PRESS ${game.action} TO START`, middle, 118, INK, { align: "center" });
-      const best = readBest(current.id);
-      if (best != null)
-        screen.text(
-          `BEST ${Math.floor(best / 60)}:${String(Math.floor(best % 60)).padStart(2, "0")}`,
-          middle,
-          132,
-          DARK,
-          { align: "center" },
-        );
+      if (lines.length <= 1) {
+        if (blink) screen.text(`PRESS ${game.action} TO START`, middle, 118, INK, { align: "center" });
+      } else {
+        // A menu: up and down pick a line, and the picked one has the pointer.
+        const step = lines.length > 3 ? 7 : 8;
+        lines.forEach((line, index) => {
+          const y = (lines.length > 3 ? 112 : 114) + index * step;
+          const isPicked = index === picked;
+          screen.text(line.label, middle, y, isPicked ? INK : DARK, { align: "center" });
+          if (isPicked && blink) screen.text(">", middle - textWidth(line.label) / 2 - 7, y, RED);
+        });
+      }
     }
     screen.text("SANTA'S MISSION", middle, 6, DARK, { align: "center" });
     screen.text(`< MISSION ${slot} OF ${SANTA_MISSION_COUNT} >`, middle, 104, DARK, { align: "center" });
@@ -147,13 +174,15 @@ export function createHandheld(options: HandheldOptions): Handheld {
     phase: () => phase,
     mission: () => mission()?.id,
     slot: () => slot,
+    menu,
+    picked: () => picked,
     outcome: () => run?.outcome(),
-    isLive: () => phase === "run" && run?.outcome() == null,
-    awaitsStart: () => phase === "title" || run?.canRestart() === true,
+    isLive: () => phase === "run" && run != null && run.outcome() == null && !run.awaitsAction(),
+    awaitsStart: () => phase === "title" || run?.canRestart() === true || run?.awaitsAction() === true,
     paused: () => paused,
     setPaused(next) {
       // Only a run in play has anything to hold still.
-      paused = next && phase === "run" && run?.outcome() == null;
+      paused = next && phase === "run" && run != null && run.outcome() == null && !run.awaitsAction();
     },
     restart,
     inspect: () => run?.inspect?.(),
@@ -166,30 +195,34 @@ export function createHandheld(options: HandheldOptions): Handheld {
       if (paused) return;
       tick++;
       if (phase === "title") {
-        const lean = input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0;
-        if (lean !== 0 && lean !== leaning) slot = ((slot - 1 + lean + SANTA_MISSION_COUNT) % SANTA_MISSION_COUNT) + 1;
+        const lean = {
+          x: input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0,
+          y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0,
+        };
+        if (lean.x !== 0 && lean.x !== leaning.x) {
+          slot = ((slot - 1 + lean.x + SANTA_MISSION_COUNT) % SANTA_MISSION_COUNT) + 1;
+          picked = 0;
+        }
+        const lines = menu();
+        if (lean.y !== 0 && lean.y !== leaning.y && lines.length > 0) {
+          picked = (picked + lean.y + lines.length) % lines.length;
+        }
         leaning = lean;
-        if (input.action) restart();
+        const line = lines[Math.min(picked, lines.length - 1)];
+        if (input.action && line != null) start(line.id, false);
         return;
       }
       if (run == null) return;
       if (input.action && run.canRestart()) return restart();
-      for (const cue of run.step(input)) options.play?.(cue);
-      const outcome = run.outcome();
-      if (outcome != null && !reported) {
-        reported = true;
-        const current = mission();
-        if (outcome === "won" && current != null) saveBest(current.id, run.seconds());
-        options.onOutcome?.(outcome, run.summary());
-      }
+      // With a card up, the second button goes back to the title: the game's progress is already kept.
+      if (input.second && (run.canRestart() || run.awaitsAction())) return toTitle();
+      const report = run.step(input);
+      for (const cue of report.cues) options.play?.(cue);
+      if (report.say != null) options.onAnnounce?.(report.say);
     },
     draw() {
       if (phase === "title" || run == null) return drawTitle();
-      const game = mission();
-      run.draw(screen, {
-        best: bestAtStart,
-        prompt: game == null ? undefined : `${gameFor(game.id).action} = AGAIN`,
-      });
+      run.draw(screen);
       if (paused) drawPaused();
     },
   };

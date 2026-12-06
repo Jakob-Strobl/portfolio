@@ -3,10 +3,10 @@
  * stepped frame by frame with an autopilot at the pad, and every frame goes to ffmpeg as it is drawn. Every take has
  * the same camera, sixty frames a second and no dropped frames; the same seed gives the same take again.
  *
- *   bun scripts/capture-reindeer-roundup.ts clean  OUT.mp4 [--seed 41] [--scale 6]
- *   bun scripts/capture-reindeer-roundup.ts cookie OUT.mp4 [--seed 41] [--scale 6]
+ *   bun scripts/capture-reindeer-roundup.ts clean  OUT.mp4 [--seed 41] [--level 1] [--scale 6]
+ *   bun scripts/capture-reindeer-roundup.ts cookie OUT.mp4 [--seed 41] [--level 1] [--scale 6]
  *
- * `clean` is a full herding run to the win, the bell used once or twice out in the yard, and no cookies. `cookie`
+ * `clean` is one level herded to a full stable, the bell used once or twice out in the yard, and no cookies. `cookie`
  * opens on a run nearly won, two deer in and the third by the gate: a cookie lands at Santa's feet, he eats it, and
  * the belch empties the stable; then the autopilot takes the pad and rounds them all up again. There is no sound: the
  * game's speaker only exists in a browser.
@@ -31,7 +31,9 @@ const flag = (name: string, fallback: number) => {
   return index < 0 ? fallback : Number(flags[index + 1]);
 };
 if ((take !== "clean" && take !== "cookie") || out == null) {
-  console.error("usage: bun scripts/capture-reindeer-roundup.ts clean|cookie OUT.mp4 [--seed 41] [--scale 6]");
+  console.error(
+    "usage: bun scripts/capture-reindeer-roundup.ts clean|cookie OUT.mp4 [--seed 41] [--level 1] [--scale 6]",
+  );
   process.exit(1);
 }
 const seed = flag("seed", 41);
@@ -76,7 +78,7 @@ const frame = Buffer.alloc(SCREEN_WIDTH * SCREEN_HEIGHT * 3);
 let frames = 0;
 
 async function film(state: Roundup) {
-  drawRoundup(screen, state, { prompt: "BELL = AGAIN" });
+  drawRoundup(screen, state, { action: "BELL" });
   for (let index = 0; index < screen.pixels.length; index++) {
     const [red, green, blue] = SCREEN_PALETTE[screen.pixels[index]];
     frame[index * 3] = red;
@@ -88,7 +90,10 @@ async function film(state: Roundup) {
   if (!encoder.stdin.write(frame)) await new Promise((resolve) => encoder.stdin.once("drain", resolve));
 }
 
-const state = createRoundup(take === "cookie" ? { seed, cookie: "always", stage: "gate" } : { seed, cookie: "never" });
+const level = flag("level", 1);
+const state = createRoundup(
+  take === "cookie" ? { seed, level, cookie: "always", stage: "gate" } : { seed, level, cookie: "never" },
+);
 for (let step = 0; step < LEAD_IN_SECONDS * FRAMES_PER_SECOND; step++) await film(state);
 
 while (state.mode === "play" && state.tick < LIMIT_SECONDS * FRAMES_PER_SECOND) {
@@ -109,11 +114,11 @@ if (code !== 0) {
   process.exit(1);
 }
 console.log(
-  `${out}: ${take} take, seed ${seed}, ${state.mode} after ${state.time.toFixed(1)}s of herding, ` +
+  `${out}: ${take} take, seed ${seed}, level ${state.level.number} ${state.mode} after ${state.time.toFixed(1)}s, ` +
     `${state.eaten} cookies eaten, ${state.escapes} escapes, ` +
     `${(frames / FRAMES_PER_SECOND).toFixed(1)}s at ${SCREEN_WIDTH * scale}x${SCREEN_HEIGHT * scale}`,
 );
-if (state.mode !== "won") {
-  console.error("This seed's run never reached the win: try another --seed.");
+if (state.mode !== "cleared") {
+  console.error("This seed's run never filled the stable: try another --seed.");
   process.exit(1);
 }

@@ -1,6 +1,8 @@
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { drawRoundup } from "../../src/games/santa/reindeer-roundup/render";
+import { herdSize, inYard, makeLevel, MAX_HERD, VIEW_HEIGHT } from "../../src/games/santa/reindeer-roundup/level";
 import {
+  CARD_SECONDS,
   COOKIE_TIMING,
   countPenned,
   createRoundup,
@@ -10,12 +12,12 @@ import {
   type Roundup,
   type RoundupEvent,
   type RoundupInput,
+  SCORING,
   STABLE,
   STALLS,
   stepRoundup,
   throwCookie,
   TUNING,
-  YARD,
 } from "../../src/games/santa/reindeer-roundup/sim";
 import { createScreen, SCREEN_HEIGHT, SCREEN_PALETTE, SCREEN_WIDTH } from "../../src/games/santa/screen";
 
@@ -38,7 +40,7 @@ function play(
 
 const names = (events: { event: RoundupEvent }[]) => events.map(({ event }) => event);
 const still = () => NO_INPUT;
-const isOver = (state: Roundup) => state.mode === "won";
+const isOver = (state: Roundup) => state.mode === "cleared";
 const gapTo = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Puts a deer in the stable, as if it had just been walked in. */
@@ -92,9 +94,9 @@ describe("Reindeer Roundup herding", () => {
         const state = createRoundup({ seed, cookie: "never" });
         const events = play(state, (run) => herd(run, { bell }), isOver);
 
-        expect(state.mode, `seed ${seed}, bell ${bell}`).toBe("won");
+        expect(state.mode, `seed ${seed}, bell ${bell}`).toBe("cleared");
         expect(countPenned(state)).toBe(3);
-        expect(names(events).filter((event) => event === "won")).toHaveLength(1);
+        expect(names(events).filter((event) => event === "cleared")).toHaveLength(1);
         expect(state.time).toBeLessThan(90);
       }
     }
@@ -116,11 +118,13 @@ describe("Reindeer Roundup herding", () => {
   it("keeps Santa in the yard and out of the stable", () => {
     const state = createRoundup({ seed: 4, cookie: "never" });
     for (let step = 0; step < 5 * SECOND; step++) stepRoundup(state, { x: 0, y: -1, bell: false });
-    expect(state.santa.y).toBeGreaterThanOrEqual(YARD.top);
-    expect(state.santa.y).toBeLessThan(YARD.top + 1);
+    const { yard } = state.level;
+    expect(state.santa.y).toBeGreaterThanOrEqual(yard.top);
+    expect(state.santa.y).toBeLessThan(yard.top + 1);
     for (let step = 0; step < 5 * SECOND; step++) stepRoundup(state, { x: -1, y: 1, bell: false });
-    expect(state.santa.x).toBeGreaterThanOrEqual(YARD.left);
-    expect(state.santa.y).toBeLessThanOrEqual(YARD.bottom);
+    expect(state.santa.x).toBeGreaterThanOrEqual(yard.left);
+    expect(state.santa.x).toBeLessThan(yard.left + 1);
+    expect(state.santa.y).toBeLessThanOrEqual(yard.bottom);
   });
 
   it("replays the same run from the same seed and inputs", () => {
@@ -132,6 +136,110 @@ describe("Reindeer Roundup herding", () => {
 
     expect(run(9)).toBe(run(9));
     expect(run(9)).not.toBe(run(10));
+  });
+});
+
+describe("Reindeer Roundup levels", () => {
+  it("clears a level with a medal for the time, and opens the next yard on the bell, score and all", () => {
+    const state = createRoundup({ seed: 5, cookie: "never" });
+    expect(state.level.number).toBe(1);
+    const events = play(state, (run) => herd(run, { bell: true }), isOver);
+    expect(names(events)).toContain("cleared");
+    expect(state.cleared).toBe(1);
+
+    const { par } = state.level;
+    const medal = state.time <= par.gold ? "gold" : state.time <= par.silver ? "silver" : "bronze";
+    expect(state.medal).toBe(medal);
+    expect(state.bonus).toBe(SCORING.medal[medal] + SCORING.second * Math.max(0, Math.floor(par.silver - state.time)));
+    expect(state.score).toBe(3 * SCORING.deer + state.bonus);
+    const score = state.score;
+
+    // The card has to be seen before the bell moves on.
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.mode).toBe("cleared");
+    for (let step = 0; step < CARD_SECONDS * SECOND + 1; step++) stepRoundup(state);
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.events).toContain("next");
+    expect(state.mode).toBe("play");
+    expect(state.level.number).toBe(2);
+    expect(state.score).toBe(score);
+    expect(state.time).toBe(0);
+    expect(countPenned(state)).toBe(0);
+    expect(state.toasts.at(-1)?.text).toBe("LEVEL 2");
+  });
+
+  it("pays for a deer once: one that gets out and is walked back in earns nothing more", () => {
+    const state = createRoundup({ seed: 8, cookie: "never" });
+    play(
+      state,
+      (run) => herd(run),
+      (run) => countPenned(run) === 1,
+    );
+    expect(state.score).toBe(SCORING.deer);
+    Object.assign(state.santa, { x: GATE_MOUTH.x, y: GATE_MOUTH.y + 20 });
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.escapes).toBe(1);
+    play(
+      state,
+      (run) => herd(run),
+      (run) => countPenned(run) === 1,
+    );
+    expect(state.score).toBe(SCORING.deer);
+  });
+
+  it("lays out the same yards for the same run, different ones for another, and a longer yard and a bigger herd later on", () => {
+    expect(makeLevel(7, 4)).toEqual(makeLevel(7, 4));
+    expect(makeLevel(7, 4)).not.toEqual(makeLevel(8, 4));
+    expect(makeLevel(7, 4)).not.toEqual(makeLevel(7, 5));
+    // The first yard is the same shape for everyone.
+    expect(makeLevel(1, 1).props).toEqual(makeLevel(2, 1).props);
+
+    expect(herdSize(1)).toBe(3);
+    expect(herdSize(3)).toBe(4);
+    expect(herdSize(40)).toBe(MAX_HERD);
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const number of [1, 2, 5, 9, 14]) {
+        const level = makeLevel(seed, number);
+        expect(level.starts).toHaveLength(herdSize(number));
+        expect(level.yard.bottom).toBeGreaterThanOrEqual(makeLevel(seed, Math.max(1, number - 1)).yard.bottom);
+        expect(level.par.gold).toBeLessThan(level.par.silver);
+        for (const spot of [...level.starts, ...level.props]) {
+          expect(inYard(level, spot.x, spot.y), `seed ${seed} level ${number}`).toBe(true);
+        }
+        // Nothing stands in the lane up to the gate.
+        for (const prop of level.props) expect(Math.abs(prop.x - GATE_MOUTH.x) < 20 && prop.y < 80).toBe(false);
+      }
+    }
+  });
+
+  it("is herded level after level by the autopilot, on every seed tried", () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const state = createRoundup({ seed, cookie: "never" });
+      play(
+        state,
+        (run) => herd(run, { bell: true, onward: true }),
+        (run) => run.cleared === 6,
+        600,
+      );
+      expect(state.cleared, `seed ${seed}`).toBe(6);
+      expect(state.level.number).toBe(6);
+      expect(state.deer).toHaveLength(herdSize(6));
+    }
+  });
+
+  it("scrolls the screen down a long yard after Santa, and back up to the stable once it is full", () => {
+    const state = createRoundup({ seed: 3, cookie: "never" });
+    expect(state.camera).toBe(0);
+    for (let step = 0; step < 6 * SECOND; step++) stepRoundup(state, { x: 0, y: 1, bell: false });
+    const lowest = state.level.yard.bottom + 7 - VIEW_HEIGHT;
+    expect(lowest).toBeGreaterThan(10);
+    expect(state.camera).toBe(lowest);
+    // Santa is on screen wherever he stands.
+    expect(state.santa.y - state.camera).toBeLessThan(VIEW_HEIGHT);
+
+    play(state, (run) => herd(run), isOver);
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
+    expect(state.camera).toBe(0);
   });
 });
 
@@ -194,7 +302,7 @@ describe("Reindeer Roundup bell", () => {
     // Both are back out in the yard, loose again.
     for (const deer of state.deer.slice(0, 2)) {
       expect(deer.mode).toBe("free");
-      expect(deer.y).toBeGreaterThan(YARD.top + 20);
+      expect(deer.y).toBeGreaterThan(state.level.yard.top + 20);
     }
     expect(state.mode).toBe("play");
   });
@@ -237,10 +345,11 @@ describe("Reindeer Roundup cookie", () => {
 
       // It lands in the open yard, not on top of him and not in the gateway.
       const [cookie] = state.cookies;
-      expect(cookie.x).toBeGreaterThan(YARD.left);
-      expect(cookie.x).toBeLessThan(YARD.right);
-      expect(cookie.y).toBeGreaterThan(YARD.top + 10);
-      expect(cookie.y).toBeLessThan(YARD.bottom);
+      const { yard } = state.level;
+      expect(cookie.x).toBeGreaterThan(yard.left);
+      expect(cookie.x).toBeLessThan(yard.right);
+      expect(cookie.y).toBeGreaterThan(yard.top + 10);
+      expect(cookie.y).toBeLessThan(yard.bottom);
       expect(gapTo(cookie, state.santa)).toBeGreaterThan(TUNING.cookieLure);
       expect(state.santa.pose).toBe("walk");
     }
@@ -256,7 +365,10 @@ describe("Reindeer Roundup cookie", () => {
     const [cookie] = state.cookies;
     const spot = { x: cookie.x, y: cookie.y };
 
-    Object.assign(state.santa, { x: cookie.x, y: cookie.y + TUNING.cookieLure + 3 });
+    // From whichever side has the room: up the yard of it, or down.
+    const { yard } = state.level;
+    const side = cookie.y > (yard.top + yard.bottom) / 2 ? -1 : 1;
+    Object.assign(state.santa, { x: cookie.x, y: cookie.y + side * (TUNING.cookieLure + 3) });
     for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
     expect(cookie.phase).toBe("rest");
     expect({ x: cookie.x, y: cookie.y }).toEqual(spot);
@@ -264,7 +376,7 @@ describe("Reindeer Roundup cookie", () => {
 
     // One step closer than that.
     for (let step = 0; step < SECOND && findSnack(state) == null; step++)
-      stepRoundup(state, { x: 0, y: -1, bell: false });
+      stepRoundup(state, { x: 0, y: -side, bell: false });
     expect(findSnack(state)).toBe(cookie);
     expect(state.santa.pose).toBe("spot");
     expect(state.events).toContain("spot");
@@ -320,10 +432,10 @@ describe("Reindeer Roundup cookie", () => {
       for (let step = 0; step < 4 * SECOND; step++) {
         stepRoundup(state);
         for (const deer of state.deer) {
-          expect(deer.x).toBeGreaterThanOrEqual(YARD.left);
-          expect(deer.x).toBeLessThanOrEqual(YARD.right);
+          expect(deer.x).toBeGreaterThanOrEqual(state.level.yard.left);
+          expect(deer.x).toBeLessThanOrEqual(state.level.yard.right);
           expect(deer.y).toBeGreaterThanOrEqual(STABLE.top);
-          expect(deer.y).toBeLessThanOrEqual(YARD.bottom);
+          expect(deer.y).toBeLessThanOrEqual(state.level.yard.bottom);
         }
       }
       expect(state.mode).toBe("play");
@@ -379,7 +491,7 @@ describe("Reindeer Roundup cookie", () => {
   it("keeps coming while the run drags on, with never more than a few lying about", () => {
     const state = createRoundup({ seed: 9 });
     // Parked in a corner, where nothing lands.
-    Object.assign(state.santa, { x: YARD.left, y: YARD.top });
+    Object.assign(state.santa, { x: state.level.yard.left, y: state.level.yard.top });
     let most = 0;
     for (let step = 0; step < 90 * SECOND; step++) {
       stepRoundup(state);
@@ -408,7 +520,7 @@ describe("Reindeer Roundup cookie", () => {
     for (let seed = 1; seed <= 8; seed++) {
       const state = createRoundup({ seed });
       play(state, (run) => herd(run), isOver, 180);
-      expect(state.mode, `seed ${seed}`).toBe("won");
+      expect(state.mode, `seed ${seed}`).toBe("cleared");
     }
   });
 });
@@ -422,9 +534,9 @@ describe("Reindeer Roundup picture", () => {
     ]) {
       for (let step = 0; step < 60 * SECOND && !(isOver(state) && state.ended > 2); step++) {
         stepRoundup(state, state.eaten === 0 && state.rigged ? NO_INPUT : herd(state, { bell: true }));
-        if (step % 7 === 0) drawRoundup(screen, state, { best: 30, prompt: "BELL = AGAIN" });
+        if (step % 7 === 0) drawRoundup(screen, state, { best: 30, action: "BELL" });
       }
-      drawRoundup(screen, state, { prompt: "BELL = AGAIN" });
+      drawRoundup(screen, state, { action: "BELL" });
       expect(screen.pixels).toHaveLength(SCREEN_WIDTH * SCREEN_HEIGHT);
       expect(Math.max(...screen.pixels)).toBeLessThan(SCREEN_PALETTE.length);
     }
@@ -441,7 +553,7 @@ describe("Reindeer Roundup picture", () => {
     state.ended = 0;
     drawRoundup(without, state);
     state.ended = ended;
-    drawRoundup(withPanel, state, { prompt: "BELL = AGAIN" });
+    drawRoundup(withPanel, state, { action: "BELL" });
 
     // The stable, its fence and its shut gate are untouched by the panel.
     const gateRows = SCREEN_WIDTH * (GATE_MOUTH.y + 10);

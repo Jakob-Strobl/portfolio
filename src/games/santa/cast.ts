@@ -209,3 +209,17 @@ export const SWEAT = sprite([".k.", ".k.", "kik", "kik", ".k."]);
 /** Small marks for a status strip, drawn in one colour with `tint`. */
 export const BELL_ICON = sprite(["..k..", ".kkk.", ".kkk.", "kkkkk", "..k.."]);
 export const DEER_ICON = sprite(["k.k.k.k", ".kk.kk.", "..kkk..", "..kkk..", "...k..."]);
+
+/** A medal on its ribbon, in each of the three metals. */
+function medal(metal: string) {
+  return sprite(
+    [".rr.rr.", ".rr.rr.", "..r.r..", "..kkk..", ".kXXXk.", "kXXwXXk", "kXXXXXk", ".kXXXk.", "..kkk.."].map((row) =>
+      row.replaceAll("X", metal),
+    ),
+  );
+}
+export const MEDAL = { gold: medal("y"), silver: medal("i"), bronze: medal("b") };
+
+/** Points down the yard at a deer the screen has scrolled away from; flipped by hand to point up at the gate. */
+export const MARK_DOWN = sprite(["kkkkkkk", "krrrrrk", ".krrrk.", "..krk..", "...k..."]);
+export const MARK_UP = sprite(["...k...", "..kyk..", ".kyyyk.", "kyyyyyk", "kkkkkkk"]);

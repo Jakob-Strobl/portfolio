@@ -22,14 +22,23 @@ const SNOW_MARKS = Array.from({ length: 46 }, (_, index) => ({
   dint: index % 3 === 1,
 }));
 
-/** Marks across the ground from `top` down to the status strip. Clear the screen to `SNOW` first. */
-export function drawSnowMarks(screen: Screen, top = 0) {
-  for (const mark of SNOW_MARKS) {
-    if (mark.y < top) continue;
-    screen.set(mark.x, mark.y, mark.dint ? ICE : LIGHT);
-    if (mark.tuft) {
-      screen.set(mark.x + 1, mark.y - 1, LIGHT);
-      screen.set(mark.x + 2, mark.y, LIGHT);
+/** How far down the scatter runs before it repeats. */
+const SNOW_MARKS_HEIGHT = 131;
+
+/**
+ * Marks across the ground from `top` down to `bottom`, the status strip unless the ground runs on below it. Clear the
+ * screen to `SNOW` first.
+ */
+export function drawSnowMarks(screen: Screen, top = 0, bottom = HUD_TOP) {
+  for (let offset = 0; offset < bottom; offset += SNOW_MARKS_HEIGHT) {
+    for (const mark of SNOW_MARKS) {
+      const y = mark.y + offset;
+      if (y < top || y >= bottom) continue;
+      screen.set(mark.x, y, mark.dint ? ICE : LIGHT);
+      if (mark.tuft) {
+        screen.set(mark.x + 1, y - 1, LIGHT);
+        screen.set(mark.x + 2, y, LIGHT);
+      }
     }
   }
 }

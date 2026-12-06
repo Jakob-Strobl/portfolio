@@ -1,10 +1,11 @@
 import type { Note } from "../audio";
-import type { MissionGame } from "../game";
-
+import type { MissionContext, MissionGame } from "../game";
 import { formatSeconds } from "../stage";
 
 import { drawRoundup, drawRoundupTitle } from "./render";
+import { betterMedal, readSave, type RoundupSave } from "./save";
 import {
+  CARD_SECONDS,
   type CookiePlan,
   createRoundup,
   type RoundupEvent,
@@ -48,7 +49,11 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
   ],
   spooked: [{ pitch: 880, slideTo: 392, at: 0, seconds: 0.2 }],
   dash: [{ pitch: 587, slideTo: 880, at: 0, seconds: 0.1, volume: 0.7 }],
-  won: JINGLE,
+  cleared: JINGLE,
+  next: [
+    { pitch: 523, at: 0, seconds: 0.07 },
+    { pitch: 784, at: 0.07, seconds: 0.12 },
+  ],
   cookie: [{ pitch: 1245, slideTo: 466, at: 0, seconds: 0.55, volume: 0.6, wave: "triangle" }],
   land: [{ pitch: 196, slideTo: 147, at: 0, seconds: 0.06, volume: 0.6, wave: "triangle" }],
   spot: [
@@ -76,23 +81,74 @@ function readPlaytest(playtest: URLSearchParams): Pick<RoundupOptions, "cookie" 
   return { cookie: plan, stage: playtest.get("stage") === "gate" ? "gate" : "start" };
 }
 
-export function createReindeerRoundup(): MissionGame {
+export function createReindeerRoundup(context: MissionContext): MissionGame {
+  const load = () => readSave(context.save.read());
+  const keep = (save: RoundupSave) => context.save.write(JSON.stringify(save));
+
   return {
     action: "BELL",
     drawTitle: drawRoundupTitle,
-    start({ seed, playtest }) {
-      const state = createRoundup({ seed, ...readPlaytest(playtest) });
+    menu() {
+      const save = load();
+      // Someone part way through a run picks it up where they left it, or starts over from the first yard.
+      if (save.level <= 1) return [{ id: "new", label: "START" }];
+      return [
+        { id: "continue", label: `CONTINUE LEVEL ${save.level}` },
+        { id: "new", label: "NEW GAME" },
+      ];
+    },
+    start({ mode, again, seed, playtest }) {
+      const save = load();
+      if ((mode === "new" && !again) || save.seed == null) {
+        // A new run: a new seed, and so new yards. A run picked up again keeps the yards it had.
+        save.seed = seed;
+        save.level = 1;
+        save.score = 0;
+      }
+      // A playtest may ask for a seed and a level of its own; nothing it does is kept.
+      const rehearsal = playtest.has("seed") || playtest.has("level");
+      const level = playtest.has("level") ? Number(playtest.get("level")) || 1 : save.level;
+      const state = createRoundup({
+        seed: playtest.has("seed") ? seed : save.seed,
+        level,
+        score: rehearsal ? 0 : save.score,
+        ...readPlaytest(playtest),
+      });
+      const bestBefore = save.best;
+      const remember = (change: (save: RoundupSave) => void) => {
+        if (rehearsal) return;
+        const current = load();
+        change(current);
+        keep(current);
+      };
+      remember((current) => Object.assign(current, { seed: save.seed, level: save.level, score: save.score }));
 
       return {
         step(input) {
           stepRoundup(state, { x: input.x, y: input.y, bell: input.action });
-          return state.events.map((event) => SOUNDS[event]);
+          let say: string | undefined;
+          if (state.events.includes("cleared") && state.medal != null) {
+            const { number } = state.level;
+            const medal = state.medal;
+            // The next visit picks up on the next yard, with this score.
+            remember((current) => {
+              current.level = number + 1;
+              current.score = state.score;
+              current.furthest = Math.max(current.furthest, number + 1);
+              current.best = Math.max(current.best, state.score);
+              current.medals[number] = betterMedal(current.medals[number], medal);
+            });
+            say =
+              `Level ${number} cleared in ${formatSeconds(state.time)}: a ${medal} medal. ` +
+              `Score ${state.score}. Press the bell for the next yard.`;
+          }
+          return { cues: state.events.map((event) => SOUNDS[event]), say };
         },
-        draw: (screen, view) => drawRoundup(screen, state, view),
-        outcome: () => (state.mode === "won" ? "won" : undefined),
-        canRestart: () => state.ended > 0.9,
-        seconds: () => state.time,
-        summary: () => `All three reindeer are in the stable. Time ${formatSeconds(state.time)}.`,
+        draw: (screen) => drawRoundup(screen, state, { best: bestBefore, action: "BELL" }),
+        // The yards go on for as long as the player does.
+        outcome: () => undefined,
+        awaitsAction: () => state.mode === "cleared" && state.ended > CARD_SECONDS,
+        canRestart: () => false,
         inspect: () => state,
         playtest: {
           // C for cookie: one lands at Santa's feet, wherever he is.

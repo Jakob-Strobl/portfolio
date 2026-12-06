@@ -14,40 +14,53 @@ export type MissionInput = {
   second: boolean;
 };
 
-export type MissionView = {
-  /** The best score on this device, if there is one. */
-  best?: number;
-  /** What the action button does once the run is over, e.g. "BELL = AGAIN". */
-  prompt?: string;
+/** What one step of a mission made. */
+export type MissionReport = {
+  /** The sounds of the step. */
+  cues: readonly (readonly Note[])[];
+  /** News worth saying aloud to someone who can't see the screen: a level cleared, a run over. */
+  say?: string;
 };
 
-/** One go at a mission, from its first step to its win or loss. */
+/** One go at a mission, from its first step until the player leaves it or loses. */
 export type MissionRun = {
-  /** Moves the mission on a sixtieth of a second, and returns the sounds that step made. */
-  step(input: MissionInput): readonly (readonly Note[])[];
-  draw(screen: Screen, view: MissionView): void;
+  /** Moves the mission on a sixtieth of a second. */
+  step(input: MissionInput): MissionReport;
+  draw(screen: Screen): void;
+  /** Set once the run is over for good. A mission that goes on level after level stays undecided. */
   outcome(): "won" | "lost" | undefined;
+  /** A card is up that the action button answers, so a tap anywhere on the screen should count as a press. */
+  awaitsAction(): boolean;
   /** The run is over and has shown how it ended: the action button may start another. */
   canRestart(): boolean;
-  /** The run's score in seconds; lower is better. */
-  seconds(): number;
-  /** A sentence for screen readers once the run is over. */
-  summary(): string;
   /** Extra buttons for a development playtest, by key code, e.g. `KeyC`. */
   playtest?: Record<string, () => void>;
   /** The run's own state, for playtest tools to read. */
   inspect?(): unknown;
 };
 
+/** A line of a mission's menu on the title card: a way to start it. */
+export type MissionMenuItem = { id: string; label: string };
+
+/** What a mission is given to remember things with: one piece of text, kept on the device. */
+export type MissionContext = {
+  save: { read(): string | undefined; write(text: string): void };
+};
+
 export type MissionGame = {
   /** What the action button is called in this mission, in capitals for the handheld's screen. */
   action: string;
   drawTitle(screen: Screen, tick: number): void;
-  /** Starts a run. `playtest` carries the page's query string in development, and is empty otherwise. */
-  start(options: { seed: number; playtest: URLSearchParams }): MissionRun;
+  /** The ways to start, top to bottom, as things stand now. The first is what a plain press starts. */
+  menu(): readonly MissionMenuItem[];
+  /**
+   * Starts a run from a line of the menu. `again` restarts the run in play rather than choosing afresh. `playtest`
+   * carries the page's query string in development, and is empty otherwise.
+   */
+  start(options: { mode: string; again: boolean; seed: number; playtest: URLSearchParams }): MissionRun;
 };
 
 /** Every playable mission's game. The handheld loads this file only once someone is about to play. */
-export const MISSION_GAMES: Record<SantaMissionId, () => MissionGame> = {
+export const MISSION_GAMES: Record<SantaMissionId, (context: MissionContext) => MissionGame> = {
   "reindeer-roundup": createReindeerRoundup,
 };
