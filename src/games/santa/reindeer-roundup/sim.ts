@@ -323,6 +323,12 @@ export type RoundupOptions = {
   carrots?: number;
   milk?: boolean;
   lights?: number;
+  /**
+   * Where the run's luck stood as the level began, and what Santa had in hand, for a level played straight on from
+   * the one before it, which carries both over. Left out, the luck starts from the seed and he holds the bell.
+   */
+  luck?: number;
+  tool?: Roundup["tool"];
   /** What this device has already done: the achievements earned, and the kinds of deer in its herd book. */
   feats?: readonly string[];
   book?: readonly string[];
@@ -543,15 +549,21 @@ export function createRoundup(options: RoundupOptions): Roundup {
   const plan = options.cookie ?? "luck";
   const run = options.seed | 0;
   const start = Math.max(1, Math.floor(options.level ?? 1));
+  const pocket = {
+    carrots: clamp(Math.floor(options.carrots ?? 0), 0, TUNING.carrotMax),
+    milk: options.milk === true,
+    lights: clamp(Math.floor(options.lights ?? 0), 0, TUNING.lightsMax),
+  };
+  // He can only have in hand what is in his pocket.
+  const held =
+    (options.tool === "carrot" && pocket.carrots > 0) || (options.tool === "lights" && pocket.lights > 0)
+      ? options.tool
+      : "bell";
   const state: Roundup = {
     mode: "play",
     hearts: clamp(Math.floor(options.hearts ?? TUNING.hearts), 1, Math.max(TUNING.hearts, options.hearts ?? 0)),
-    pocket: {
-      carrots: clamp(Math.floor(options.carrots ?? 0), 0, TUNING.carrotMax),
-      milk: options.milk === true,
-      lights: clamp(Math.floor(options.lights ?? 0), 0, TUNING.lightsMax),
-    },
-    tool: "bell",
+    pocket,
+    tool: held,
     pickups: [],
     baits: [],
     imprints: [],
@@ -603,7 +615,7 @@ export function createRoundup(options: RoundupOptions): Roundup {
     escapes: 0,
     gates: [],
     events: [],
-    seed: run,
+    seed: options.luck == null ? run : options.luck | 0,
   };
   enterLevel(state, start);
   if (options.stage === "gate") {
