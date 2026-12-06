@@ -82,6 +82,8 @@ export type RoundupView = {
   best?: number;
   /** What the bell is called on the handheld, for "BELL = NEXT YARD". */
   action?: string;
+  /** What a lost run goes back to on the bell, if not the level it was lost on: e.g. `THE DAILY YARD`. */
+  retry?: string;
 };
 
 const STRAW = Array.from({ length: 30 }, (_, index) => ({
@@ -483,7 +485,8 @@ function drawOutcome(screen: Screen, state: Roundup, view: RoundupView) {
     screen.text(`OUT OF HEARTS ON LEVEL ${number}`, middle, 77, DARK, { align: "center" });
     screen.text(isBest ? `SCORE ${state.score} BEST!` : `SCORE ${state.score}`, middle, 86, DARK, { align: "center" });
     if (blink && state.ended > CARD_SECONDS && view.action) {
-      screen.text(`${view.action} = TRY LEVEL ${number} AGAIN`, middle, 100, INK, { align: "center" });
+      const retry = view.retry ?? `LEVEL ${number}`;
+      screen.text(`${view.action} = TRY ${retry} AGAIN`, middle, 100, INK, { align: "center" });
     }
     return;
   }

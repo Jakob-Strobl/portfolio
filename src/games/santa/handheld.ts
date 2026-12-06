@@ -12,6 +12,8 @@ export type HandheldOptions = {
   /** Where each mission's progress is kept. Left out, nothing is remembered. */
   storage?: Pick<Storage, "getItem" | "setItem">;
   seed?: () => number;
+  /** Today's date in UTC, as `2026-12-05`. Left out, the clock is asked. */
+  today?: () => string;
   play?(cue: readonly Note[]): void;
   /** News from the game for screen readers: a level cleared, a run over. */
   onAnnounce?(text: string): void;
@@ -82,7 +84,8 @@ export function createHandheld(options: HandheldOptions): Handheld {
           }
         },
       };
-      games.set(id, (game = MISSION_GAMES[id]({ save })));
+      const today = options.today ?? (() => new Date().toISOString().slice(0, 10));
+      games.set(id, (game = MISSION_GAMES[id]({ save, today })));
     }
     return game;
   };

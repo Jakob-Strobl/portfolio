@@ -1,6 +1,7 @@
 import { createHandheld, type HandheldOptions } from "../../src/games/santa/handheld";
 import { SANTA_MISSION_COUNT, SANTA_MISSIONS } from "../../src/games/santa/missions";
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
+import { dailySeed } from "../../src/games/santa/reindeer-roundup/mission";
 import {
   createRoundup,
   NO_INPUT,
@@ -151,6 +152,7 @@ describe("Santa handheld", () => {
     expect(game.menu()).toEqual([
       { id: "continue", label: "CONTINUE LEVEL 4" },
       { id: "new", label: "NEW GAME" },
+      { id: "daily", label: "DAILY YARD" },
       { id: "records", label: "RECORDS", page: true },
     ]);
     game.draw();
@@ -185,12 +187,14 @@ describe("Santa handheld", () => {
     const storage = memoryStorage();
     storage.setItem(SAVE, JSON.stringify({ level: 1, best: 800, furthest: 3, feats: ["roundup"], herd: ["plain"] }));
     const game = handheld({ storage });
-    expect(game.menu().map(({ id }) => id)).toEqual(["new", "records"]);
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
 
-    // Down to the second line, and in.
-    game.step({ ...IDLE, y: 1 });
-    game.step(IDLE);
-    expect(game.picked()).toBe(1);
+    // Down to the last line, and in.
+    for (let line = 0; line < 2; line++) {
+      game.step({ ...IDLE, y: 1 });
+      game.step(IDLE);
+    }
+    expect(game.picked()).toBe(2);
     game.step(PRESS);
     expect(game.page()).toBe("records");
     expect(game.phase()).toBe("title");
@@ -214,9 +218,9 @@ describe("Santa handheld", () => {
 
     game.step({ ...IDLE, second: true });
     expect(game.page()).toBeUndefined();
-    expect(game.picked()).toBe(1);
-    // Up to START again, and the game begins.
-    game.step({ ...IDLE, y: -1 });
+    expect(game.picked()).toBe(2);
+    // Round to START again, and the game begins.
+    game.step({ ...IDLE, y: 1 });
     game.step(PRESS);
     expect(game.phase()).toBe("run");
   });
@@ -232,9 +236,78 @@ describe("Santa handheld", () => {
     expect(JSON.parse(storage.items.get(SAVE)!).feats).toEqual(["snowman"]);
 
     const later = handheld({ storage });
-    expect(later.menu().map(({ id }) => id)).toEqual(["new", "records"]);
+    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
     later.step(PRESS);
     expect((later.inspect() as Roundup).feats).toEqual(["snowman"]);
+  });
+
+  it("plays the same daily yard on every device that day, and keeps the day's best apart from the game", () => {
+    const kept = { level: 4, seed: 11, score: 900, best: 1500, furthest: 6, hearts: 2, medals: {} };
+    const open = (seed: number, day: string) => {
+      const storage = memoryStorage();
+      storage.setItem(SAVE, JSON.stringify(kept));
+      const game = handheld({ storage, seed: () => seed, today: () => day });
+      // CONTINUE, NEW GAME, DAILY YARD: down twice.
+      for (let line = 0; line < 2; line++) {
+        game.step({ ...IDLE, y: 1 });
+        game.step(IDLE);
+      }
+      expect(game.menu()[game.picked()]).toEqual({ id: "daily", label: "DAILY YARD" });
+      game.step(PRESS);
+      return { game, storage, state: game.inspect() as Roundup };
+    };
+
+    const here = open(1, "2026-12-05");
+    const there = open(999, "2026-12-05");
+    // Whatever seed the device would have rolled, the yard is the day's: from the first level, with nothing.
+    expect(here.state.run).toBe(dailySeed("2026-12-05"));
+    expect(there.state.run).toBe(here.state.run);
+    expect(there.state.level).toEqual(here.state.level);
+    expect(here.state).toMatchObject({ score: 0, hearts: 3, level: { number: 1 } });
+    expect(here.state.toasts[0].text).toBe("DAILY YARD: THE SAME FOR ALL");
+    expect(open(1, "2026-12-06").state.run).not.toBe(here.state.run);
+
+    // Clearing its first yard keeps a best for the day, and leaves the game in progress where it was.
+    const { inputs, score } = clearingInputs({ seed: dailySeed("2026-12-05") });
+    for (const input of inputs) here.game.step(input);
+    expect((here.game.inspect() as Roundup).mode).toBe("cleared");
+    const saved = JSON.parse(here.storage.items.get(SAVE)!);
+    expect(saved).toMatchObject({ level: 4, seed: 11, score: 900, hearts: 2, best: 1500 });
+    expect(saved.daily).toEqual({ day: "2026-12-05", best: score });
+
+    // A lower score later that day doesn't replace it; the next day starts from nothing.
+    const again = handheld({ storage: here.storage, today: () => "2026-12-05" });
+    expect(again.menu()[0]).toEqual({ id: "continue", label: "CONTINUE LEVEL 4" });
+    const tomorrow = handheld({ storage: here.storage, today: () => "2026-12-06" });
+    for (let line = 0; line < 2; line++) {
+      tomorrow.step({ ...IDLE, y: 1 });
+      tomorrow.step(IDLE);
+    }
+    tomorrow.step(PRESS);
+    const next = clearingInputs({ seed: dailySeed("2026-12-06") });
+    for (const input of next.inputs) tomorrow.step(input);
+    expect(JSON.parse(here.storage.items.get(SAVE)!).daily).toEqual({ day: "2026-12-06", best: next.score });
+  });
+
+  it("starts the daily yard over from its first level when the run is lost or restarted", () => {
+    const storage = memoryStorage();
+    storage.setItem(SAVE, JSON.stringify({ level: 4, seed: 11, score: 900, best: 1500, furthest: 6, medals: {} }));
+    const game = handheld({ storage, today: () => "2026-12-05" });
+    for (let line = 0; line < 2; line++) {
+      game.step({ ...IDLE, y: 1 });
+      game.step(IDLE);
+    }
+    game.step(PRESS);
+    const { inputs } = clearingInputs({ seed: dailySeed("2026-12-05") });
+    for (const input of inputs) game.step(input);
+    // The card has to have been up a moment before the bell answers it.
+    for (let step = 0; step < 70; step++) game.step(IDLE);
+    game.step(PRESS);
+    expect((game.inspect() as Roundup).level.number).toBe(2);
+
+    game.restart();
+    expect(game.inspect() as Roundup).toMatchObject({ run: dailySeed("2026-12-05"), score: 0, level: { number: 1 } });
+    expect(JSON.parse(storage.items.get(SAVE)!)).toMatchObject({ level: 4, seed: 11, score: 900 });
   });
 
   it("starts fresh from a save it cannot read, and plays without anywhere to keep one", () => {

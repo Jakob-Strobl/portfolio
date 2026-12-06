@@ -28,7 +28,7 @@ const FOOTER = 11;
  * The records page: the best score, how far any run has got, the medals, the herd book, and the achievements. It is
  * taller than the screen, so it scrolls. Returns how far down it can scroll.
  */
-export function drawRecords(screen: Screen, save: RoundupSave, scroll: number) {
+export function drawRecords(screen: Screen, save: RoundupSave, scroll: number, today?: string) {
   screen.shift(0, 0);
   screen.clear(SNOW);
 
@@ -49,7 +49,8 @@ export function drawRecords(screen: Screen, save: RoundupSave, scroll: number) {
   screen.shift(0, -Math.round(scroll));
   row("BEST SCORE", String(save.best));
   row("FURTHEST LEVEL", String(save.furthest));
-  if (save.daily != null) row("BEST DAILY YARD", String(save.daily.best));
+  // Today's daily yard, if it has been played today.
+  row("DAILY YARD TODAY", save.daily != null && save.daily.day === today ? String(save.daily.best) : "-");
 
   // The medals, each with how many levels have earned it.
   const medals = Object.values(save.medals);

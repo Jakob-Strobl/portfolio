@@ -23,7 +23,7 @@ export type RoundupSave = {
   herd: string[];
   /** Every achievement earned, by its id. */
   feats: string[];
-  /** The daily yard: the day it was last played, as a date, and the best score made in any day's. */
+  /** The daily yard: the day it was last played, as a date, and the best score made in it that day. */
   daily?: { day: string; best: number };
 };
 

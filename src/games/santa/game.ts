@@ -47,6 +47,8 @@ export type MissionMenuItem = { id: string; label: string; page?: boolean };
 /** What a mission is given to remember things with: one piece of text, kept on the device. */
 export type MissionContext = {
   save: { read(): string | undefined; write(text: string): void };
+  /** Today's date as the whole world counts it, e.g. `2026-12-05`: for anything that is the same for everyone today. */
+  today(): string;
 };
 
 export type MissionGame = {

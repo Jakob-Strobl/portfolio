@@ -2,6 +2,7 @@ import type { Note } from "../audio";
 import type { MissionContext, MissionGame } from "../game";
 import { formatSeconds } from "../stage";
 
+import { seedFromText } from "./level";
 import { drawRecords } from "./records";
 import { drawRoundup, drawRoundupTitle } from "./render";
 import { betterMedal, readSave, type RoundupSave } from "./save";
@@ -135,6 +136,11 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
   ],
 };
 
+/** The seed of a day's daily yard: the same wherever it is worked out. */
+export function dailySeed(day: string) {
+  return seedFromText(`reindeer roundup ${day}`);
+}
+
 function readPlaytest(playtest: URLSearchParams): Pick<RoundupOptions, "cookie" | "stage"> {
   // `?shot=cookie` and the rest only ever arrive in development: the page passes an empty query otherwise.
   // `?shot=cookie` is the whole gag in one link: two deer in, the third at the gate, and a cookie at Santa's feet.
@@ -164,9 +170,11 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
             ];
       // Records, once there is anything to show in them.
       const played = save.best > 0 || save.furthest > 1 || save.herd.length > 0 || save.feats.length > 0;
-      return played ? [...lines, { id: "records", label: "RECORDS", page: true }] : lines;
+      if (!played) return lines;
+      // And the daily yard: the same run of yards for everyone, a new one each day.
+      return [...lines, { id: "daily", label: "DAILY YARD" }, { id: "records", label: "RECORDS", page: true }];
     },
-    drawPage: (screen, _id, _tick, scroll) => drawRecords(screen, load(), scroll),
+    drawPage: (screen, _id, _tick, scroll) => drawRecords(screen, load(), scroll, context.today()),
     start({ mode, again, seed, playtest }) {
       const save = load();
       if ((mode === "new" && !again) || save.seed == null) {
@@ -180,29 +188,44 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
       }
       // A playtest may ask for a seed and a level of its own; nothing it does is kept.
       const rehearsal = playtest.has("seed") || playtest.has("level");
-      const level = playtest.has("level") ? Number(playtest.get("level")) || 1 : save.level;
+      // The daily yard is the same for everyone who plays it today: its seed is the date. It always starts from the
+      // first yard with nothing, and leaves the game in progress alone.
+      const daily = mode === "daily" && !rehearsal;
+      const today = context.today();
+      const fresh = rehearsal || daily;
+      const level = playtest.has("level") ? Number(playtest.get("level")) || 1 : daily ? 1 : save.level;
       const state = createRoundup({
-        seed: playtest.has("seed") ? seed : save.seed,
+        seed: daily ? dailySeed(today) : playtest.has("seed") ? seed : save.seed,
         level,
-        score: rehearsal ? 0 : save.score,
-        hearts: playtest.has("hearts") ? Number(playtest.get("hearts")) || 1 : rehearsal ? undefined : save.hearts,
-        carrots: rehearsal ? 0 : save.carrots,
-        milk: !rehearsal && save.milk,
+        score: fresh ? 0 : save.score,
+        hearts: playtest.has("hearts") ? Number(playtest.get("hearts")) || 1 : fresh ? undefined : save.hearts,
+        carrots: fresh ? 0 : save.carrots,
+        milk: !fresh && save.milk,
         feats: rehearsal ? [] : save.feats,
         book: rehearsal ? [] : save.herd,
         ...readPlaytest(playtest),
       });
-      const bestBefore = save.best;
+      if (daily) state.toasts = [{ text: "DAILY YARD: THE SAME FOR ALL", age: 0, feat: false }];
+      const dailyBest = (current: RoundupSave) => (current.daily?.day === today ? current.daily.best : 0);
+      const bestBefore = daily ? dailyBest(save) : save.best;
       const remember = (change: (save: RoundupSave) => void) => {
         if (rehearsal) return;
         const current = load();
         change(current);
         keep(current);
       };
-      remember((current) => {
-        const { best, furthest, herd, feats, daily } = current;
-        Object.assign(current, save, { best, furthest, herd, feats, daily });
-      });
+      /** Where the game picks up next time. The daily yard has no such place, only a best score for the day. */
+      const checkpoint = (change: (save: RoundupSave) => void) => {
+        if (daily)
+          remember((current) => void (current.daily = { day: today, best: Math.max(dailyBest(current), state.score) }));
+        else remember(change);
+      };
+      if (!daily) {
+        remember((current) => {
+          const { best, furthest, herd, feats, daily: kept } = current;
+          Object.assign(current, save, { best, furthest, herd, feats, daily: kept });
+        });
+      }
       /** How much of the herd book and the achievements has been written down. */
       let booked = state.book.length + state.feats.length;
       const pocketed = (current: RoundupSave) => {
@@ -229,7 +252,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
           if (state.events.includes("over")) {
             const { number } = state.level;
             // The next go starts this level over, fresh: full hearts, empty pockets, and the score from nothing.
-            remember((current) => {
+            checkpoint((current) => {
               current.best = Math.max(current.best, state.score);
               current.score = 0;
               current.hearts = TUNING.hearts;
@@ -239,16 +262,16 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
             say =
               `Santa is out of hearts on level ${number}, ` +
               `${state.reason === "trampled" ? "run down by a startled reindeer" : "one cookie too many"}. ` +
-              `Score ${state.score}. Press the bell to try the level again.`;
+              `Score ${state.score}. Press the bell to try ${daily ? "the daily yard" : "the level"} again.`;
           } else if (state.events.includes("hurt") || state.events.includes("heart")) {
             // A heart lost stays lost, even if the level is started over.
-            remember((current) => void (current.hearts = state.hearts));
+            if (!daily) remember((current) => void (current.hearts = state.hearts));
           }
           if (state.events.includes("cleared") && state.medal != null) {
             const { number } = state.level;
             const medal = state.medal;
             // The next visit picks up on the next yard, with this score.
-            remember((current) => {
+            checkpoint((current) => {
               current.level = number + 1;
               current.score = state.score;
               pocketed(current);
@@ -262,7 +285,8 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
           }
           return { cues: state.events.map((event) => SOUNDS[event]), say };
         },
-        draw: (screen) => drawRoundup(screen, state, { best: bestBefore, action: "BELL" }),
+        draw: (screen) =>
+          drawRoundup(screen, state, { best: bestBefore, action: "BELL", retry: daily ? "THE DAILY YARD" : undefined }),
         // The yards go on for as long as Santa's hearts do.
         outcome: () => (state.mode === "over" ? "lost" : undefined),
         awaitsAction: () => state.mode === "cleared" && state.ended > CARD_SECONDS,
