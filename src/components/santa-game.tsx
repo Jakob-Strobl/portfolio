@@ -5,13 +5,14 @@ import Gamepad2 from "lucide-solid/icons/gamepad-2";
 import Lightbulb from "lucide-solid/icons/lightbulb";
 import Menu from "lucide-solid/icons/menu";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Volume1 from "lucide-solid/icons/volume-1";
 import Volume2 from "lucide-solid/icons/volume-2";
 import VolumeX from "lucide-solid/icons/volume-x";
 import { createEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from "solid-js";
 
 import { createSpeaker } from "~/games/santa/audio";
 import { bindFocusLoss, bindGameKeys, createControls } from "~/games/santa/controls";
-import { createHandheld } from "~/games/santa/handheld";
+import { createHandheld, soundState } from "~/games/santa/handheld";
 import { findSantaMission, type SantaMissionId } from "~/games/santa/missions";
 import { paintScreen, SCREEN_HEIGHT, SCREEN_WIDTH } from "~/games/santa/screen";
 
@@ -62,7 +63,8 @@ function readStored(key: string) {
  * the screen steers too. Under the screen is a strip of everything the keys do. On a touch screen it grows a deck of
  * buttons to press in its place: a cross pad, the two buttons, the menu and sound, under the screen, or either side of
  * it on a phone held sideways. `compact` fills whatever frame it is given, for the game-only page, and there the deck
- * can be switched on and off by hand.
+ * can be switched on and off by hand. The sound button goes round three ways: everything, everything but the music,
+ * and nothing; the levels of each are in the game's own menu.
  */
 export default function SantaGame(props: { mission: SantaMissionId; compact?: boolean }) {
   let root!: HTMLDivElement;
@@ -78,7 +80,6 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
   let refit = () => {};
 
   const [scale, setScale] = createSignal(2);
-  const [muted, setMuted] = createSignal(false);
   /** Whether the deck of on-screen buttons is out. */
   const [deck, setDeck] = createSignal(false);
   /** Whether someone has chosen that for themselves, which a stray touch then leaves alone. */
@@ -98,6 +99,8 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
 
   const controls = createControls();
   const speaker = createSpeaker();
+  /** The player is somewhere else: another window, another part of the page. The music waits for them. */
+  let away = false;
   // Development playtests read their switches from the page's address, e.g. `?shot=cookie`.
   const playtest = import.meta.env.DEV ? new URLSearchParams(window.location.search) : undefined;
   const handheld = createHandheld({
@@ -112,8 +115,15 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     })(),
     seed: playtest?.has("seed") ? () => Number(playtest.get("seed")) | 0 : undefined,
     play: (cue) => speaker.play(cue),
+    onSound: (levels) => {
+      speaker.setLevels(levels);
+      setSound(soundState(levels));
+    },
     onAnnounce: (text) => setAnnouncement(text),
   });
+  speaker.setLevels(handheld.sound());
+  /** Which way the sound is: all of it, everything but the music, or none. */
+  const [sound, setSound] = createSignal(soundState(handheld.sound()));
 
   // A handle for playtest tools in development: `__santaGame.inspect()` is the run's state.
   if (import.meta.env.DEV) Object.assign(window, { __santaGame: handheld });
@@ -123,8 +133,11 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     setKnob({ x: 0, y: 0 });
   };
 
-  /** Any press switches the speaker on. */
-  const touched = () => speaker.wake();
+  /** Any press switches the speaker on, and says the player is here. */
+  const touched = () => {
+    away = false;
+    speaker.wake();
+  };
 
   /** Holds the run still under its menu, or takes it up again. */
   const togglePause = () => {
@@ -160,9 +173,8 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
   };
 
   const toggleSound = () => {
-    const next = !muted();
-    setMuted(next);
-    speaker.setMuted(next);
+    touched();
+    handheld.cycleSound();
   };
 
   /**
@@ -200,6 +212,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
       other: (code) => import.meta.env.DEV && handheld.playtest(code),
     });
     const stopFocus = bindFocusLoss(root, () => {
+      away = true;
       letGo();
       handheld.setPaused(true);
     });
@@ -250,6 +263,9 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
       frame = requestAnimationFrame(loop);
       owed = Math.min(owed + now - last, MAX_CATCH_UP_MS);
       last = now;
+      // The tune goes round for as long as someone is there to hear it.
+      speaker.setMusic(visible && !away ? handheld.music() : undefined);
+      speaker.tend();
       if (!visible) return;
       while (owed >= STEP_MS) {
         owed -= STEP_MS;
@@ -328,12 +344,22 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     controls.lean(0, 0);
   };
 
-  const soundLabel = () => (muted() ? "Turn sound on" : "Turn sound off");
+  const soundLabel = () =>
+    ({
+      all: "Sound is on: press for no music",
+      effects: "Music is off: press for no sound",
+      off: "Sound is off: press to turn it on",
+    })[sound()];
 
   const soundButton = (size: number) => (
-    <Show when={muted()} fallback={<Volume2 size={size} aria-hidden="true" />}>
-      <VolumeX size={size} aria-hidden="true" />
-    </Show>
+    <Switch fallback={<Volume2 size={size} aria-hidden="true" />}>
+      <Match when={sound() === "effects"}>
+        <Volume1 size={size} aria-hidden="true" />
+      </Match>
+      <Match when={sound() === "off"}>
+        <VolumeX size={size} aria-hidden="true" />
+      </Match>
+    </Switch>
   );
   const deckLabel = () => (deck() ? "Hide the on-screen buttons" : "Show on-screen buttons");
   const actionIcon = (size: number) => (
@@ -471,7 +497,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
               type="button"
               class={TOOL_CLASS}
               aria-label={soundLabel()}
-              aria-pressed={muted()}
+              data-santa-sound={sound()}
               title={`${soundLabel()} (M)`}
               onClick={fromButton(toggleSound)}
             >
@@ -569,7 +595,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
                 type="button"
                 class={PILL_CLASS}
                 aria-label={soundLabel()}
-                aria-pressed={muted()}
+                data-santa-sound={sound()}
                 title={soundLabel()}
                 onClick={fromButton(toggleSound)}
               >

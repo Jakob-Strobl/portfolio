@@ -1,7 +1,15 @@
-import { createHandheld, type HandheldOptions } from "../../src/games/santa/handheld";
+import { DEFAULT_LEVELS, type Levels, type Note } from "../../src/games/santa/audio";
+import {
+  createHandheld,
+  type HandheldOptions,
+  readLevels,
+  SOUND_PAGE,
+  soundState,
+} from "../../src/games/santa/handheld";
 import { SANTA_MISSION_COUNT, SANTA_MISSION_DAYS, SANTA_MISSIONS } from "../../src/games/santa/missions";
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { dailySeed } from "../../src/games/santa/reindeer-roundup/mission";
+import { ROUNDUP_MUSIC } from "../../src/games/santa/reindeer-roundup/music";
 import { quantiseInput } from "../../src/games/santa/reindeer-roundup/run-record";
 import {
   createRoundup,
@@ -11,7 +19,7 @@ import {
   type RoundupOptions,
   stepRoundup,
 } from "../../src/games/santa/reindeer-roundup/sim";
-import { DARK, RED } from "../../src/games/santa/screen";
+import { DARK, LIGHT, RED } from "../../src/games/santa/screen";
 
 const IDLE = { x: 0, y: 0, action: false, second: false };
 const PRESS = { x: 0, y: 0, action: true, second: false };
@@ -43,6 +51,7 @@ function clearingInputs(options: RoundupOptions, wait = 0) {
 }
 
 const SAVE = "santas-mission:save:reindeer-roundup";
+const SOUND = "santas-mission:sound";
 
 describe("Santa handheld", () => {
   it("opens on the title of the mission it was given, and starts on the action button", () => {
@@ -174,6 +183,8 @@ describe("Santa handheld", () => {
       { id: "new", label: "NEW GAME" },
       { id: "daily", label: "DAILY YARD" },
       { id: "records", label: "RECORDS", page: true },
+      // The handheld's own line, under the mission's.
+      { id: "sound", label: "SOUND", page: true },
     ]);
     game.draw();
 
@@ -207,9 +218,9 @@ describe("Santa handheld", () => {
     const storage = memoryStorage();
     storage.setItem(SAVE, JSON.stringify({ level: 1, best: 800, furthest: 3, feats: ["roundup"], herd: ["plain"] }));
     const game = handheld({ storage });
-    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "records", "sound"]);
 
-    // Down to the last line, and in.
+    // Down to the records, and in.
     for (let line = 0; line < 2; line++) {
       game.step({ ...IDLE, y: 1 });
       game.step(IDLE);
@@ -239,7 +250,9 @@ describe("Santa handheld", () => {
     game.step({ ...IDLE, second: true });
     expect(game.page()).toBeUndefined();
     expect(game.picked()).toBe(2);
-    // Round to START again, and the game begins.
+    // Round to START again, past the sound, and the game begins.
+    game.step({ ...IDLE, y: 1 });
+    game.step(IDLE);
     game.step({ ...IDLE, y: 1 });
     game.step(PRESS);
     expect(game.phase()).toBe("run");
@@ -256,7 +269,7 @@ describe("Santa handheld", () => {
     expect(JSON.parse(storage.items.get(SAVE)!).feats).toEqual(["snowman"]);
 
     const later = handheld({ storage });
-    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
+    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "records", "sound"]);
     later.step(PRESS);
     expect((later.inspect() as Roundup).feats).toEqual(["snowman"]);
   });
@@ -551,7 +564,7 @@ describe("Santa handheld", () => {
     expect(game.isLive()).toBe(false);
     // A card is up, so a tap on the screen counts as the big button.
     expect(game.awaitsStart()).toBe(true);
-    expect(game.pauseMenu().map(({ id }) => id)).toEqual(["resume", "restart", "records", "title"]);
+    expect(game.pauseMenu().map(({ id }) => id)).toEqual(["resume", "restart", "records", "sound", "title"]);
     expect(game.picked()).toBe(0);
     game.draw();
     expect([...game.screen.pixels]).not.toEqual(before);
@@ -634,17 +647,18 @@ describe("Santa handheld", () => {
     game.step(IDLE);
     down();
     down();
+    down();
     expect(game.picked()).toBe(0);
     game.step({ ...IDLE, y: -1 });
     game.step(IDLE);
-    expect(game.picked()).toBe(3);
+    expect(game.picked()).toBe(4);
 
     // MAIN MENU: the title, with the run kept for another go.
     game.step(PRESS);
     expect(game.phase()).toBe("title");
     expect(game.paused()).toBe(false);
     expect(game.inspect()).toBeUndefined();
-    expect(game.menu().map(({ id }) => id)).toEqual(["new", "records"]);
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "records", "sound"]);
     game.step(IDLE);
     game.step(PRESS);
     expect(game.phase()).toBe("run");
@@ -706,5 +720,214 @@ describe("Santa handheld", () => {
     game.setPaused(false);
     expect(game.page()).toBeUndefined();
     expect(game.isLive()).toBe(true);
+  });
+});
+
+describe("Santa handheld sound", () => {
+  /** A handheld with a run in play, and everything it says about its sound written down. */
+  const playing = (options: Partial<HandheldOptions> = {}) => {
+    const storage = memoryStorage();
+    const heard: Levels[] = [];
+    const cues: (readonly Note[])[] = [];
+    const game = handheld({
+      storage,
+      onSound: (levels) => heard.push(levels),
+      play: (cue) => cues.push(cue),
+      ...options,
+    });
+    game.restart();
+    for (let step = 0; step < 10; step++) game.step(IDLE);
+    cues.length = 0;
+    return { game, storage, heard, cues };
+  };
+  const push = (game: ReturnType<typeof handheld>, input: Partial<typeof IDLE>) => {
+    game.step({ ...IDLE, ...input });
+    game.step(IDLE);
+  };
+  /** Pauses, and opens the sound page from the pause menu. */
+  const open = (game: ReturnType<typeof handheld>) => {
+    game.setPaused(true);
+    const line = game.pauseMenu().findIndex(({ id }) => id === SOUND_PAGE);
+    for (let down = 0; down < line; down++) push(game, { y: 1 });
+    push(game, { action: true });
+    expect(game.page()).toBe(SOUND_PAGE);
+  };
+
+  it("comes with its levels, keeps a change on the device, and reads it back on the next visit", () => {
+    const { game, storage, heard } = playing();
+    expect(game.sound()).toEqual(DEFAULT_LEVELS);
+    expect(storage.items.has(SOUND)).toBe(false);
+
+    open(game);
+    push(game, { x: -1 });
+    expect(game.sound()).toEqual({ ...DEFAULT_LEVELS, music: DEFAULT_LEVELS.music - 1 });
+    expect(heard).toEqual([game.sound()]);
+    expect(JSON.parse(storage.items.get(SOUND)!)).toEqual(game.sound());
+    expect(handheld({ storage }).sound()).toEqual(game.sound());
+
+    // Anything kept that makes no sense is left for what the handheld comes with.
+    expect(readLevels(undefined)).toEqual(DEFAULT_LEVELS);
+    expect(readLevels("not json")).toEqual(DEFAULT_LEVELS);
+    expect(readLevels('{"music":11,"sfx":-1,"muted":"yes"}')).toEqual(DEFAULT_LEVELS);
+    expect(readLevels('{"music":0,"sfx":2.5,"muted":true}')).toEqual({
+      music: 0,
+      sfx: DEFAULT_LEVELS.sfx,
+      muted: true,
+    });
+    // And with nowhere to keep them, they last the visit.
+    const loose = handheld({ storage: undefined });
+    loose.cycleSound();
+    expect(loose.sound().music).toBe(0);
+  });
+
+  it("sets a level a step at a push, goes on stepping while the pad is held, and stops at either end", () => {
+    const { game, cues } = playing();
+    open(game);
+    // The music first: nothing to play for it, since the tune itself is going.
+    push(game, { x: 1 });
+    expect(game.sound().music).toBe(DEFAULT_LEVELS.music + 1);
+    push(game, { x: 1 });
+    push(game, { x: 1 });
+    expect(game.sound().music).toBe(10);
+    expect(cues).toHaveLength(0);
+
+    // Held to the left: one step at once, a wait, and then a step every tenth of a second.
+    game.step({ ...IDLE, x: -1 });
+    expect(game.sound().music).toBe(9);
+    for (let step = 0; step < 23; step++) game.step({ ...IDLE, x: -1 });
+    expect(game.sound().music).toBe(9);
+    game.step({ ...IDLE, x: -1 });
+    expect(game.sound().music).toBe(8);
+    for (let step = 0; step < 6; step++) game.step({ ...IDLE, x: -1 });
+    expect(game.sound().music).toBe(7);
+    for (let step = 0; step < 120; step++) game.step({ ...IDLE, x: -1 });
+    expect(game.sound().music).toBe(0);
+    game.step(IDLE);
+    // A push to the left on a level is a step down, not the way back.
+    expect(game.page()).toBe(SOUND_PAGE);
+
+    // The effects: every change plays two notes at the new level, to hear it by.
+    push(game, { y: 1 });
+    push(game, { x: -1 });
+    expect(game.sound().sfx).toBe(DEFAULT_LEVELS.sfx - 1);
+    expect(cues).toHaveLength(1);
+    expect(cues[0].length).toBeGreaterThan(0);
+    // The run under it all has not moved.
+    expect((game.inspect() as Roundup).tick).toBe(10);
+  });
+
+  it("switches a level off and back on with the bell, and closes on BACK, a push left there, or the second button", () => {
+    const { game } = playing();
+    open(game);
+    push(game, { x: -1 });
+    push(game, { x: -1 });
+    push(game, { action: true });
+    expect(game.sound().music).toBe(0);
+    expect(soundState(game.sound())).toBe("effects");
+    push(game, { action: true });
+    expect(game.sound().music).toBe(DEFAULT_LEVELS.music - 2);
+    expect(soundState(game.sound())).toBe("all");
+
+    // BACK is the last line: the bell takes it.
+    push(game, { y: -1 });
+    push(game, { action: true });
+    expect(game.page()).toBeUndefined();
+    expect(game.paused()).toBe(true);
+    // Back in, and out by a push to the left on BACK.
+    push(game, { action: true });
+    expect(game.page()).toBe(SOUND_PAGE);
+    push(game, { y: -1 });
+    push(game, { x: -1 });
+    expect(game.page()).toBeUndefined();
+    // And the second button closes it from any line.
+    push(game, { action: true });
+    push(game, { second: true });
+    expect(game.page()).toBeUndefined();
+    expect(game.paused()).toBe(true);
+  });
+
+  it("goes round three ways on the speaker button: everything, no music, nothing", () => {
+    const { game, heard, storage } = playing();
+    expect(soundState(game.sound())).toBe("all");
+    game.cycleSound();
+    expect(game.sound()).toEqual({ ...DEFAULT_LEVELS, music: 0 });
+    expect(soundState(game.sound())).toBe("effects");
+    game.cycleSound();
+    // Switched off, with the music's level put back for when it is switched on again.
+    expect(game.sound()).toEqual({ ...DEFAULT_LEVELS, muted: true });
+    expect(soundState(game.sound())).toBe("off");
+    expect(handheld({ storage }).sound().muted).toBe(true);
+    game.cycleSound();
+    expect(game.sound()).toEqual(DEFAULT_LEVELS);
+    expect(heard).toHaveLength(3);
+
+    // With the effects at nothing there is no "no music" to stop at: music, then nothing.
+    open(game);
+    push(game, { y: 1 });
+    push(game, { action: true });
+    expect(game.sound().sfx).toBe(0);
+    game.cycleSound();
+    expect(soundState(game.sound())).toBe("off");
+    expect(game.sound().muted).toBe(true);
+    game.cycleSound();
+    expect(game.sound()).toEqual({ ...DEFAULT_LEVELS, sfx: 0 });
+  });
+
+  it("switches everything back on at the first touch of a level, without changing it", () => {
+    const { game } = playing();
+    game.cycleSound();
+    game.cycleSound();
+    expect(game.sound().muted).toBe(true);
+    open(game);
+    push(game, { x: -1 });
+    expect(game.sound()).toEqual(DEFAULT_LEVELS);
+    push(game, { x: -1 });
+    expect(game.sound().music).toBe(DEFAULT_LEVELS.music - 1);
+  });
+
+  it("draws the sound page: a bar of ten for each level, and a word when the lot is off", () => {
+    const { game } = playing();
+    open(game);
+    const count = (shade: number) => {
+      game.draw();
+      return game.screen.pixels.reduce((found, pixel) => found + (pixel === shade ? 1 : 0), 0);
+    };
+    const unlit = count(LIGHT);
+    // Each cell of a bar is six by seven: one more lit is 42 fewer unlit.
+    push(game, { x: 1 });
+    expect(count(LIGHT)).toBe(unlit - 42);
+    push(game, { action: true });
+    expect(count(LIGHT)).toBe(unlit - 42 + 9 * 42);
+    const red = count(RED);
+    game.cycleSound();
+    expect(soundState(game.sound())).toBe("off");
+    expect(count(RED)).toBeGreaterThan(red);
+  });
+
+  it("has the mission's tune for the title and a run, and none over a full stable's jingle or a lost run", () => {
+    const game = handheld({ playtest: new URLSearchParams("cookie=never") });
+    expect(game.music()).toBe(ROUNDUP_MUSIC);
+    // A mission still to come has none of its own: the tune goes on.
+    game.step({ ...IDLE, x: 1 });
+    expect(game.mission()).toBeUndefined();
+    expect(game.music()).toBe(ROUNDUP_MUSIC);
+    game.step(IDLE);
+    game.step({ ...IDLE, x: -1 });
+    game.step(IDLE);
+
+    game.restart();
+    expect(game.music()).toBe(ROUNDUP_MUSIC);
+    // Under the pause menu too, where its level is set by ear.
+    game.setPaused(true);
+    expect(game.music()).toBe(ROUNDUP_MUSIC);
+    game.setPaused(false);
+    for (const input of clearingInputs({ seed: 3, cookie: "never" }).inputs) game.step(input);
+    expect((game.inspect() as Roundup).mode).toBe("cleared");
+    expect(game.music()).toBeUndefined();
+    // On to the next yard, and it is back.
+    const yard = () => (game.inspect() as Roundup).level.number;
+    for (let step = 0; step < 600 && yard() === 1; step++) game.step(step % 2 === 0 ? PRESS : IDLE);
+    expect(yard()).toBe(2);
+    expect(game.music()).toBe(ROUNDUP_MUSIC);
   });
 });

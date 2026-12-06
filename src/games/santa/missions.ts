@@ -45,6 +45,7 @@ export const SANTA_MISSIONS: readonly SantaMission[] = [
       "Ledges are raised ground. A reindeer leaps off one wherever it likes; Santa needs the ramp, and where there is none, the bell from below.",
       "Santa has three hearts, and a deer at a dash will run him down. Streams have to be crossed by a bridge, and the weather does not help.",
       "Progress is kept on this device. Pause for the menu and the records; restarting a level is instant.",
+      "The music and the effects each have a level, under Sound in the menu. The speaker button goes round all of it, no music, and none.",
     ],
     action: { label: "Bell", hint: "Ring the bell" },
     second: { label: "Swap", hint: "Swap between the bell, a carrot and the lights" },

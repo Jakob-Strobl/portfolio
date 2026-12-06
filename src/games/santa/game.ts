@@ -1,4 +1,4 @@
-import type { Note } from "./audio";
+import type { Note, Track } from "./audio";
 import type { SantaMissionId } from "./missions";
 import { createReindeerRoundup } from "./reindeer-roundup/mission";
 import type { Screen } from "./screen";
@@ -35,6 +35,8 @@ export type MissionRun = {
   canRestart(): boolean;
   /** What the action button would use right now, if the mission has more than one thing for it: e.g. `carrot`. */
   inHand?(): string | undefined;
+  /** The music should hold its peace: the run is playing a tune of its own, for a level cleared or a run lost. */
+  hush?(): boolean;
   /** Extra buttons for a development playtest, by key code, e.g. `KeyC`. */
   playtest?: Record<string, () => void>;
   /** The run's own state, for playtest tools to read. */
@@ -54,6 +56,8 @@ export type MissionContext = {
 export type MissionGame = {
   /** What the action button is called in this mission, in capitals for the handheld's screen. */
   action: string;
+  /** The mission's tune, which goes round under its title and its runs. */
+  music?: Track;
   drawTitle(screen: Screen, tick: number): void;
   /** The ways to start, top to bottom, as things stand now. The first is what a plain press starts. */
   menu(): readonly MissionMenuItem[];

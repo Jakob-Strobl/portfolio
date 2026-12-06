@@ -2,6 +2,7 @@ import type { MissionContext, MissionGame } from "../game";
 import { formatSeconds } from "../stage";
 
 import { seedFromText } from "./level";
+import { ROUNDUP_MUSIC } from "./music";
 import { drawRecords } from "./records";
 import { drawRoundup, drawRoundupTitle } from "./render";
 import { createRunRecorder } from "./replay";
@@ -54,6 +55,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
 
   return {
     action: "BELL",
+    music: ROUNDUP_MUSIC,
     drawTitle: drawRoundupTitle,
     menu() {
       const save = load();
@@ -225,6 +227,8 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         awaitsAction: () => state.mode === "cleared" && state.ended > CARD_SECONDS,
         canRestart: () => state.mode === "over" && state.ended > CARD_SECONDS,
         inHand: () => (state.mode === "play" ? state.tool : undefined),
+        // A full stable has its own jingle, and the end of a run its own few notes.
+        hush: () => state.mode !== "play",
         inspect: () => state,
         playtest: {
           // C for cookie, then carrot and milk: each lands at Santa's feet, wherever he is.
