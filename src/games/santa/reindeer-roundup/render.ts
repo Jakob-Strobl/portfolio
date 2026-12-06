@@ -10,9 +10,9 @@ import {
   dressDeer,
   HEART,
   HEART_ICON,
+  DEER_MARK,
+  GATE_MARK,
   IMPRINT,
-  MARK_DOWN,
-  MARK_UP,
   MEDAL,
   MILK,
   MILK_ICON,
@@ -56,7 +56,7 @@ import {
 } from "../stage";
 
 import { type DeerKind, deerKind, type Temper } from "./kinds";
-import { type Level, type Patch, type Rect, VIEW_HEIGHT } from "./level";
+import { clamp, type Level, type Patch, type Pen, type Point, type Rect, VIEW_HEIGHT, VIEW_WIDTH } from "./level";
 import {
   type Bait,
   CARD_SECONDS,
@@ -72,10 +72,10 @@ import {
   TUNING,
 } from "./sim";
 
-/** The rail between the stable and the yard, with the gate in it. */
+/** The rail between the stables and the yard, with a gate in it for each. */
 const FENCE_Y = 35;
-const GATE_LEFT = GATE.x - GATE.halfWidth - 3;
-const GATE_RIGHT = GATE.x + GATE.halfWidth + 3;
+/** How far either side of a gate's middle its posts stand. */
+const GATE_REACH = GATE.halfWidth + 3;
 
 export type RoundupView = {
   /** The best score on this device before this run, if there has been one. */
@@ -86,8 +86,9 @@ export type RoundupView = {
   retry?: string;
 };
 
+/** Straw on a stable's floor, from its gate's middle. */
 const STRAW = Array.from({ length: 30 }, (_, index) => ({
-  x: 43 + ((index * 29 + 5) % 74),
+  x: -37 + ((index * 29 + 5) % 74),
   y: 14 + ((index * 13 + (index % 3) * 5) % 19),
   shade: (index % 3 === 0 ? WHITE : BROWN) as Shade,
 }));
@@ -141,17 +142,17 @@ function drawWind(screen: Screen, state: Roundup) {
 }
 
 /** A stream: dark water between pale banks, with ripples going by. */
-function drawWater(screen: Screen, water: Rect, tick: number) {
+function drawWater(screen: Screen, water: Rect, tick: number, worldWidth: number) {
   // It runs in under the fence at one side.
   const left = Math.max(water.left, 3);
-  const right = Math.min(water.right, SCREEN_WIDTH - 3);
+  const right = Math.min(water.right, worldWidth - 3);
   const width = right - left;
   screen.rect(left, water.top - 1, width, 1, WHITE);
   screen.rect(left, water.top, width, water.bottom - water.top, DARK);
   screen.rect(left, water.bottom, width, 1, ICE);
   // Rounded off where it ends out in the yard.
   for (const end of [left, right - 1]) {
-    if (end <= 3 || end >= SCREEN_WIDTH - 4) continue;
+    if (end <= 3 || end >= worldWidth - 4) continue;
     screen.rect(end, water.top - 1, 1, 2, SNOW);
     screen.rect(end, water.bottom - 1, 1, 2, SNOW);
   }
@@ -175,10 +176,30 @@ function drawBridge(screen: Screen, bridge: Rect) {
   screen.rect(bridge.left, bridge.top, width, 1, PEACH);
 }
 
+/** A spine of rock running down the yard: snow along its crest, and a bare face at its foot. */
+function drawSpine(screen: Screen, rock: Rect) {
+  const width = rock.right - rock.left;
+  const height = rock.bottom - rock.top;
+  screen.rect(rock.left, rock.top - 3, width, height + 5, UMBER);
+  screen.rect(rock.left + 1, rock.top - 4, width - 2, 2, WHITE);
+  screen.rect(rock.left + 2, rock.top - 2, width - 4, height - 5, WHITE);
+  screen.rect(rock.left + 1, rock.bottom + 2, width - 2, 1, INK);
+  // The snow lies wider here and there, and the rock shows through it.
+  for (let y = rock.top + 1; y < rock.bottom - 9; y += 6) {
+    const lean = (y * 7) % 3;
+    screen.rect(rock.left + 1, y, 1, 3, lean === 0 ? WHITE : BROWN);
+    screen.rect(rock.right - 2, y + 3, 1, 2, lean === 1 ? WHITE : BROWN);
+    if (lean === 2) screen.set(rock.left + 3, y + 2, ICE);
+  }
+  screen.rect(rock.left + 2, rock.bottom - 5, 3, 2, BROWN);
+  screen.rect(rock.right - 3, rock.bottom - 6, 1, 5, INK);
+}
+
 /** A ledge of rock with snow lying along the top of it. */
 function drawRock(screen: Screen, rock: Rect) {
   const width = rock.right - rock.left;
   const height = rock.bottom - rock.top;
+  if (height > width) return drawSpine(screen, rock);
   screen.rect(rock.left, rock.top - 2, width, height + 4, UMBER);
   screen.rect(rock.left + 1, rock.top - 4, width - 2, 3, WHITE);
   screen.rect(rock.left + 3, rock.top - 5, width - 6, 1, WHITE);
@@ -198,52 +219,77 @@ function drawGround(screen: Screen, level: Level, tick = 0) {
   // The yard's bottom fence, a few pixels below where feet can go.
   const end = level.yard.bottom + 3;
   screen.clear(SNOW);
-  drawSnowMarks(screen, 42, end);
+  drawSnowMarks(screen, 42, end, level.width);
 
-  // The stable: a red roof under snow, over a floor of straw, open at the front.
-  screen.rect(38, 0, 84, 12, RED);
-  screen.rect(38, 0, 84, 3, WHITE);
-  for (let x = 38; x < 122; x += 6) screen.rect(x + 1, 3, 4, 1, WHITE);
-  for (let x = 46; x < 118; x += 7) screen.rect(x, 5, 1, 6, MAROON);
-  screen.rect(38, 11, 84, 1, INK);
-  screen.rect(41, 12, 78, 22, GOLD);
-  for (const straw of STRAW) screen.rect(straw.x, straw.y, 2, 1, straw.shade);
-  screen.rect(38, 0, 3, 36, UMBER);
-  screen.rect(119, 0, 3, 36, UMBER);
+  for (const pen of level.pens) {
+    // A stable: a red roof under snow, over a floor of straw, open at the front.
+    const left = pen.x - 42;
+    screen.rect(left, 0, 84, 12, RED);
+    screen.rect(left, 0, 84, 3, WHITE);
+    for (let x = left; x < left + 84; x += 6) screen.rect(x + 1, 3, 4, 1, WHITE);
+    for (let x = left + 8; x < left + 80; x += 7) screen.rect(x, 5, 1, 6, MAROON);
+    screen.rect(left, 11, 84, 1, INK);
+    screen.rect(left + 3, 12, 78, 22, GOLD);
+    for (const straw of STRAW) screen.rect(pen.x + straw.x, straw.y, 2, 1, straw.shade);
+    screen.rect(left, 0, 3, 36, UMBER);
+    screen.rect(left + 81, 0, 3, 36, UMBER);
+  }
 
   // The yard's other three sides.
+  const right = level.width - 3;
   screen.rect(2, FENCE_Y, 1, end - FENCE_Y + 2, UMBER);
-  screen.rect(157, FENCE_Y, 1, end - FENCE_Y + 2, UMBER);
+  screen.rect(right, FENCE_Y, 1, end - FENCE_Y + 2, UMBER);
   for (let y = FENCE_Y + 5; y < end; y += 8) {
     screen.rect(1, y, 3, 2, UMBER);
-    screen.rect(156, y, 3, 2, UMBER);
+    screen.rect(right - 1, y, 3, 2, UMBER);
   }
-  drawRail(screen, 0, SCREEN_WIDTH, end);
+  drawRail(screen, 0, level.width, end);
   for (const patch of level.patches) drawPatch(screen, patch);
-  for (const water of level.water) drawWater(screen, water, tick);
+  for (const water of level.water) drawWater(screen, water, tick, level.width);
   for (const bridge of level.bridges) drawBridge(screen, bridge);
 }
 
-function drawStableFence(screen: Screen, gate: number) {
-  drawRail(screen, 0, GATE_LEFT, FENCE_Y);
-  drawRail(screen, GATE_RIGHT, SCREEN_WIDTH, FENCE_Y);
-  // Taller posts either side of the gate, capped with snow.
-  for (const x of [GATE_LEFT - 2, GATE_RIGHT]) {
-    screen.rect(x, FENCE_Y - 6, 2, 10, UMBER);
-    screen.rect(x, FENCE_Y - 7, 2, 1, WHITE);
+/** How many of its stalls a stable has filled, on a board over its door: only where there is more than one stable. */
+function drawStableSign(screen: Screen, pen: Pen, count: number) {
+  const text = pen.full ? "FULL" : `${count}/${pen.room}`;
+  const width = textWidth(text) + 6;
+  const left = Math.round(pen.x - width / 2);
+  screen.rect(left - 1, 1, width + 2, 10, INK);
+  screen.rect(left, 2, width, 8, pen.full ? GOLD : WHITE);
+  screen.text(text, left + 3, 4, INK);
+}
+
+function drawStableFence(screen: Screen, state: Roundup) {
+  const { pens, width } = state.level;
+  // The rail runs from one gate's post to the next.
+  let from = 0;
+  for (const pen of [...pens].sort((a, b) => a.x - b.x)) {
+    drawRail(screen, from, pen.x - GATE_REACH, FENCE_Y);
+    from = pen.x + GATE_REACH;
   }
-  // The two leaves of the gate swing shut from the posts.
-  const leaf = Math.round(((GATE_RIGHT - GATE_LEFT) / 2) * gate);
-  if (leaf > 0) {
-    for (const x of [GATE_LEFT, GATE_RIGHT - leaf]) {
-      screen.rect(x, FENCE_Y - 1, leaf, 1, UMBER);
-      screen.rect(x, FENCE_Y + 1, leaf, 1, UMBER);
-      screen.rect(x, FENCE_Y + 3, leaf, 1, BROWN);
+  drawRail(screen, from, width, FENCE_Y);
+
+  pens.forEach((pen, index) => {
+    const left = pen.x - GATE_REACH;
+    const right = pen.x + GATE_REACH;
+    // Taller posts either side of the gate, capped with snow.
+    for (const x of [left - 2, right]) {
+      screen.rect(x, FENCE_Y - 6, 2, 10, UMBER);
+      screen.rect(x, FENCE_Y - 7, 2, 1, WHITE);
     }
-  } else {
-    screen.rect(GATE_LEFT, FENCE_Y - 5, 1, 5, BROWN);
-    screen.rect(GATE_RIGHT - 1, FENCE_Y - 5, 1, 5, BROWN);
-  }
+    // The two leaves of the gate swing shut from the posts.
+    const leaf = Math.round(((right - left) / 2) * (state.gates[index] ?? 0));
+    if (leaf > 0) {
+      for (const x of [left, right - leaf]) {
+        screen.rect(x, FENCE_Y - 1, leaf, 1, UMBER);
+        screen.rect(x, FENCE_Y + 1, leaf, 1, UMBER);
+        screen.rect(x, FENCE_Y + 3, leaf, 1, BROWN);
+      }
+    } else {
+      screen.rect(left, FENCE_Y - 5, 1, 5, BROWN);
+      screen.rect(right - 1, FENCE_Y - 5, 1, 5, BROWN);
+    }
+  });
 }
 
 /** A named deer's blanket says its temper: ice for swift, green for lively, peach for fond, dark for stubborn. */
@@ -345,7 +391,7 @@ function drawSanta(screen: Screen, state: Roundup) {
   if (santa.burp > 0) {
     // The word for it, drifting up from his beard, and it is not a small one. It goes with him when he walks off.
     const rise = Math.min(4, Math.floor((COOKIE_TIMING.bubble - santa.burp) * 12));
-    const left = Math.min(santa.x + 7, SCREEN_WIDTH - 24);
+    const left = Math.min(santa.x + 7, Math.round(state.camera.x) + SCREEN_WIDTH - 24);
     screen.rect(left - 1, santa.y - 21 - rise, 23, 9, INK);
     screen.rect(left, santa.y - 20 - rise, 21, 7, WHITE);
     screen.text("BURP!", left + 1, santa.y - 19 - rise, DARK);
@@ -389,12 +435,13 @@ function drawCookie(screen: Screen, cookie: Cookie) {
 }
 
 function drawRings(screen: Screen, state: Roundup) {
-  // Snow flying from a snowman that has just been knocked over.
+  // Snow flying from a snowman that has just been knocked over: outward from where it stood.
+  const middle = state.heaps.at(-1)?.x ?? 0;
   for (const puff of state.puffs) {
     if (puff.age < 0) continue;
     const size = puff.age < 0.3 ? 2 : 1;
     screen.rect(
-      puff.x + (puff.x - 80 > 0 ? 1 : -1) * puff.age * 4,
+      puff.x + (puff.x > middle ? 1 : -1) * puff.age * 4,
       puff.y - puff.age * 18 + puff.age * puff.age * 30,
       size,
       size,
@@ -433,8 +480,11 @@ function drawHud(screen: Screen, state: Roundup) {
   }
 
   screen.text(`L${state.level.number}`, 84, y, GOLD);
+  // The clock is the colour of the best medal still to be had: gold, then silver, then bronze.
+  const { par } = state.level;
   const clock = formatSeconds(state.time);
-  screen.text(clock, SCREEN_WIDTH - 3 - textWidth(clock), y, WHITE);
+  const medal = state.time <= par.gold ? GOLD : state.time <= par.silver ? WHITE : PEACH;
+  screen.text(clock, SCREEN_WIDTH - 3 - textWidth(clock), y, medal);
   const score = String(state.score);
   screen.text(score, 137 - textWidth(score), y, WHITE);
 }
@@ -455,16 +505,34 @@ function drawToast(screen: Screen, state: Roundup) {
   }
 }
 
-/** Arrows at the screen's edge for what it has scrolled away from: loose deer below, the gate above. */
+/**
+ * Arrows at the screen's edge for what it has scrolled away from: red for each loose deer, gold for each gate with
+ * room behind it.
+ */
 function drawMarks(screen: Screen, state: Roundup) {
   if (state.mode !== "play") return;
-  const camera = Math.round(state.camera);
+  const camera = { x: Math.round(state.camera.x), y: Math.round(state.camera.y) };
+  /** `over` is how far past each edge of the screen a thing can be and still show. */
+  const mark = (at: Point, arrow: typeof DEER_MARK, over: { side: number; up: number; down: number }) => {
+    const x = at.x - camera.x;
+    const y = at.y - camera.y;
+    const side = Math.max(-over.side - x, x - VIEW_WIDTH - over.side);
+    const up = -over.up - y;
+    const down = y - VIEW_HEIGHT - over.down;
+    if (side <= 0 && up <= 0 && down <= 0) return;
+    // It points along whichever way the thing is further off.
+    if (side >= Math.max(up, down)) {
+      screen.draw(arrow.right, x < 0 ? 1 : VIEW_WIDTH - 6, clamp(y - 8, 12, VIEW_HEIGHT - 9), { flip: x < 0 });
+    } else if (down > 0) screen.draw(arrow.down, clamp(x, 5, VIEW_WIDTH - 6) - 3, VIEW_HEIGHT - 7);
+    else screen.draw(arrow.up, clamp(x, 5, VIEW_WIDTH - 6) - 3, 2);
+  };
   for (const deer of state.deer) {
-    if (deer.mode === "penned" || deer.y - camera < VIEW_HEIGHT + 6) continue;
-    screen.draw(MARK_DOWN, deer.x - 3, VIEW_HEIGHT - 7);
+    if (deer.mode !== "penned") mark(deer, DEER_MARK, { side: 7, up: -3, down: 6 });
   }
-  // The gate's posts are still in sight until the screen has scrolled this far.
-  if (camera > 24) screen.draw(MARK_UP, GATE.x - 3, 2);
+  // A gate's posts are still in sight until the screen has scrolled a little way down.
+  for (const pen of state.level.pens) {
+    if (!pen.full) mark({ x: pen.x, y: FENCE_Y }, GATE_MARK, { side: GATE_REACH, up: -11, down: 0 });
+  }
 }
 
 const MEDAL_NAMES = { gold: "GOLD", silver: "SILVER", bronze: "BRONZE" } as const;
@@ -491,23 +559,27 @@ function drawOutcome(screen: Screen, state: Roundup, view: RoundupView) {
     return;
   }
   if (state.medal == null) return;
-  drawPanel(screen, 57, 104, 56);
-  screen.text("ROUNDUP!", middle, 62, RED, { scale: 2, align: "center" });
-  screen.text(`LEVEL ${state.level.number} IN ${formatSeconds(state.time)}`, middle, 76, DARK, { align: "center" });
+  const { par } = state.level;
+  drawPanel(screen, 55, 108, 67);
+  screen.text("ROUNDUP!", middle, 60, RED, { scale: 2, align: "center" });
+  screen.text(`LEVEL ${state.level.number} IN ${formatSeconds(state.time)}`, middle, 74, DARK, { align: "center" });
   const prize = `${MEDAL_NAMES[state.medal]} MEDAL +${state.bonus}`;
   const left = Math.round(middle - (textWidth(prize) + 10) / 2);
-  screen.draw(MEDAL[state.medal], left, 82);
-  screen.text(prize, left + 10, 85, INK);
+  screen.draw(MEDAL[state.medal], left, 80);
+  screen.text(prize, left + 10, 83, INK);
+  // The times to beat, so the next go knows what it is after.
+  const times = `GOLD ${formatSeconds(par.gold)}  SILVER ${formatSeconds(par.silver)}`;
+  screen.text(times, middle, 93, DARK, { align: "center" });
   const isBest = view.best != null && state.score > view.best;
-  screen.text(isBest ? `SCORE ${state.score} BEST!` : `SCORE ${state.score}`, middle, 94, DARK, { align: "center" });
+  screen.text(isBest ? `SCORE ${state.score} BEST!` : `SCORE ${state.score}`, middle, 102, DARK, { align: "center" });
   if (blink && state.ended > CARD_SECONDS && view.action) {
-    screen.text(`${view.action} = NEXT YARD`, middle, 103, INK, { align: "center" });
+    screen.text(`${view.action} = NEXT YARD`, middle, 111, INK, { align: "center" });
   }
 }
 
 export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = {}) {
   // The world, in its own positions, seen from wherever the screen has scrolled to.
-  screen.shift(0, -state.camera);
+  screen.shift(-state.camera.x, -state.camera.y);
   drawGround(screen, state.level, state.tick);
 
   for (const print of state.imprints) screen.draw(IMPRINT, print.x - 6, print.y - 7);
@@ -515,11 +587,15 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
   // Back to front, by where each thing's feet are: the stable's fence stands among them.
   type Drawable = { y: number; draw: () => void };
   const scene: Drawable[] = [
-    { y: FENCE_Y + 1, draw: () => drawStableFence(screen, state.gate) },
+    { y: FENCE_Y + 1, draw: () => drawStableFence(screen, state) },
     { y: state.santa.y, draw: () => drawSanta(screen, state) },
     ...state.deer.map((deer) => ({ y: deer.y, draw: () => drawDeer(screen, deer, state.tick) })),
-    // A ledge sorts by its foot, so a body above it is drawn behind it.
-    ...state.level.rocks.map((rock) => ({ y: rock.bottom + 2, draw: () => drawRock(screen, rock) })),
+    // A ledge sorts by its foot, so a body above it is drawn behind it. A spine sorts by its head: whoever walks down
+    // beside it is in front of it.
+    ...state.level.rocks.map((rock) => ({
+      y: rock.bottom - rock.top > rock.right - rock.left ? rock.top : rock.bottom + 2,
+      draw: () => drawRock(screen, rock),
+    })),
     ...state.level.props.map((prop) => ({
       y: prop.y,
       draw: () => {
@@ -541,6 +617,13 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
 
   drawCarrotReach(screen, state);
   drawRings(screen, state);
+  // Each stable's board, where there is more than one to choose between.
+  if (state.level.pens.length > 1) {
+    state.level.pens.forEach((pen, index) => {
+      const count = state.deer.filter((deer) => deer.mode === "penned" && deer.pen === index).length;
+      drawStableSign(screen, pen, count);
+    });
+  }
   screen.shift(0, 0);
 
   drawSnowfall(screen, state.tick);

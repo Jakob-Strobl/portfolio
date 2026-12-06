@@ -26,18 +26,23 @@ const SNOW_MARKS = Array.from({ length: 46 }, (_, index) => ({
 const SNOW_MARKS_HEIGHT = 131;
 
 /**
- * Marks across the ground from `top` down to `bottom`, the status strip unless the ground runs on below it. Clear the
- * screen to `SNOW` first.
+ * Marks across the ground from `top` down to `bottom`, the status strip unless the ground runs on below it, and out
+ * to `width` if the ground is wider than the screen. Clear the screen to `SNOW` first.
  */
-export function drawSnowMarks(screen: Screen, top = 0, bottom = HUD_TOP) {
-  for (let offset = 0; offset < bottom; offset += SNOW_MARKS_HEIGHT) {
-    for (const mark of SNOW_MARKS) {
-      const y = mark.y + offset;
-      if (y < top || y >= bottom) continue;
-      screen.set(mark.x, y, mark.dint ? ICE : LIGHT);
-      if (mark.tuft) {
-        screen.set(mark.x + 1, y - 1, LIGHT);
-        screen.set(mark.x + 2, y, LIGHT);
+export function drawSnowMarks(screen: Screen, top = 0, bottom = HUD_TOP, width = SCREEN_WIDTH) {
+  for (let across = 0; across < width; across += SCREEN_WIDTH) {
+    // Each screen's width of ground starts the scatter at a different height, so it doesn't repeat side by side.
+    const slip = ((across / SCREEN_WIDTH) * 47) % SNOW_MARKS_HEIGHT;
+    for (let offset = -slip; offset < bottom; offset += SNOW_MARKS_HEIGHT) {
+      for (const mark of SNOW_MARKS) {
+        const x = mark.x + across;
+        const y = mark.y + offset;
+        if (y < top || y >= bottom) continue;
+        screen.set(x, y, mark.dint ? ICE : LIGHT);
+        if (mark.tuft) {
+          screen.set(x + 1, y - 1, LIGHT);
+          screen.set(x + 2, y, LIGHT);
+        }
       }
     }
   }

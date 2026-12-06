@@ -8,7 +8,8 @@ import { pickHerd } from "./kinds";
 
 export const STEP_SECONDS = 1 / 60;
 
-/** How much of the world the screen shows at once, top to bottom: everything above the status strip. */
+/** How much of the world the screen shows at once: its full width, and everything above the status strip. */
+export const VIEW_WIDTH = 160;
 export const VIEW_HEIGHT = 134;
 
 export type Point = { x: number; y: number };
@@ -16,6 +17,10 @@ export type Point = { x: number; y: number };
 /** Where feet can stand, in world pixels. Positions are the middle of a body's feet. */
 export type Yard = { left: number; right: number; top: number; bottom: number };
 
+/**
+ * A stable stands on the yard's top fence with its gate under the middle of it. These are the measures of one whose
+ * gate is at `GATE.x`, where the first yard's is; `stableOf`, `gateMouth` and `stallsOf` give those of any other.
+ */
 export const STABLE = { left: 48, right: 112, top: 14, bottom: 31 } as const;
 /** The gap in the stable's fence: the only way in or out, and only deer fit. */
 export const GATE = { x: 80, halfWidth: 9 } as const;
@@ -37,6 +42,32 @@ export const STALLS = [
 
 export const MAX_HERD = STALLS.length;
 
+/** A stable: where along the top fence its gate is, how many deer it holds, and whether it holds that many now. */
+export type Pen = { x: number; room: number; full: boolean };
+
+export function stableOf(pen: { x: number }): Rect {
+  return {
+    left: pen.x - (GATE.x - STABLE.left),
+    right: pen.x + (STABLE.right - GATE.x),
+    top: STABLE.top,
+    bottom: STABLE.bottom,
+  };
+}
+
+/** Just outside a stable's gate, where a deer is as good as in. */
+export function gateMouth(pen: { x: number }): Point {
+  return { x: pen.x, y: GATE_MOUTH.y };
+}
+
+export function stallsOf(pen: { x: number }): Point[] {
+  return STALLS.map((stall) => ({ x: stall.x - GATE.x + pen.x, y: stall.y }));
+}
+
+/** The stable whose walls a spot along the fence is between, by its place in the level's list; -1 for none. */
+export function penAt(level: Level, x: number) {
+  return level.pens.findIndex((pen) => x >= stableOf(pen).left && x <= stableOf(pen).right);
+}
+
 /** Something standing in the yard to walk around. */
 export type Prop = Point & { kind: "tree" | "snowman"; radius: number };
 
@@ -50,7 +81,11 @@ export type Feature = "ice" | "drift" | "wind" | "rocks" | "stream";
 
 export type Level = {
   number: number;
+  /** How wide the world is: the yard, and the fence either side of it. The screen shows `VIEW_WIDTH` of it at once. */
+  width: number;
   yard: Yard;
+  /** The stables along the top fence, left to right. Between them they hold the herd, with a stall or two over. */
+  pens: Pen[];
   props: Prop[];
   /** Rock faces: ledges nothing can cross, to be walked round. */
   rocks: Rect[];
@@ -107,14 +142,35 @@ export function herdSize(number: number) {
   return Math.min(MAX_HERD, 3 + Math.floor((number - 1) / 2));
 }
 
-/** The yard grows a little longer with every level, until it is a screen and a half. */
-function yardFor(number: number): Yard {
-  return { left: 7, right: 153, top: YARD_TOP, bottom: 150 + Math.min(8, number - 1) * 8 };
+/** From this level on a yard has two stables, one toward each end of its top fence, and neither holds the whole herd. */
+export const TWO_STABLES_FROM = 5;
+
+/**
+ * Every yard is wider and longer than the screen. They grow longer with every level for a while, and wider until
+ * there are two stables to keep apart, when they are two screens across.
+ */
+function sizeFor(number: number) {
+  return {
+    width: number >= TWO_STABLES_FROM ? 2 * VIEW_WIDTH : 208 + (number - 1) * 16,
+    bottom: 190 + Math.min(9, number - 1) * 8,
+  };
 }
 
-/** The lane up the middle to the gate, kept clear of anything that stands still. */
-function inGateLane(spot: Point) {
-  return Math.abs(spot.x - GATE.x) < 24 && spot.y < 84;
+function layPens(random: () => number, number: number, width: number, count: number): Pen[] {
+  if (number >= TWO_STABLES_FROM) {
+    // Room for a little more than half the herd in each: one of them has to fill, and the other take the rest.
+    const room = Math.floor(count / 2) + 1;
+    return [GATE.x, width - GATE.x].map((x) => ({ x, room, full: false }));
+  }
+  // The first yard's stable is always in the same place. After that it may be at either end, or in the middle.
+  const spots = [GATE.x, Math.round(width / 16) * 8, width - GATE.x];
+  const x = number === 1 ? spots[0] : spots[Math.floor(random() * spots.length)];
+  return [{ x, room: count, full: false }];
+}
+
+/** The lane from a gate down to where a herd gathers, kept clear of anything that stands still. */
+function gateLane(pen: Pen): Rect {
+  return { left: pen.x - 24, right: pen.x + 24, top: YARD_TOP, bottom: 88 };
 }
 
 /**
@@ -148,20 +204,30 @@ function scatter(
 /** The features that can turn up once the levels stop introducing them one at a time. */
 const LATE_FEATURES: readonly Feature[] = ["ice", "drift", "wind", "rocks", "stream"];
 
-/** What a level has in it: the early ones bring in one new thing each, the later ones mix two or three. */
+/**
+ * What a level has in it. The early ones each bring in one new thing beside one already met: deep snow, rock, ice,
+ * a stream, then a second stable, then wind. The later ones mix three, and later still four.
+ */
 function featuresFor(random: () => number, number: number): Feature[] {
-  const early: Feature[][] = [[], ["drift"], ["ice"], ["rocks"], ["stream"], ["wind"]];
+  const early: Feature[][] = [
+    ["drift"],
+    ["rocks", "drift"],
+    ["ice", "rocks"],
+    ["stream", "ice"],
+    ["rocks", "drift"],
+    ["wind", "stream"],
+  ];
   if (number <= early.length) return early[number - 1];
   const pool = [...LATE_FEATURES];
   const picked: Feature[] = [];
-  const count = number >= 10 ? 3 : 2;
+  const count = number >= 11 ? 4 : 3;
   while (picked.length < count && pool.length > 0) picked.push(...pool.splice(Math.floor(random() * pool.length), 1));
   return picked;
 }
 
 const STREAM_WIDTH = 9;
 const BRIDGE_WIDTH = 16;
-const ROCK_HEIGHT = 8;
+const ROCK_THICK = 8;
 
 function overlaps(a: Rect, b: Rect, margin: number) {
   return (
@@ -169,37 +235,45 @@ function overlaps(a: Rect, b: Rect, margin: number) {
   );
 }
 
-/** The gate's lane as a box: from the gate down to where a herd gathers. */
-const GATE_LANE: Rect = { left: GATE.x - 24, right: GATE.x + 24, top: YARD_TOP, bottom: 88 };
-
 /**
- * A stream in from one side of the yard, most of the way across, with a bridge over it. The far end is open ground,
- * so there is always a way round as well as a way over.
+ * A stream in from one side of the yard, about half way across, with a bridge over it, or two if it is a long one.
+ * The far end is open ground, so there is always a way round as well as a way over.
  */
-function layStream(random: () => number, yard: Yard) {
+function layStream(random: () => number, yard: Yard, width: number) {
   const fromLeft = random() < 0.5;
   const top = Math.round(yard.top + 54 + random() * (yard.bottom - yard.top - 54 - 36));
-  const reach = Math.round(86 + random() * 22);
+  const reach = Math.round((yard.right - yard.left) * (0.45 + random() * 0.2));
   const water: Rect = fromLeft
     ? { left: 0, right: yard.left + reach, top, bottom: top + STREAM_WIDTH }
-    : { left: yard.right - reach, right: 160, top, bottom: top + STREAM_WIDTH };
-  const along = Math.round(18 + random() * (reach - 18 - BRIDGE_WIDTH - 14));
-  const left = fromLeft ? yard.left + along : yard.right - along - BRIDGE_WIDTH;
-  const bridge: Rect = { left, right: left + BRIDGE_WIDTH, top: top - 3, bottom: top + STREAM_WIDTH + 3 };
-  return { water, bridge };
+    : { left: yard.right - reach, right: width, top, bottom: top + STREAM_WIDTH };
+  const count = reach > 150 ? 2 : 1;
+  // Each bridge is somewhere in its own stretch of the stream, clear of the bank at one end and the fence at the other.
+  const stretch = (reach - 18 - 14) / count;
+  const bridges = Array.from({ length: count }, (_, index): Rect => {
+    const along = Math.round(18 + index * stretch + random() * Math.max(0, stretch - BRIDGE_WIDTH - 12));
+    const left = fromLeft ? yard.left + along : yard.right - along - BRIDGE_WIDTH;
+    return { left, right: left + BRIDGE_WIDTH, top: top - 3, bottom: top + STREAM_WIDTH + 3 };
+  });
+  return { water, bridges };
 }
 
-/** One or two ledges of rock across the yard, clear of the gate's lane and of the stream. */
-function layRocks(random: () => number, yard: Yard, water: readonly Rect[]) {
+/**
+ * Rock: ledges that lie across the yard and spines that run down it, each clear of every gate's lane, with room to
+ * walk a deer between it and anything else that blocks the way.
+ */
+function layRocks(random: () => number, yard: Yard, pens: readonly Pen[], water: readonly Rect[]) {
   const rocks: Rect[] = [];
-  const wanted = 1 + Math.floor(random() * 2);
-  for (let attempt = 0; attempt < 30 && rocks.length < wanted; attempt++) {
-    const width = Math.round(30 + random() * 24);
-    const left = Math.round(yard.left + 12 + random() * (yard.right - yard.left - 24 - width));
-    const top = Math.round(yard.top + 36 + random() * (yard.bottom - yard.top - 36 - 30));
-    const rock: Rect = { left, right: left + width, top, bottom: top + ROCK_HEIGHT };
-    if (overlaps(rock, GATE_LANE, 4)) continue;
-    // Room to walk a deer between it and anything else that blocks the way.
+  const across = yard.right - yard.left;
+  const down = yard.bottom - yard.top;
+  const wanted = 2 + Math.floor(random() * 2) + (across > 280 ? 1 : 0);
+  for (let attempt = 0; attempt < 50 && rocks.length < wanted; attempt++) {
+    const spine = random() < 0.4;
+    const width = spine ? ROCK_THICK : Math.round(30 + random() * 28);
+    const height = spine ? Math.round(26 + random() * 22) : ROCK_THICK;
+    const left = Math.round(yard.left + 14 + random() * (across - 28 - width));
+    const top = Math.round(yard.top + 36 + random() * (down - 36 - 24 - height));
+    const rock: Rect = { left, right: left + width, top, bottom: top + height };
+    if (pens.some((pen) => overlaps(rock, gateLane(pen), 4))) continue;
     if ([...rocks, ...water].some((other) => overlaps(rock, other, 26))) continue;
     rocks.push(rock);
   }
@@ -208,10 +282,15 @@ function layRocks(random: () => number, yard: Yard, water: readonly Rect[]) {
 
 export function makeLevel(runSeed: number, number: number): Level {
   const random = createRng(mixSeed(runSeed, number));
-  const yard = yardFor(number);
-  const santa = { x: GATE.x, y: 62 };
+  const { width, bottom } = sizeFor(number);
+  const yard: Yard = { left: 7, right: width - 7, top: YARD_TOP, bottom };
   const count = herdSize(number);
+  const pens = layPens(random, number, width, count);
+  // Santa starts outside the first stable.
+  const santa = { x: pens[0].x, y: 62 };
   const inner: Yard = { left: yard.left + 12, right: yard.right - 12, top: yard.top + 22, bottom: yard.bottom - 8 };
+  const wide = yard.right - yard.left > 280;
+  const inGateLane = (spot: Point) => pens.some((pen) => Math.abs(spot.x - pen.x) < 24 && spot.y < 84);
 
   const features = featuresFor(random, number);
   let props: Prop[];
@@ -220,28 +299,34 @@ export function makeLevel(runSeed: number, number: number): Level {
   const water: Rect[] = [];
   const bridges: Rect[] = [];
   if (features.includes("stream")) {
-    const stream = layStream(random, yard);
+    const stream = layStream(random, yard, width);
     water.push(stream.water);
-    bridges.push(stream.bridge);
+    bridges.push(...stream.bridges);
   }
-  const rocks = features.includes("rocks") ? layRocks(random, yard, water) : [];
+  const rocks = features.includes("rocks") ? layRocks(random, yard, pens, water) : [];
   const walls = [...rocks, ...water];
   /** Clear of anything that blocks the way, by a margin. */
   const open = (spot: Point, margin: number) =>
     walls.every((wall) => !overlaps({ left: spot.x, right: spot.x, top: spot.y, bottom: spot.y }, wall, margin));
   if (number === 1) {
-    // The first yard is always the same shape: a tree, a snowman, and three deer down the far end.
+    // The first yard is always the same shape: a few trees, a snowman, a drift, and three deer down the far end, one
+    // of them near enough to be on the screen from the start.
     props = [
       { kind: "tree", x: 24, y: 70, radius: 6 },
       { kind: "snowman", x: 137, y: 84, radius: 6 },
+      { kind: "tree", x: 182, y: 60, radius: 6 },
+      { kind: "tree", x: 62, y: 172, radius: 6 },
+      { kind: "tree", x: 150, y: 152, radius: 6 },
     ];
+    patches.push({ kind: "drift", x: 104, y: 164, rx: 19, ry: 9 });
     starts = [
-      { x: 34, y: 122 },
-      { x: 124, y: 112 },
-      { x: 84, y: 138 },
+      { x: 38, y: 136 },
+      { x: 122, y: 110 },
+      { x: 176, y: 172 },
     ].map((spot) => ({ x: spot.x + (random() - 0.5) * 18, y: spot.y + (random() - 0.5) * 11 }));
   } else {
-    const trees = 1 + Math.floor(random() * 3);
+    // More trees in a wider yard.
+    const trees = 2 + Math.floor(random() * 3) + (wide ? 2 : 1);
     const standing = scatter(random, trees + 1, inner, 30, [santa], (spot) => !inGateLane(spot) && open(spot, 16));
     props = standing.map((spot, index) => ({
       kind: index === 0 ? "snowman" : "tree",
@@ -251,9 +336,13 @@ export function makeLevel(runSeed: number, number: number): Level {
     }));
     for (const kind of ["ice", "drift"] as const) {
       if (!features.includes(kind)) continue;
-      // One or two of each, clear of the trees and of the gate's mouth.
-      const spots = scatter(random, 1 + Math.floor(random() * 2), inner, 24, props, (spot) => {
-        return distance(spot, GATE_MOUTH) > 34 && open(spot, 6) && patches.every((other) => distance(other, spot) > 46);
+      // A few of each, clear of the trees and of every gate's mouth.
+      const spots = scatter(random, 2 + Math.floor(random() * 2) + (wide ? 1 : 0), inner, 24, props, (spot) => {
+        return (
+          pens.every((pen) => distance(spot, gateMouth(pen)) > 34) &&
+          open(spot, 6) &&
+          patches.every((other) => distance(other, spot) > 46)
+        );
       });
       for (const spot of spots) {
         patches.push({
@@ -275,7 +364,9 @@ export function makeLevel(runSeed: number, number: number): Level {
   const length = yard.bottom - yard.top;
   return {
     number,
+    width,
     yard,
+    pens,
     props,
     rocks,
     water,
@@ -332,15 +423,13 @@ export function isClearLine(level: Level, from: Point, to: Point) {
   return true;
 }
 
-function inGateway(x: number, y: number) {
-  return Math.abs(x - GATE.x) <= GATE.halfWidth && y >= STABLE.bottom && y <= YARD_TOP;
-}
-
-function inStable(x: number, y: number) {
-  return x >= STABLE.left && x <= STABLE.right && y >= STABLE.top && y <= STABLE.bottom;
-}
-
-/** Deer fit through the gate; Santa does not. */
+/** Deer fit through a gate and into its stable, unless it is full, when the gate is shut; Santa never does. */
 export function deerCanStand(level: Level, x: number, y: number) {
-  return inYard(level, x, y) || inGateway(x, y) || inStable(x, y);
+  if (inYard(level, x, y)) return true;
+  if (y > YARD_TOP || y < STABLE.top) return false;
+  return level.pens.some((pen) => {
+    if (pen.full) return false;
+    if (y >= STABLE.bottom) return Math.abs(x - pen.x) <= GATE.halfWidth;
+    return within(stableOf(pen), x, y);
+  });
 }

@@ -182,9 +182,18 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
           Digit2: () => throwPickup(state, "milk", true),
           // 3 knocks the snowman over, as a dashing deer would.
           Digit3: () => knockSnowman(state),
-          // And 0 walks the whole herd in, to see the next yard.
+          // And 0 walks the whole herd in, to see the next yard: each deer to a gate with room behind it.
           Digit0: () => {
-            for (const deer of state.deer) if (deer.mode === "free") Object.assign(deer, { x: 80, y: 33, hurry: 0 });
+            const { pens } = state.level;
+            const taken = pens.map(
+              (_, index) => state.deer.filter((deer) => deer.mode === "penned" && deer.pen === index).length,
+            );
+            for (const deer of state.deer) {
+              const index = taken.findIndex((count, at) => count < pens[at].room);
+              if (deer.mode !== "free" || index < 0) continue;
+              taken[index]++;
+              Object.assign(deer, { x: pens[index].x, y: 33, hurry: 0 });
+            }
           },
         },
       };

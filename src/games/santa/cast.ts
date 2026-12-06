@@ -355,6 +355,15 @@ function medal(metal: string) {
 }
 export const MEDAL = { gold: medal("y"), silver: medal("i"), bronze: medal("b") };
 
-/** Points down the yard at a deer the screen has scrolled away from; flipped by hand to point up at the gate. */
-export const MARK_DOWN = sprite(["kkkkkkk", "krrrrrk", ".krrrk.", "..krk..", "...k..."]);
-export const MARK_UP = sprite(["...k...", "..kyk..", ".kyyyk.", "kyyyyyk", "kkkkkkk"]);
+/** An arrow for the screen's edge, toward something it has scrolled away from. `right`, flipped, points left. */
+function arrows(fill: string) {
+  const paint = (rows: string[]) => sprite(rows.map((row) => row.replaceAll("X", fill)));
+  return {
+    down: paint(["kkkkkkk", "kXXXXXk", ".kXXXk.", "..kXk..", "...k..."]),
+    up: paint(["...k...", "..kXk..", ".kXXXk.", "kXXXXXk", "kkkkkkk"]),
+    right: paint(["kk...", "kXk..", "kXXk.", "kXXXk", "kXXk.", "kXk..", "kk..."]),
+  };
+}
+/** Red for a loose deer, gold for a gate with room behind it. */
+export const DEER_MARK = arrows("r");
+export const GATE_MARK = arrows("y");

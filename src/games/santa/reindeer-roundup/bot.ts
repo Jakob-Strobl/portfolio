@@ -1,5 +1,5 @@
-import { deerCanStand, GATE_MOUTH, inYard, isClearLine, type Level, YARD_TOP } from "./level";
-import { CARD_SECONDS, fearRadius, GATE, type Point, type Roundup, type RoundupInput, STABLE, TUNING } from "./sim";
+import { deerCanStand, gateMouth, inYard, isClearLine, type Level, type Pen, YARD_TOP } from "./level";
+import { CARD_SECONDS, fearRadius, type Point, type Roundup, type RoundupInput, STABLE, TUNING } from "./sim";
 
 /** How far behind a deer he settles before walking it forward. */
 const PUSH_GAP = 13;
@@ -7,8 +7,8 @@ const PUSH_GAP = 13;
 /** How wide a berth he gives a cookie on the snow. */
 const COOKIE_BERTH = TUNING.cookieLure + 10;
 
-/** Where a gathered herd waits, a few steps below the gate, and how close to it counts as gathered. */
-const MEETING_POINT = { x: GATE.x, y: 66 };
+/** How far down the yard from a gate a gathered herd waits, and how close to there counts as gathered. */
+const MEETING_Y = 66;
 const MEETING_RADIUS = 13;
 
 function angleBetween(a: number, b: number) {
@@ -20,18 +20,22 @@ function toward(from: Point, to: Point): { x: number; y: number } {
   return gap < 0.5 ? { x: 0, y: 0 } : { x: (to.x - from.x) / gap, y: (to.y - from.y) / gap };
 }
 
-/** The yard as the autopilot sees it: a grid of small squares, each open or not, and how far each is from the gate. */
+/**
+ * The yard as the autopilot sees it: a grid of small squares, each open or not, and how far each is from the nearest
+ * gate with room behind it.
+ */
 const CELL = 4;
 const GRID_TOP = YARD_TOP - 8;
-const COLUMNS = 160 / CELL;
 
 type Field = {
+  columns: number;
   rows: number;
   /** Where a deer can stand, and where Santa can. */
   open: Uint8Array;
   walk: Uint8Array;
-  /** How far each open square is from the gate, by the way a deer would have to go. */
+  /** How far each open square is from a gate, by the way a deer would have to go, and which gate that is. */
   toGate: Float32Array;
+  gate: Int8Array;
   /** What the field was worked out from, so a yard that has since been changed is worked out again. */
   made: readonly unknown[];
 };
@@ -49,35 +53,38 @@ const NEIGHBOURS = [
   [-1, -1],
 ] as const;
 
-function centre(cell: number): Point {
-  return { x: (cell % COLUMNS) * CELL + CELL / 2, y: GRID_TOP + Math.floor(cell / COLUMNS) * CELL + CELL / 2 };
+type Grid = { columns: number; rows: number };
+
+function centre({ columns }: Grid, cell: number): Point {
+  return { x: (cell % columns) * CELL + CELL / 2, y: GRID_TOP + Math.floor(cell / columns) * CELL + CELL / 2 };
 }
 
 /** The open squares next to one, each with how far it is to step there. A diagonal step never cuts a corner. */
-function* around(open: Uint8Array, rows: number, cell: number): Generator<[number, number]> {
-  const column = cell % COLUMNS;
-  const row = Math.floor(cell / COLUMNS);
+function* around(open: Uint8Array, { columns, rows }: Grid, cell: number): Generator<[number, number]> {
+  const column = cell % columns;
+  const row = Math.floor(cell / columns);
   for (const [dx, dy] of NEIGHBOURS) {
     const x = column + dx;
     const y = row + dy;
-    if (x < 0 || x >= COLUMNS || y < 0 || y >= rows || !open[y * COLUMNS + x]) continue;
-    if (dx !== 0 && dy !== 0 && !(open[row * COLUMNS + x] && open[y * COLUMNS + column])) continue;
-    yield [y * COLUMNS + x, dx !== 0 && dy !== 0 ? Math.SQRT2 : 1];
+    if (x < 0 || x >= columns || y < 0 || y >= rows || !open[y * columns + x]) continue;
+    if (dx !== 0 && dy !== 0 && !(open[row * columns + x] && open[y * columns + column])) continue;
+    yield [y * columns + x, dx !== 0 && dy !== 0 ? Math.SQRT2 : 1];
   }
 }
 
 /** The open square nearest a spot, looking a few squares out if the spot itself is closed. */
-function cellNear(open: Uint8Array, rows: number, spot: Point) {
-  const column = Math.min(COLUMNS - 1, Math.max(0, Math.floor(spot.x / CELL)));
+function cellNear(open: Uint8Array, grid: Grid, spot: Point) {
+  const { columns, rows } = grid;
+  const column = Math.min(columns - 1, Math.max(0, Math.floor(spot.x / CELL)));
   const row = Math.min(rows - 1, Math.max(0, Math.floor((spot.y - GRID_TOP) / CELL)));
   let best = -1;
   let gap = Infinity;
   for (let reach = 0; reach <= 6 && best < 0; reach++) {
     for (let y = Math.max(0, row - reach); y <= Math.min(rows - 1, row + reach); y++) {
-      for (let x = Math.max(0, column - reach); x <= Math.min(COLUMNS - 1, column + reach); x++) {
-        const cell = y * COLUMNS + x;
+      for (let x = Math.max(0, column - reach); x <= Math.min(columns - 1, column + reach); x++) {
+        const cell = y * columns + x;
         if (!open[cell]) continue;
-        const at = centre(cell);
+        const at = centre(grid, cell);
         const far = Math.hypot(at.x - spot.x, at.y - spot.y);
         if (far < gap) {
           best = cell;
@@ -90,15 +97,19 @@ function cellNear(open: Uint8Array, rows: number, spot: Point) {
 }
 
 function fieldOf(level: Level) {
-  const made = [level.props, level.rocks, level.water, level.bridges, level.yard];
+  // Which stables are full is part of it: a full one has its gate shut, and is nowhere to walk a deer to.
+  const full = level.pens.map((pen) => (pen.full ? "full" : "open")).join();
+  const made = [level.props, level.rocks, level.water, level.bridges, level.yard, full];
   const kept = FIELDS.get(level);
   if (kept != null && kept.made.every((part, index) => part === made[index])) return kept;
 
+  const columns = Math.ceil(level.width / CELL);
   const rows = Math.ceil((level.yard.bottom + 2 - GRID_TOP) / CELL);
-  const open = new Uint8Array(COLUMNS * rows);
-  const walk = new Uint8Array(COLUMNS * rows);
+  const grid: Grid = { columns, rows };
+  const open = new Uint8Array(columns * rows);
+  const walk = new Uint8Array(columns * rows);
   for (let cell = 0; cell < open.length; cell++) {
-    const { x, y } = centre(cell);
+    const { x, y } = centre(grid, cell);
     const free = level.props.every((prop) => Math.hypot(prop.x - x, prop.y - y) > prop.radius + 5);
     // With a pixel to spare all round, so a route never runs along the very edge of a bank or a bridge's rail.
     const roomy = (stand: (level: Level, x: number, y: number) => boolean) =>
@@ -110,10 +121,10 @@ function fieldOf(level: Level) {
   const tight = new Uint8Array(open.length);
   for (let cell = 0; cell < open.length; cell++) {
     if (!open[cell]) continue;
-    const column = cell % COLUMNS;
-    const row = Math.floor(cell / COLUMNS);
+    const column = cell % columns;
+    const row = Math.floor(cell / columns);
     // A bridge is meant to be crossed: no extra cost for the water either side of it.
-    const spot = centre(cell);
+    const spot = centre(grid, cell);
     const onBridge = level.bridges.some(
       (bridge) =>
         spot.x > bridge.left && spot.x < bridge.right && spot.y > bridge.top - 4 && spot.y < bridge.bottom + 4,
@@ -122,8 +133,8 @@ function fieldOf(level: Level) {
     for (let y = row - 2; y <= row + 2 && !tight[cell]; y++) {
       for (let x = column - 2; x <= column + 2; x++) {
         // The fence doesn't count: a deer walks along it happily.
-        if (x < 0 || x >= COLUMNS || y < 0 || y >= rows || open[y * COLUMNS + x]) continue;
-        const at = centre(y * COLUMNS + x);
+        if (x < 0 || x >= columns || y < 0 || y >= rows || open[y * columns + x]) continue;
+        const at = centre(grid, y * columns + x);
         if (at.x > level.yard.left && at.x < level.yard.right && at.y > level.yard.top && at.y < level.yard.bottom) {
           tight[cell] = 1;
           break;
@@ -133,10 +144,17 @@ function fieldOf(level: Level) {
   }
 
   const toGate = new Float32Array(open.length).fill(Infinity);
-  const start = cellNear(open, rows, GATE_MOUTH);
+  const gate = new Int8Array(open.length).fill(-1);
+  // Outward from the mouth of every gate that is open, all at once: each square ends up with its nearest.
+  const frontier: number[] = [];
+  level.pens.forEach((pen, index) => {
+    const start = pen.full ? -1 : cellNear(open, grid, gateMouth(pen));
+    if (start < 0) return;
+    toGate[start] = 0;
+    gate[start] = index;
+    frontier.push(start);
+  });
   // A small yard: looking through the whole frontier for the nearest square is quick enough.
-  const frontier = start < 0 ? [] : [start];
-  if (start >= 0) toGate[start] = 0;
   while (frontier.length > 0) {
     let pick = 0;
     for (let index = 1; index < frontier.length; index++) {
@@ -145,15 +163,16 @@ function fieldOf(level: Level) {
     const cell = frontier[pick];
     frontier[pick] = frontier[frontier.length - 1];
     frontier.pop();
-    for (const [next, step] of around(open, rows, cell)) {
+    for (const [next, step] of around(open, grid, cell)) {
       const far = toGate[cell] + step + (tight[next] ? 2.5 : 0);
       if (far >= toGate[next]) continue;
       if (toGate[next] === Infinity) frontier.push(next);
       toGate[next] = far;
+      gate[next] = gate[cell];
     }
   }
 
-  const field: Field = { rows, open, walk, toGate, made };
+  const field: Field = { columns, rows, open, walk, toGate, gate, made };
   FIELDS.set(level, field);
   return field;
 }
@@ -174,34 +193,44 @@ function isClearWay(level: Level, from: Point, to: Point, room = 4) {
 }
 
 /**
- * Where a deer should be walked next on its way to the gate: as far along its route as it can go in a straight line.
- * None if the gate cannot be reached from where it stands.
+ * Where a deer should be walked next on its way to the nearest open gate: as far along its route as it can go in a
+ * straight line. None if no gate can be reached from where it stands.
  */
 export function wayToGate(level: Level, from: Point): Point | undefined {
   const field = fieldOf(level);
-  let cell = cellNear(field.open, field.rows, from);
+  let cell = cellNear(field.open, field, from);
   if (cell < 0 || field.toGate[cell] === Infinity) return undefined;
   const route: Point[] = [];
   for (let step = 0; step < 40 && field.toGate[cell] > 0; step++) {
     let best = cell;
-    for (const [next] of around(field.open, field.rows, cell)) {
+    for (const [next] of around(field.open, field, cell)) {
       if (field.toGate[next] < field.toGate[best]) best = next;
     }
     if (best === cell) break;
     cell = best;
-    route.push(centre(cell));
+    route.push(centre(field, cell));
   }
   for (let index = route.length - 1; index > 0; index--) {
     if (isClearWay(level, from, route[index])) return route[index];
   }
-  return route[Math.min(1, route.length - 1)] ?? centre(cell);
+  return route[Math.min(1, route.length - 1)] ?? centre(field, cell);
 }
 
-/** How far a spot is from the gate by the way a deer would have to go, in pixels; Infinity if it cannot get there. */
+/**
+ * How far a spot is from the nearest open gate by the way a deer would have to go, in pixels; Infinity if it cannot
+ * get to one.
+ */
 export function wayLength(level: Level, from: Point) {
   const field = fieldOf(level);
-  const cell = cellNear(field.open, field.rows, from);
+  const cell = cellNear(field.open, field, from);
   return cell < 0 ? Infinity : field.toGate[cell] * CELL;
+}
+
+/** The stable a deer at a spot should be walked to: the open one nearest by the way it would have to go. */
+export function gateFor(level: Level, from: Point): Pen | undefined {
+  const field = fieldOf(level);
+  const cell = cellNear(field.open, field, from);
+  return level.pens[cell < 0 ? -1 : field.gate[cell]] ?? level.pens.find((pen) => !pen.full);
 }
 
 /** Which way round a deer he has set off, so he doesn't change his mind halfway. */
@@ -226,23 +255,23 @@ const ROUTES = new WeakMap<Roundup, { tick: number; next: Point }>();
 function wayRound(state: Roundup, target: Point): Point {
   const { level, santa } = state;
   const field = fieldOf(level);
-  const goal = cellNear(field.walk, field.rows, target);
+  const goal = cellNear(field.walk, field, target);
   if (goal < 0) return target;
   // Somewhere he can stand, if what he wanted was in the water or the rock.
   const end =
-    field.walk[cellNear(field.open, field.rows, target)] && inYard(level, target.x, target.y) ? target : centre(goal);
+    field.walk[cellNear(field.open, field, target)] && inYard(level, target.x, target.y) ? target : centre(field, goal);
   if (isClearLine(level, santa, end)) return end;
 
   const kept = ROUTES.get(state);
   if (kept != null && state.tick - kept.tick < 8 && isClearLine(level, santa, kept.next)) return kept.next;
 
-  const start = cellNear(field.walk, field.rows, santa);
+  const start = cellNear(field.walk, field, santa);
   if (start < 0) return end;
   const from = new Int32Array(field.walk.length).fill(-1);
   from[goal] = goal;
   const queue = [goal];
   for (let head = 0; head < queue.length && from[start] < 0; head++) {
-    for (const [next] of around(field.walk, field.rows, queue[head])) {
+    for (const [next] of around(field.walk, field, queue[head])) {
       if (from[next] >= 0) continue;
       from[next] = queue[head];
       queue.push(next);
@@ -251,9 +280,9 @@ function wayRound(state: Roundup, target: Point): Point {
   if (from[start] < 0) return end;
   // Back along the trail toward the goal, for as long as he could walk straight there.
   // Onto the middle of the square he is in first, if he is too close to a bank to set straight off.
-  let next = centre(start);
+  let next = centre(field, start);
   for (let cell = from[start], step = 0; step < 60; cell = from[cell], step++) {
-    const spot = centre(cell);
+    const spot = centre(field, cell);
     if (step === 0 ? !isClearLine(level, santa, spot) : !isClearWay(level, santa, spot, 2)) break;
     next = spot;
     if (cell === goal) break;
@@ -263,13 +292,13 @@ function wayRound(state: Roundup, target: Point): Point {
 }
 
 /**
- * A patient herder, for tests and for filming a clean run: it takes the loose deer nearest the gate, circles round
- * behind it, and walks it in, stepping round any cookie in its way. Where rock or a stream is in the way it walks the
- * deer round, or over the bridge, by the shortest way there is, and finds its own way round to get behind it. With
- * `bell`, it rings once it is lined up behind a deer far down the yard, and never within earshot of the stable. With
- * `gather`, it first brings the whole herd together below the gate, fetching whichever deer is furthest out, so all
- * of them arrive at the gate at once. With `onward`, it rings for the next yard once a level's card has been up a
- * moment.
+ * A patient herder, for tests and for filming a clean run: it takes the loose deer nearest a gate with room behind
+ * it, circles round behind it, and walks it in, stepping round any cookie in its way. Where rock or a stream is in the
+ * way it walks the deer round, or over the bridge, by the shortest way there is, and finds its own way round to get
+ * behind it. When a stable fills, it walks the rest to the other. With `bell`, it rings once it is lined up behind a
+ * deer far down the yard, and never within earshot of a stable. With `gather`, it first brings the whole herd
+ * together below a gate, fetching whichever deer is furthest out, so all of them arrive at the gate at once. With
+ * `onward`, it rings for the next yard once a level's card has been up a moment.
  */
 export function herd(
   state: Roundup,
@@ -277,7 +306,6 @@ export function herd(
 ): RoundupInput {
   const { santa } = state;
   const { yard } = state.level;
-  const gate = { x: GATE.x, y: STABLE.bottom };
   const loose = state.deer.filter((deer) => deer.mode === "free");
   if (state.mode === "cleared") {
     return { x: 0, y: 0, bell: options.onward === true && state.ended > CARD_SECONDS + 0.5 };
@@ -286,15 +314,19 @@ export function herd(
 
   const from = (point: Point) => (deer: Point) => Math.hypot(deer.x - point.x, deer.y - point.y);
   const walled = state.level.rocks.length + state.level.water.length > 0;
-  const fromGate = walled ? (deer: Point) => wayLength(state.level, deer) : from(gate);
-  const fromMeet = from(MEETING_POINT);
+  const fromGate = (deer: Point) => wayLength(state.level, deer);
+  // A herd gathers below the first gate that has room.
+  const meeting = state.level.pens.find((pen) => !pen.full) ?? state.level.pens[0];
+  const fromMeet = from({ x: meeting.x, y: MEETING_Y });
   const gathering = options.gather === true && loose.some((deer) => fromMeet(deer) > MEETING_RADIUS);
   const deer = gathering
     ? loose.reduce((furthest, other) => (fromMeet(other) > fromMeet(furthest) ? other : furthest))
     : loose.reduce((nearest, other) => (fromGate(other) < fromGate(nearest) ? other : nearest));
+  const home = gathering ? meeting : (gateFor(state.level, deer) ?? meeting);
+  const gate = { x: home.x, y: STABLE.bottom };
   // Line it up below the gate first, then straight in.
-  const lined = Math.abs(deer.x - GATE.x) < 7;
-  let aim: Point = gathering ? MEETING_POINT : lined || deer.y < 50 ? gate : { x: GATE.x, y: 56 };
+  const lined = Math.abs(deer.x - home.x) < 7;
+  let aim: Point = gathering ? { x: meeting.x, y: MEETING_Y } : lined || deer.y < 50 ? gate : { x: home.x, y: 56 };
   // With rock or water between the deer and there, it goes by the way round.
   if (walled && !isClearWay(state.level, deer, { x: aim.x, y: Math.max(aim.y, yard.top + 1) })) {
     aim = wayToGate(state.level, deer) ?? aim;
@@ -334,7 +366,7 @@ export function herd(
     target = swing(turn);
   } else TURNS.delete(state);
   // In the snowman's hat there is nothing to get behind: he leads whoever is following up to the gate.
-  if (state.hat > 0) target = { x: GATE.x, y: yard.top + 5 };
+  if (state.hat > 0) target = { x: home.x, y: yard.top + 5 };
   const move = toward(santa, walled ? wayRound(state, target) : target);
   // Round any cookie lying near his path: the closer it is, the harder he leans away from it.
   for (const cookie of state.cookies) {
