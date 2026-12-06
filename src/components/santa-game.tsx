@@ -1,0 +1,522 @@
+import Bell from "lucide-solid/icons/bell";
+import Gamepad2 from "lucide-solid/icons/gamepad-2";
+import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Volume2 from "lucide-solid/icons/volume-2";
+import VolumeX from "lucide-solid/icons/volume-x";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
+
+import { createSpeaker } from "~/games/santa/audio";
+import { bindFocusLoss, bindGameKeys, createControls } from "~/games/santa/controls";
+import { createHandheld } from "~/games/santa/handheld";
+import type { SantaMissionId } from "~/games/santa/missions";
+import { paintScreen, SCREEN_HEIGHT, SCREEN_WIDTH } from "~/games/santa/screen";
+
+const STEP_MS = 1000 / 60;
+/** After a stall this long (a hidden tab, a debugger), the game picks up where it was instead of catching up. */
+const MAX_CATCH_UP_MS = 100;
+/** The handheld's shell around its screen, each side, in CSS pixels: padding and border. */
+const BEZEL_PX = 5;
+const MAX_SCALE = 4;
+/** How far a finger drags across the screen for a full-speed walk, in CSS pixels. */
+const DRAG_REACH_PX = 28;
+/** Where the choice to show the on-screen buttons is kept, once someone has made one. */
+const BUTTONS_KEY = "santas-mission:buttons";
+/** A phone on its side: too short to stack the buttons under the screen, so they sit either side of it. */
+const SIDEWAYS_MAX_HEIGHT_PX = 480;
+/** How far the pad has to lean for an arm of it to light. */
+const ARM_LIT = 0.35;
+
+const SMALL_BUTTON_CLASS =
+  "flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2 text-xs font-medium text-white/80 transition-colors select-none hover:border-xmas-gold/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold";
+
+const PILL_CLASS =
+  "flex h-8 min-w-11 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-night-800 px-2.5 text-white/75 transition-colors select-none hover:border-xmas-gold/60 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-xmas-gold";
+const PAD_ARM_CLASS = "absolute rounded-lg bg-night-800 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.16)]";
+
+function readStored(key: string) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Santa's handheld: a 160 by 144 screen, a pad and one button. Keys work once the game has focus, and a drag across
+ * the screen steers too. On a touch screen it grows a deck of buttons to press: a cross pad, the bell, restart and
+ * sound, under the screen, or either side of it on a phone held sideways. `compact` fills whatever frame it is given,
+ * for the game-only page, and there the deck can be switched on and off by hand.
+ */
+export default function SantaGame(props: { mission: SantaMissionId; compact?: boolean }) {
+  let root!: HTMLDivElement;
+  let stage!: HTMLDivElement;
+  let canvas!: HTMLCanvasElement;
+
+  const [scale, setScale] = createSignal(2);
+  const [muted, setMuted] = createSignal(false);
+  /** Whether the deck of on-screen buttons is out. */
+  const [deck, setDeck] = createSignal(false);
+  /** Whether someone has chosen that for themselves, which a stray touch then leaves alone. */
+  let deckChosen = false;
+  const [short, setShort] = createSignal(false);
+  /** The deck goes either side of the screen rather than under it. */
+  const sideways = () => props.compact === true && deck() && short();
+  /** Whether a run is in play: the screen stops the page scrolling under a steering thumb only then. */
+  const [live, setLive] = createSignal(false);
+  const [knob, setKnob] = createSignal({ x: 0, y: 0 });
+  const [announcement, setAnnouncement] = createSignal("");
+
+  const controls = createControls();
+  const speaker = createSpeaker();
+  // Development playtests read their switches from the page's address, e.g. `?shot=cookie`.
+  const playtest = import.meta.env.DEV ? new URLSearchParams(window.location.search) : undefined;
+  const handheld = createHandheld({
+    mission: props.mission,
+    playtest,
+    storage: (() => {
+      try {
+        return window.localStorage;
+      } catch {
+        return undefined;
+      }
+    })(),
+    seed: playtest?.has("seed") ? () => Number(playtest.get("seed")) | 0 : undefined,
+    play: (cue) => speaker.play(cue),
+    onOutcome: (_, summary) => setAnnouncement(summary),
+  });
+
+  // A handle for playtest tools in development: `__santaGame.inspect()` is the run's state.
+  if (import.meta.env.DEV) Object.assign(window, { __santaGame: handheld });
+
+  const letGo = () => {
+    controls.releaseAll();
+    setKnob({ x: 0, y: 0 });
+  };
+
+  /** Any press: switches the speaker on, and takes a paused game up again without also ringing the bell. */
+  const touched = () => {
+    speaker.wake();
+    if (!handheld.paused()) return false;
+    handheld.setPaused(false);
+    controls.read();
+    return true;
+  };
+
+  const restart = () => {
+    speaker.wake();
+    setAnnouncement("");
+    handheld.restart();
+  };
+
+  /** A finger on the game brings the deck out, unless its owner has said otherwise. */
+  const sawTouch = () => {
+    if (!deckChosen) setDeck(true);
+  };
+
+  const toggleDeck = () => {
+    deckChosen = true;
+    const next = !deck();
+    setDeck(next);
+    letGo();
+    try {
+      window.localStorage.setItem(BUTTONS_KEY, next ? "on" : "off");
+    } catch {
+      // Private browsing: the choice lasts for this visit.
+    }
+  };
+
+  const toggleSound = () => {
+    const next = !muted();
+    setMuted(next);
+    speaker.setMuted(next);
+  };
+
+  /**
+   * A button clicked with a pointer hands focus back to the game, so Space rings the bell again instead of pressing
+   * that button twice. Reached by keyboard, it keeps focus, as any button would.
+   */
+  const fromButton = (run: () => void) => (event: MouseEvent) => {
+    run();
+    if (event.detail > 0) root.focus({ preventScroll: true });
+  };
+
+  const pressAction = () => {
+    if (!touched()) controls.pressAction();
+  };
+
+  onMount(() => {
+    const context = canvas.getContext("2d");
+    if (context == null) return;
+    const image = context.createImageData(SCREEN_WIDTH, SCREEN_HEIGHT);
+    const chosen = props.compact ? readStored(BUTTONS_KEY) : null;
+    deckChosen = chosen === "on" || chosen === "off";
+    setDeck(deckChosen ? chosen === "on" : (window.matchMedia?.("(pointer: coarse)").matches ?? false));
+
+    // The game-only page has nothing else on it, so its keys work without first clicking the game.
+    const stopKeys = bindGameKeys(props.compact ? window : root, controls, {
+      restart,
+      toggleSound,
+      togglePause: () => {
+        letGo();
+        handheld.setPaused(!handheld.paused());
+      },
+      touched,
+      other: (code) => import.meta.env.DEV && handheld.playtest(code),
+    });
+    const stopFocus = bindFocusLoss(root, () => {
+      letGo();
+      handheld.setPaused(true);
+    });
+
+    // The largest whole number of device pixels per screen pixel that fits, so every pixel is the same size.
+    const fit = () => {
+      const ratio = window.devicePixelRatio || 1;
+      // In a frame of its own the screen runs edge to edge: a 480 pixel player holds it at exactly three times.
+      const bezel = props.compact ? 0 : BEZEL_PX * 2;
+      const width = (stage.clientWidth - bezel) / SCREEN_WIDTH;
+      const height = props.compact ? (stage.clientHeight - bezel) / SCREEN_HEIGHT : width;
+      const room = Math.min(width, height, MAX_SCALE);
+      setScale(Math.max(1, Math.floor(room * ratio) / ratio));
+    };
+    const measure = () => {
+      setShort(window.innerWidth > window.innerHeight && window.innerHeight <= SIDEWAYS_MAX_HEIGHT_PX);
+      fit();
+    };
+    measure();
+    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+    resize?.observe(stage);
+    window.addEventListener("resize", measure);
+
+    // Off screen, the game holds still and costs nothing.
+    let visible = true;
+    const watcher =
+      typeof IntersectionObserver === "undefined"
+        ? undefined
+        : new IntersectionObserver(([entry]) => {
+            visible = entry.isIntersecting;
+            if (!visible) {
+              letGo();
+              handheld.setPaused(true);
+            }
+          });
+    watcher?.observe(root);
+
+    let frame = 0;
+    let last = performance.now();
+    let owed = 0;
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      owed = Math.min(owed + now - last, MAX_CATCH_UP_MS);
+      last = now;
+      if (!visible) return;
+      while (owed >= STEP_MS) {
+        owed -= STEP_MS;
+        handheld.step(controls.read());
+      }
+      handheld.draw();
+      paintScreen(handheld.screen, image.data);
+      context.putImageData(image, 0, 0);
+      setLive(handheld.isLive());
+    };
+    frame = requestAnimationFrame(loop);
+
+    onCleanup(() => {
+      cancelAnimationFrame(frame);
+      stopKeys();
+      stopFocus();
+      resize?.disconnect();
+      window.removeEventListener("resize", measure);
+      watcher?.disconnect();
+      speaker.close();
+    });
+  });
+
+  // A drag anywhere on the screen steers, from wherever the finger first came down. Starting a run waits for a whole
+  // tap: a swipe that scrolls the page past the title card is not a press.
+  let drag: { id: number; x: number; y: number } | undefined;
+  let resumed = false;
+  const onScreenDown = (event: PointerEvent) => {
+    if (event.pointerType === "touch") sawTouch();
+    root.focus({ preventScroll: true });
+    resumed = touched();
+    if (resumed || handheld.awaitsStart()) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture?.(event.pointerId);
+  };
+  const onScreenClick = () => {
+    // The press that took a paused game up again has done its work.
+    if (!resumed && handheld.awaitsStart()) controls.pressAction();
+    resumed = false;
+  };
+  const onScreenMove = (event: PointerEvent) => {
+    if (drag?.id !== event.pointerId) return;
+    controls.lean((event.clientX - drag.x) / DRAG_REACH_PX, (event.clientY - drag.y) / DRAG_REACH_PX);
+  };
+  const onScreenUp = (event: PointerEvent) => {
+    if (drag?.id !== event.pointerId) return;
+    drag = undefined;
+    controls.lean(0, 0);
+  };
+
+  // The cross pad: lean it any way, a little or a lot. It is finer than it looks, and herding wants that.
+  let padPointer: number | undefined;
+  const leanPad = (event: PointerEvent) => {
+    const pad = event.currentTarget as HTMLElement;
+    const box = pad.getBoundingClientRect();
+    const reach = box.width * 0.36;
+    const x = (event.clientX - (box.left + box.width / 2)) / reach;
+    const y = (event.clientY - (box.top + box.height / 2)) / reach;
+    const size = Math.max(1, Math.hypot(x, y));
+    setKnob({ x: x / size, y: y / size });
+    controls.lean(x, y);
+  };
+  const onPadDown = (event: PointerEvent) => {
+    event.preventDefault();
+    touched();
+    padPointer = event.pointerId;
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+    leanPad(event);
+  };
+  const onPadMove = (event: PointerEvent) => {
+    if (padPointer === event.pointerId) leanPad(event);
+  };
+  const onPadUp = (event: PointerEvent) => {
+    if (padPointer !== event.pointerId) return;
+    padPointer = undefined;
+    setKnob({ x: 0, y: 0 });
+    controls.lean(0, 0);
+  };
+
+  const soundLabel = () => (muted() ? "Turn sound on" : "Turn sound off");
+
+  const soundButton = (size: number) => (
+    <Show when={muted()} fallback={<Volume2 size={size} aria-hidden="true" />}>
+      <VolumeX size={size} aria-hidden="true" />
+    </Show>
+  );
+  const deckLabel = () => (deck() ? "Hide the on-screen buttons" : "Show on-screen buttons");
+
+  return (
+    <div
+      ref={root}
+      tabIndex={0}
+      role="group"
+      aria-label="Santa's Mission, a small game"
+      data-santa-game={props.compact ? "compact" : "card"}
+      onContextMenu={(event) => event.preventDefault()}
+      class="flex items-center gap-3 rounded-xl outline-none select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-xmas-gold"
+      classList={{
+        "h-full w-full justify-center": props.compact,
+        "w-full": !props.compact,
+        "flex-col": !sideways(),
+        "pb-2": props.compact && !sideways(),
+        "flex-row px-3": sideways(),
+      }}
+    >
+      <div
+        ref={stage}
+        class="flex min-w-0 items-center justify-center"
+        classList={{ "min-h-0 flex-1": props.compact, "w-full": !sideways(), "order-2 h-full": sideways() }}
+      >
+        {/* The shell: the site's night violet, with the screen set into it. */}
+        <div
+          classList={{
+            "rounded-lg border border-white/15 bg-night-900 p-1 shadow-[0_0.5rem_1.5rem_rgb(0_0_0/0.45)]":
+              !props.compact,
+          }}
+        >
+          <canvas
+            ref={canvas}
+            width={SCREEN_WIDTH}
+            height={SCREEN_HEIGHT}
+            role="img"
+            aria-label="The game's screen: Santa in a snowy yard with three reindeer and a stable gate"
+            style={{
+              width: `${SCREEN_WIDTH * scale()}px`,
+              height: `${SCREEN_HEIGHT * scale()}px`,
+              "image-rendering": "pixelated",
+              // Mid-run a thumb on the screen steers Santa; otherwise it may scroll the page as usual.
+              "touch-action": live() ? "none" : "pan-y",
+            }}
+            class="block cursor-pointer rounded-sm bg-[#e0f8d0]"
+            onPointerDown={onScreenDown}
+            onClick={onScreenClick}
+            onPointerMove={onScreenMove}
+            onPointerUp={onScreenUp}
+            onPointerCancel={onScreenUp}
+            onLostPointerCapture={onScreenUp}
+          />
+        </div>
+      </div>
+
+      <Show when={deck()}>
+        {/* The deck: pad on the left, the small buttons and the bell on the right, as a handheld has them. */}
+        <div
+          data-santa-deck
+          classList={{
+            contents: sideways(),
+            "flex w-full max-w-sm items-center justify-between gap-3 px-4": !sideways(),
+          }}
+        >
+          <div
+            role="presentation"
+            data-santa-pad
+            class="relative size-30 shrink-0 touch-none"
+            classList={{ "order-1": sideways() }}
+            onPointerDown={onPadDown}
+            onPointerMove={onPadMove}
+            onPointerUp={onPadUp}
+            onPointerCancel={onPadUp}
+            onLostPointerCapture={onPadUp}
+          >
+            <span aria-hidden="true" class={`${PAD_ARM_CLASS} inset-y-0 left-1/3 w-1/3`} />
+            <span aria-hidden="true" class={`${PAD_ARM_CLASS} inset-x-0 top-1/3 h-1/3`} />
+            {/* Over the crossing, so the two arms read as one piece. */}
+            <span aria-hidden="true" class="absolute top-1/3 left-1/3 size-1/3 bg-night-800" />
+            <span
+              aria-hidden="true"
+              class="absolute inset-x-0 top-0 flex h-1/3 items-center justify-center text-xs"
+              classList={{ "text-xmas-gold": knob().y < -ARM_LIT, "text-white/40": knob().y >= -ARM_LIT }}
+            >
+              ▲
+            </span>
+            <span
+              aria-hidden="true"
+              class="absolute inset-x-0 bottom-0 flex h-1/3 items-center justify-center text-xs"
+              classList={{ "text-xmas-gold": knob().y > ARM_LIT, "text-white/40": knob().y <= ARM_LIT }}
+            >
+              ▼
+            </span>
+            <span
+              aria-hidden="true"
+              class="absolute inset-y-0 left-0 flex w-1/3 items-center justify-center text-xs"
+              classList={{ "text-xmas-gold": knob().x < -ARM_LIT, "text-white/40": knob().x >= -ARM_LIT }}
+            >
+              ◀
+            </span>
+            <span
+              aria-hidden="true"
+              class="absolute inset-y-0 right-0 flex w-1/3 items-center justify-center text-xs"
+              classList={{ "text-xmas-gold": knob().x > ARM_LIT, "text-white/40": knob().x <= ARM_LIT }}
+            >
+              ▶
+            </span>
+            <span
+              aria-hidden="true"
+              style={{ transform: `translate(${knob().x * 0.3}rem, ${knob().y * 0.3}rem)` }}
+              class="absolute top-1/2 left-1/2 -mt-2 -ml-2 size-4 rounded-full bg-black/40 shadow-[inset_0_1px_1px_rgb(0_0_0/0.6)]"
+            />
+          </div>
+          <div class="flex items-center gap-3" classList={{ "order-3 flex-col-reverse": sideways() }}>
+            <div class="flex gap-2" classList={{ "flex-col": !sideways() }}>
+              <button
+                type="button"
+                class={PILL_CLASS}
+                aria-label="Restart"
+                title="Restart"
+                onClick={fromButton(restart)}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class={PILL_CLASS}
+                aria-label={soundLabel()}
+                aria-pressed={muted()}
+                title={soundLabel()}
+                onClick={fromButton(toggleSound)}
+              >
+                {soundButton(14)}
+              </button>
+              <Show when={props.compact}>
+                <button
+                  type="button"
+                  class={PILL_CLASS}
+                  aria-label={deckLabel()}
+                  aria-pressed={deck()}
+                  title={deckLabel()}
+                  data-santa-deck-toggle
+                  onClick={fromButton(toggleDeck)}
+                >
+                  <Gamepad2 size={15} aria-hidden="true" />
+                </button>
+              </Show>
+            </div>
+            <button
+              type="button"
+              aria-label="Ring the bell"
+              data-santa-bell
+              class="flex size-20 shrink-0 touch-none flex-col items-center justify-center rounded-full border border-white/30 bg-xmas-red text-white shadow-[inset_0_-0.25rem_0_rgb(0_0_0/0.22),0_0.25rem_0.75rem_rgb(0_0_0/0.4)] select-none active:translate-y-px active:shadow-[inset_0_-0.1rem_0_rgb(0_0_0/0.22)] active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-xmas-gold"
+              onPointerDown={(event) => {
+                event.preventDefault();
+                pressAction();
+              }}
+              // A press from the keyboard has no pointer behind it.
+              onClick={(event) => event.detail === 0 && pressAction()}
+            >
+              <Bell size={22} aria-hidden="true" />
+              <span class="mt-0.5 text-[0.65rem] font-semibold tracking-[0.12em] uppercase">Bell</span>
+            </button>
+          </div>
+        </div>
+      </Show>
+
+      <Show when={!deck()}>
+        <div class="flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-xs text-white/60">
+          <span>
+            <kbd class="font-sans font-medium text-white/85">Arrows</kbd> move
+          </span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            class={SMALL_BUTTON_CLASS}
+            title="Ring the bell (Space)"
+            // The click keeps focus on the game, so the keys go on working.
+            onPointerDown={(event) => {
+              event.preventDefault();
+              root.focus({ preventScroll: true });
+              pressAction();
+            }}
+            onClick={(event) => event.detail === 0 && pressAction()}
+          >
+            <Bell size={14} aria-hidden="true" />
+            Bell
+            <kbd class="font-sans text-white/50">Space</kbd>
+          </button>
+          <button type="button" class={SMALL_BUTTON_CLASS} title="Restart (R)" onClick={fromButton(restart)}>
+            <RotateCcw size={14} aria-hidden="true" />
+            Restart
+            <kbd class="font-sans text-white/50">R</kbd>
+          </button>
+          <button
+            type="button"
+            class={SMALL_BUTTON_CLASS}
+            aria-label={soundLabel()}
+            aria-pressed={muted()}
+            title={`${soundLabel()} (M)`}
+            onClick={fromButton(toggleSound)}
+          >
+            {soundButton(14)}
+          </button>
+          <Show when={props.compact}>
+            <button
+              type="button"
+              class={SMALL_BUTTON_CLASS}
+              aria-pressed={deck()}
+              title={deckLabel()}
+              data-santa-deck-toggle
+              onClick={fromButton(toggleDeck)}
+            >
+              <Gamepad2 size={15} aria-hidden="true" />
+              Buttons
+            </button>
+          </Show>
+        </div>
+      </Show>
+
+      <p role="status" class="sr-only">
+        {announcement()}
+      </p>
+    </div>
+  );
+}
