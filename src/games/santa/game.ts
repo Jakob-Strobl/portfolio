@@ -8,8 +8,10 @@ export type MissionInput = {
   /** The pad, each axis from -1 to 1. */
   x: number;
   y: number;
-  /** The one action button was pressed on this step. */
+  /** The action button was pressed on this step. */
   action: boolean;
+  /** The second button was pressed on this step. A mission with no use for it leaves it alone. */
+  second: boolean;
 };
 
 export type MissionView = {

@@ -4,6 +4,9 @@
  */
 export type SantaMissionId = "reindeer-roundup";
 
+/** What a button is called on the page around the game, and what it does, for its label and for screen readers. */
+export type SantaButton = { label: string; hint: string };
+
 export type SantaMission = {
   id: SantaMissionId;
   /** Its place among the five, from 1. */
@@ -13,6 +16,10 @@ export type SantaMission = {
   goal: string;
   /** A few lines on how to play, for the page around the game. Short of spoiling what is funnier found out. */
   howTo: readonly string[];
+  /** The big button. */
+  action: SantaButton;
+  /** The small one, if the mission has a use for it. */
+  second?: SantaButton;
 };
 
 export const SANTA_MISSION_COUNT = 5;
@@ -30,6 +37,7 @@ export const SANTA_MISSIONS: readonly SantaMission[] = [
       "Mind the cookies. Walk too close to one and Santa helps himself, and the reindeer do not care for what follows.",
       "Restarting is instant.",
     ],
+    action: { label: "Bell", hint: "Ring the bell" },
   },
 ];
 

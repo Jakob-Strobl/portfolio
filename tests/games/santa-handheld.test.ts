@@ -10,8 +10,8 @@ import {
   stepRoundup,
 } from "../../src/games/santa/reindeer-roundup/sim";
 
-const IDLE = { x: 0, y: 0, action: false };
-const PRESS = { x: 0, y: 0, action: true };
+const IDLE = { x: 0, y: 0, action: false, second: false };
+const PRESS = { x: 0, y: 0, action: true, second: false };
 
 function memoryStorage() {
   const items = new Map<string, string>();
@@ -32,7 +32,7 @@ function winningInputs(options: RoundupOptions, wait = 0) {
   const inputs = [];
   while (state.mode === "play") {
     const input: RoundupInput = inputs.length < wait * 60 ? NO_INPUT : herd(state);
-    inputs.push({ x: input.x, y: input.y, action: input.bell });
+    inputs.push({ x: input.x, y: input.y, action: input.bell, second: false });
     stepRoundup(state, input);
   }
   return { inputs, outcome: state.mode, time: state.time, eaten: state.eaten, escapes: state.escapes };
@@ -54,10 +54,10 @@ describe("Santa handheld", () => {
 
   it("lets a mission be picked on the title, and won't start one that hasn't shipped", () => {
     const game = handheld();
-    game.step({ x: 1, y: 0, action: false });
+    game.step({ x: 1, y: 0, action: false, second: false });
     expect(game.slot()).toBe(2);
     // Holding the pad over moves one slot, not one a frame.
-    game.step({ x: 1, y: 0, action: false });
+    game.step({ x: 1, y: 0, action: false, second: false });
     expect(game.slot()).toBe(2);
     expect(game.mission()).toBeUndefined();
 
@@ -67,10 +67,10 @@ describe("Santa handheld", () => {
     expect(game.phase()).toBe("title");
 
     game.step(IDLE);
-    game.step({ x: -1, y: 0, action: false });
+    game.step({ x: -1, y: 0, action: false, second: false });
     expect(game.slot()).toBe(1);
     game.step(IDLE);
-    game.step({ x: -1, y: 0, action: false });
+    game.step({ x: -1, y: 0, action: false, second: false });
     // The picker wraps round the five.
     expect(game.slot()).toBe(SANTA_MISSION_COUNT);
     game.draw();
@@ -85,7 +85,7 @@ describe("Santa handheld", () => {
   it("restarts at once from the middle of a run, with a fresh yard", () => {
     const game = handheld();
     game.restart();
-    for (let step = 0; step < 120; step++) game.step({ x: 1, y: 1, action: false });
+    for (let step = 0; step < 120; step++) game.step({ x: 1, y: 1, action: false, second: false });
     game.draw();
     const moved = [...game.screen.pixels];
 
@@ -176,7 +176,7 @@ describe("Santa handheld", () => {
     const before = [...game.screen.pixels];
     game.setPaused(true);
     expect(game.paused()).toBe(true);
-    for (let step = 0; step < 90; step++) game.step({ x: 1, y: 0, action: true });
+    for (let step = 0; step < 90; step++) game.step({ x: 1, y: 0, action: true, second: false });
     game.setPaused(false);
     game.draw();
     expect([...game.screen.pixels]).toEqual(before);

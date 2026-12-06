@@ -15,7 +15,7 @@ describe("Santa game controls", () => {
   it("walks at full speed on the keys, and no faster on a diagonal", () => {
     const controls = createControls();
     controls.hold("right", true);
-    expect(controls.read()).toEqual({ x: 1, y: 0, action: false });
+    expect(controls.read()).toEqual({ x: 1, y: 0, action: false, second: false });
 
     controls.hold("up", true);
     const diagonal = controls.read();
@@ -53,7 +53,7 @@ describe("Santa game controls", () => {
 
     controls.releaseAll();
     expect(controls.isHeld()).toBe(false);
-    expect(controls.read()).toEqual({ x: 0, y: 0, action: false });
+    expect(controls.read()).toEqual({ x: 0, y: 0, action: false, second: false });
   });
 });
 
@@ -70,6 +70,10 @@ describe("Santa game keys", () => {
     expect(controls.read()).toMatchObject({ x: -1, y: 0 });
     expect(key(root, "keydown", "Space").defaultPrevented).toBe(true);
     expect(controls.read().action).toBe(true);
+    // X is the second button, read once like the first.
+    expect(key(root, "keydown", "KeyX").defaultPrevented).toBe(true);
+    expect(controls.read()).toMatchObject({ action: false, second: true });
+    expect(controls.read().second).toBe(false);
 
     stop();
     key(root, "keyup", "KeyA");
@@ -152,7 +156,7 @@ describe("Santa game focus", () => {
     window.dispatchEvent(new Event("blur"));
 
     expect(lost).toHaveBeenCalledTimes(1);
-    expect(controls.read()).toEqual({ x: 0, y: 0, action: false });
+    expect(controls.read()).toEqual({ x: 0, y: 0, action: false, second: false });
   });
 
   it("releases when the tab is hidden, but not when it comes back", () => {
