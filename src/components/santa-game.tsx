@@ -259,6 +259,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     let frame = 0;
     let last = performance.now();
     let owed = 0;
+    let drawn = false;
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop);
       owed = Math.min(owed + now - last, MAX_CATCH_UP_MS);
@@ -266,7 +267,8 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
       // The tune goes round for as long as someone is there to hear it.
       speaker.setMusic(visible && !away ? handheld.music() : undefined);
       speaker.tend();
-      if (!visible) return;
+      // On a faster display, keep the last picture until the handheld advances again.
+      if (!visible || (drawn && owed < STEP_MS)) return;
       while (owed >= STEP_MS) {
         owed -= STEP_MS;
         handheld.step(controls.read());
@@ -274,6 +276,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
       handheld.draw();
       paintScreen(handheld.screen, image.data);
       context.putImageData(image, 0, 0);
+      drawn = true;
       setLive(handheld.isLive());
       setHand(handheld.inHand());
     };

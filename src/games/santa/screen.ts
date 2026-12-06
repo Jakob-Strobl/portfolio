@@ -239,10 +239,11 @@ export function createScreen(): Screen {
 /** Writes the screen into RGBA bytes, one pixel per pixel, for a canvas's `ImageData`. */
 export function paintScreen(screen: Screen, rgba: Uint8ClampedArray) {
   for (let index = 0; index < screen.pixels.length; index++) {
-    const [red, green, blue] = SCREEN_PALETTE[screen.pixels[index]];
-    rgba[index * 4] = red;
-    rgba[index * 4 + 1] = green;
-    rgba[index * 4 + 2] = blue;
-    rgba[index * 4 + 3] = 255;
+    const colour = SCREEN_PALETTE[screen.pixels[index]];
+    const offset = index * 4;
+    rgba[offset] = colour[0];
+    rgba[offset + 1] = colour[1];
+    rgba[offset + 2] = colour[2];
+    rgba[offset + 3] = 255;
   }
 }

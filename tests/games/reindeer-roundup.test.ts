@@ -30,6 +30,7 @@ import {
   COOKIE_TIMING,
   countPenned,
   createRoundup,
+  type Deer,
   fearRadius,
   findSnack,
   knockSnowman,
@@ -1457,7 +1458,7 @@ describe("Reindeer Roundup ledges and streams", () => {
     expect(ramped.toasts).toEqual([]);
   });
 
-  it("brings a deer down off a ledge for a carrot on the ground, and keeps one on the ground from a carrot up there", () => {
+  it("brings a deer off or onto a ledge to reach a carrot", () => {
     const state = withWall("ledge");
     const [up, down] = state.deer;
     Object.assign(up, { x: 80, y: 102, kind: "plain" });
@@ -1469,9 +1470,10 @@ describe("Reindeer Roundup ledges and streams", () => {
 
     state.baits = [{ x: 80, y: 99, left: 30 }];
     Object.assign(down, { x: 80, y: 126, kind: "plain" });
-    for (let step = 0; step < 4 * SECOND; step++) stepRoundup(state);
-    expect(onLedge(state.level, down.x, down.y)).toBe(false);
-    expect(onLedge(state.level, up.x, up.y)).toBe(false);
+    const events = play(state, still, () => down.eating, 6);
+    expect(names(events)).toEqual(expect.arrayContaining(["leap", "alight"]));
+    expect(down.eating).toBe(true);
+    expect(onLedge(state.level, down.x, down.y)).toBe(true);
   });
 
   it("stops Santa at the stream's bank, and carries him over by the bridge", () => {
@@ -1490,33 +1492,44 @@ describe("Reindeer Roundup ledges and streams", () => {
     expect(cross.santa.x).toBeLessThanOrEqual(74);
   });
 
-  it("turns a walked deer aside at the foot of a ledge, and bounces a dashing one off it", () => {
+  it.each([30, 68])("draws deer over a bridge for a fallen carrot but stops the lure across water (x=%s)", (x) => {
+    const state = withWall("stream");
+    Object.assign(state.santa, { x, y: 85 });
+    throwPickup(state, "carrot", true);
+    const [carrot] = state.pickups;
+    Object.assign(state.santa, { x: 150, y: 50 });
+    const [deer] = state.deer;
+    Object.assign(deer, { x, y: 126, kind: "plain" });
+
+    play(state, still, () => deer.eating, 5);
+    if (x === 68) {
+      expect(deer.y).toBeLessThan(105);
+      expect(deer.eating).toBe(true);
+    } else {
+      expect(deer.y).toBe(126);
+      expect(deer.eating).toBe(false);
+    }
+    expect(carrot.phase).toBe("rest");
+  });
+
+  it("lets a deer follow the wall at a glancing angle or leap up when dashed straight toward it", () => {
     const state = withWall("ledge");
     const [deer] = state.deer;
-    Object.assign(deer, { x: 80, y: 80 });
-    // Santa walks it down the yard at the back of the ledge: it does not get up onto it.
-    for (let step = 0; step < 3 * SECOND; step++) {
-      Object.assign(state.santa, { x: deer.x, y: Math.max(44, deer.y - 16) });
-      stepRoundup(state);
-      expect(isBlocked(state.level, deer.x, deer.y)).toBe(false);
-      expect(onLedge(state.level, deer.x, deer.y)).toBe(false);
-    }
+    Object.assign(deer, { x: 65, y: 89.9, kind: "plain" });
+    Object.assign(state.santa, { x: 51, y: 83 });
+    const along = play(state, still, () => deer.x > 77, 1);
+    expect(deer.x).toBeGreaterThan(77);
+    expect(deer.y).toBeLessThan(LEDGE.top);
+    expect(names(along)).not.toContain("leap");
 
-    Object.assign(deer, { x: 80, y: 80, hurry: 0, stuck: 0 });
-    Object.assign(state.santa, { x: 80, y: 60 });
-    stepRoundup(state, { x: 0, y: 0, bell: true });
-    let turned = false;
-    for (let step = 0; step < SECOND; step++) {
-      stepRoundup(state);
-      expect(isBlocked(state.level, deer.x, deer.y)).toBe(false);
-      expect(onLedge(state.level, deer.x, deer.y)).toBe(false);
-      turned ||= deer.hurry > 0 && deer.hurryY < 0;
-    }
-    expect(turned).toBe(true);
+    Object.assign(deer, { x: 80, y: 80, vx: 0, vy: 0, hurry: TUNING.hurrySeconds, hurryX: 0, hurryY: 1 });
+    const up = play(state, still, () => deer.leap == null && onLedge(state.level, deer.x, deer.y), 2);
+    expect(names(up)).toEqual(expect.arrayContaining(["leap", "alight"]));
+    expect(onLedge(state.level, deer.x, deer.y)).toBe(true);
   });
 
   it(
-    "holds to its ledges however the pad is thrown about: nobody up one without a ramp, nobody stood in its face",
+    "crosses ledges by ramp or leap, and keeps everyone on solid ground when they are standing",
     () => {
       for (let seed = 1; seed <= 6; seed++) {
         for (const number of [2, 3, 5, 9]) {
@@ -1525,6 +1538,7 @@ describe("Reindeer Roundup ledges and streams", () => {
           const input = probeInputs(seed * 31 + number);
           const where = `seed ${seed} level ${number}`;
           const above = state.deer.map((deer) => ledgeAt(state.level, deer.x, deer.y));
+          const leaping = new Set<Deer>();
           for (let step = 0; step < 60 * SECOND && state.mode === "play"; step++) {
             stepRoundup(state, input());
             const { santa, level } = state;
@@ -1538,13 +1552,16 @@ describe("Reindeer Roundup ledges and streams", () => {
                 return;
               }
               if (deer.leap != null) {
-                // In the air it had come off a ledge, and is not climbing one.
-                expect(above[index], where).toBeDefined();
+                const { fromX, fromY, toX, toY } = deer.leap;
+                expect(inYard(level, toX, toY), where).toBe(true);
+                expect(onLedge(level, fromX, fromY), where).not.toBe(onLedge(level, toX, toY));
+                leaping.add(deer);
                 return;
               }
+              const landed = leaping.delete(deer);
               expect(isBlocked(level, deer.x, deer.y), where).toBe(false);
-              // On the ground a moment ago and up a ledge now: only by its ramp.
-              if (above[index] == null && now != null) {
+              // A deer that walked onto a ledge used its ramp.
+              if (!landed && above[index] == null && now != null) {
                 const byRamp = now.ramps.some(
                   (ramp) =>
                     deer.x > ramp.left - 3 &&
@@ -2048,6 +2065,48 @@ describe("Reindeer Roundup carrots and milk", () => {
     );
     expect(state.pocket.milk).toBe(true);
     expect(names(events)).toContain("pickup");
+  });
+
+  it.each([true, false])("lets Santa and a deer race for a fallen carrot (Santa wins: %s)", (santaWins) => {
+    const state = createRoundup({ seed: 4, cookie: "never" });
+    Object.assign(state.santa, { x: 80, y: 100 });
+    throwPickup(state, "carrot", true);
+    const [carrot] = state.pickups;
+    const [deer, ...others] = state.deer;
+    for (const other of others) other.dazed = 20;
+    Object.assign(deer, { x: carrot.to.x - 22, y: carrot.to.y, kind: "plain", idle: 20 });
+    Object.assign(state.santa, { x: 150, y: 50 });
+
+    play(state, still, () => carrot.phase === "rest", 5);
+    expect(deer.eating).toBe(false);
+    play(state, still, () => deer.eating, 4);
+    expect(deer.eating).toBe(true);
+    expect(state.pickups).toContain(carrot);
+
+    if (santaWins) {
+      Object.assign(state.santa, { x: carrot.x, y: carrot.y + 12 });
+      const events = play(
+        state,
+        (run) => ({ ...toward(run.santa, carrot), bell: false }),
+        () => !state.pickups.length,
+        1,
+      );
+      expect(names(events)).toContain("pickup");
+      expect(state.pocket.carrots).toBe(1);
+      Object.assign(state.santa, { x: 120, y: 100 });
+      stepRoundup(state, { ...NO_INPUT, swap: true });
+      stepRoundup(state, { ...NO_INPUT, bell: true });
+      expect(state.pocket.carrots).toBe(0);
+      expect(state.baits[0]).toMatchObject(carrotSpot(state));
+      expect(gapTo(carrot, state.baits[0])).toBeGreaterThan(20);
+    } else {
+      play(state, still, () => !state.pickups.length, 6);
+      expect(state.pickups).toHaveLength(0);
+      Object.assign(state.santa, { x: carrot.x, y: carrot.y });
+      stepRoundup(state);
+      expect(state.pocket.carrots).toBe(0);
+      expect(deer.eating).toBe(false);
+    }
   });
 
   it("swaps the bell for a carrot on the second button, and puts it down on the first", () => {

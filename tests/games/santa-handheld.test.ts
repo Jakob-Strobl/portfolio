@@ -755,7 +755,7 @@ describe("Santa handheld sound", () => {
 
   it("comes with its levels, keeps a change on the device, and reads it back on the next visit", () => {
     const { game, storage, heard } = playing();
-    expect(game.sound()).toEqual(DEFAULT_LEVELS);
+    expect(game.sound()).toEqual({ music: 6, sfx: 8, muted: false });
     expect(storage.items.has(SOUND)).toBe(false);
 
     open(game);
@@ -786,8 +786,7 @@ describe("Santa handheld sound", () => {
     // The music first: nothing to play for it, since the tune itself is going.
     push(game, { x: 1 });
     expect(game.sound().music).toBe(DEFAULT_LEVELS.music + 1);
-    push(game, { x: 1 });
-    push(game, { x: 1 });
+    for (let step = 0; step < 4; step++) push(game, { x: 1 });
     expect(game.sound().music).toBe(10);
     expect(cues).toHaveLength(0);
 
@@ -897,7 +896,7 @@ describe("Santa handheld sound", () => {
     push(game, { x: 1 });
     expect(count(LIGHT)).toBe(unlit - 42);
     push(game, { action: true });
-    expect(count(LIGHT)).toBe(unlit - 42 + 9 * 42);
+    expect(count(LIGHT)).toBe(unlit + DEFAULT_LEVELS.music * 42);
     const red = count(RED);
     game.cycleSound();
     expect(soundState(game.sound())).toBe("off");

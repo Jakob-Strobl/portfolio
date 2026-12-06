@@ -511,7 +511,7 @@ function drawDeer(screen: Screen, deer: Deer, tick: number) {
   const sideways = deer.facing === "left" || deer.facing === "right";
   const frames = sideways ? look.side : deer.facing === "up" ? look.back : look.front;
   const still = sideways ? look.sideStill : deer.facing === "up" ? look.backStill : look.frontStill;
-  // Off a ledge: up and over in one hop, with its shadow left on the ground under it.
+  // Its shadow stays on the ground during the leap.
   const lift = deer.leap == null ? 0 : Math.round(8 * Math.sin(Math.PI * Math.min(1, deer.leap.t / LEAP_SECONDS)));
   drawShadow(screen, deer.x, deer.y, lift > 3 ? 6 : 10);
   drawBody(screen, step < 0 ? still : frames[step], deer.x, deer.y, deer.facing === "left", lift);
@@ -605,8 +605,9 @@ const PICKUP_IMAGES = { carrot: CARROT, milk: MILK, present: PRESENT, hat: TOP_H
 function drawPickup(screen: Screen, pickup: Pickup, tick: number) {
   const image = PICKUP_IMAGES[pickup.kind];
   const width = pickup.z > 12 ? 3 : 5;
+  const nibbled = pickup.kind === "carrot" && pickup.left < TUNING.carrotSeconds / 2 ? 1 : 0;
   screen.rect(pickup.x - Math.floor(width / 2), pickup.y + 1, width, 1, UMBER);
-  screen.draw(image, pickup.x - image.width / 2, pickup.y - image.height + 1 - pickup.z);
+  screen.draw(image, pickup.x - image.width / 2, pickup.y - image.height + 1 - pickup.z + nibbled);
   if (pickup.phase === "rest" && Math.floor(tick / 6) % 9 === 0) {
     screen.set(pickup.x + 3, pickup.y - image.height - 1, WHITE);
     screen.set(pickup.x + 4, pickup.y - image.height, WHITE);

@@ -85,9 +85,8 @@ export type Rect = { left: number; top: number; right: number; bottom: number };
 
 /**
  * A ledge: raised ground with a rock face along its south side, the shape of a few boxes run together. Nobody can
- * stand on the face, or hard up against the ledge's other sides, so its top is an island. A reindeer on it leaps off
- * wherever it likes; nothing gets up onto it, and Santa gets neither up nor down, except by a ramp. `ramps` are the
- * gaps in its sides, each a strip from the ground to the top.
+ * stand on the face or hard up against the other sides. Reindeer can leap over the edge in either direction.
+ * Santa uses the `ramps`, each a strip from the ground to the top.
  */
 export type Ledge = { parts: Rect[]; ramps: Ramp[] };
 export type Ramp = Rect & { side: "south" | "west" | "east" };
@@ -802,7 +801,7 @@ export function sameLevel(level: Level, fromX: number, fromY: number, toX: numbe
 }
 
 /** Hard up against a ledge from the ground: on its rock face, or too near its side or its back, and not on a ramp. */
-function againstLedge(level: Level, x: number, y: number) {
+export function againstLedge(level: Level, x: number, y: number) {
   let against = false;
   for (const ledge of level.ledges) {
     for (const part of ledge.parts) {
@@ -815,10 +814,25 @@ function againstLedge(level: Level, x: number, y: number) {
 
 /** The foot of a ledge, or water with no bridge over it: nothing can stand here. */
 export function isBlocked(level: Level, x: number, y: number) {
-  if (againstLedge(level, x, y)) return true;
+  return againstLedge(level, x, y) || isOpenWater(level, x, y);
+}
+
+export function isOpenWater(level: Level, x: number, y: number) {
   if (!inWater(level.water, x, y)) return false;
   // On a bridge, clear of its rails.
   return !level.bridges.some((bridge) => x >= bridge.left + 2 && x <= bridge.right - 2 && within(bridge, x, y));
+}
+
+/** Whether open water lies between two spots. A clear line over a bridge still reaches the other bank. */
+export function crossesOpenWater(level: Level, from: Point, to: Point) {
+  if (level.water.length === 0) return false;
+  const steps = Math.ceil(distance(from, to) / 2);
+  for (let step = 1; step < steps; step++) {
+    const x = from.x + ((to.x - from.x) * step) / steps;
+    const y = from.y + ((to.y - from.y) * step) / steps;
+    if (isOpenWater(level, x, y)) return true;
+  }
+  return false;
 }
 
 /** Where Santa can stand: inside the fence, and not in water or hard up against a ledge. */

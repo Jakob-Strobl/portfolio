@@ -49,7 +49,7 @@ export type Track = {
 /** How loud the music and everything else are, each from 0 (off) to `LEVEL_STEPS`, and whether the lot is off. */
 export type Levels = { music: number; sfx: number; muted: boolean };
 export const LEVEL_STEPS = 10;
-export const DEFAULT_LEVELS: Levels = { music: 8, sfx: 8, muted: false };
+export const DEFAULT_LEVELS: Levels = { music: 6, sfx: 8, muted: false };
 
 /** Each step of a level is this many decibels: ears count in ratios, so every step sounds about as big as the last. */
 const LEVEL_STEP_DB = 3;

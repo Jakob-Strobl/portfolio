@@ -8,18 +8,17 @@
  *
  * Santa has three hearts. A cookie eaten costs one, and so does being run down by a startled deer; a cookie eaten with
  * a glass of milk in hand gives one back. With none left the run is over. Cookies, carrots and milk all come over the
- * fence: a carrot put down draws the deer to it. Now and then a present comes over too, with something in it: points,
- * a carrot, milk, a heart, or a string of lights, which goes on the one tree in the yard that nobody has dressed.
+ * fence. A carrot on the ground draws the deer to it. Presents can hold points, a carrot, milk, a heart, or a string
+ * of lights for the one tree in the yard that nobody has dressed.
  *
  * Every yard after the first is wider than the screen, and all are longer; the screen follows Santa about. They have
  * drifts of deep snow, which slow everyone down; ice, which nobody can turn or stop on; a wind that gusts across and
  * pushes whatever is not nailed down, cookies included; and streams, which have to be gone round, or over by a
  * bridge.
  *
- * And they have ledges: raised ground with a rock face. A reindeer up on one leaps off wherever it is going, if it
- * is going anywhere in earnest: away from Santa or the bell, or after a carrot. Nothing gets up onto one except by a
- * ramp, and Santa gets neither up nor down any other way. A ledge with no ramp is small enough for the bell to carry
- * across it from the ground.
+ * And they have ledges: raised ground with a rock face. A reindeer can leap up or off one if it is going anywhere in
+ * earnest: away from Santa or the bell, or after a carrot. Santa uses the ramps. A ledge with no ramp is small enough
+ * for the bell to carry across it from the ground.
  *
  * Every yard of the game has one stable, which holds the herd. A yard made with two or three has none that holds it
  * all: once one is full its gate shuts, and the rest of the herd has to be walked to another. A full stable is as
@@ -29,7 +28,9 @@
 import { featById } from "./feats";
 import { DEER_KINDS, deerKind, NAMED_KINDS } from "./kinds";
 import {
+  againstLedge,
   clamp,
+  crossesOpenWater,
   deerCanStand,
   distance,
   GATE,
@@ -37,6 +38,7 @@ import {
   gateMouth,
   inYard,
   isClearLine,
+  isOpenWater,
   LEDGE_FACE,
   ledgeAt,
   type Level,
@@ -276,7 +278,7 @@ export type Deer = Point & {
   scored: boolean;
   /** It has its nose in a carrot. */
   eating: boolean;
-  /** Off a ledge and in the air: where it took off and where it comes down, and how many seconds into the leap. */
+  /** In the air: where it took off and where it lands, and how many seconds into the leap. */
   leap?: { fromX: number; fromY: number; toX: number; toY: number; t: number };
 };
 
@@ -309,9 +311,11 @@ type Toss = Point & {
 };
 
 /** A carrot, a glass of milk or a present for Santa to pick up, or the hat a snowman has lost. */
-export type Pickup = Toss & { kind: "carrot" | "milk" | "hat" | "present"; phase: "sail" | "rest" };
+export type Pickup = Toss & { phase: "sail" | "rest" } & (
+    { kind: "carrot"; left: number } | { kind: "milk" | "hat" | "present" }
+  );
 
-/** A carrot Santa has put down, and how many seconds of eating are left in it. */
+/** A carrot's position and how many seconds of eating are left in it. */
 export type Bait = Point & { left: number };
 
 export type Cookie = Toss & {
@@ -892,7 +896,9 @@ export function carrotSpot(state: Roundup): Point {
   const { santa } = state;
   const ahead = { up: [0, -7], down: [0, 7], left: [-7, 0], right: [7, 0] }[santa.facing];
   const spot = { x: santa.x + ahead[0], y: santa.y + ahead[1] };
-  return deerCanStand(state.level, spot.x, spot.y) ? spot : { x: santa.x, y: santa.y };
+  return deerCanStand(state.level, spot.x, spot.y) && sameLevel(state.level, santa.x, santa.y, spot.x, spot.y)
+    ? spot
+    : { x: santa.x, y: santa.y };
 }
 
 function putDownCarrot(state: Roundup) {
@@ -995,6 +1001,12 @@ function collect(state: Roundup) {
       hint(state, "milk", "MILK! THE NEXT COOKIE IS SAFE");
     } else {
       if (pocket.carrots >= TUNING.carrotMax) return true;
+      if (
+        !sameLevel(state.level, santa.x, santa.y, pickup.x, pickup.y) ||
+        crossesOpenWater(state.level, santa, pickup)
+      ) {
+        return true;
+      }
       pocket.carrots++;
       hint(state, "carrot", "A CARROT! SWAP TO IT, PUT IT DOWN");
     }
@@ -1109,12 +1121,17 @@ function findFriend(state: Roundup, deer: Deer, flocks: boolean) {
 function findBait(state: Roundup, deer: Deer) {
   let bait: Bait | undefined;
   let gap: number = TUNING.carrotReach;
-  for (const other of state.baits) {
-    const far = distance(deer, other);
-    if (far < gap) {
-      bait = other;
+  const consider = (candidate: Bait) => {
+    if (candidate.left <= 0) return;
+    const far = distance(deer, candidate);
+    if (far < gap && !crossesOpenWater(state.level, deer, candidate)) {
+      bait = candidate;
       gap = far;
     }
+  };
+  for (const other of state.baits) consider(other);
+  for (const pickup of state.pickups) {
+    if (pickup.kind === "carrot" && pickup.phase === "rest") consider(pickup);
   }
   return bait;
 }
@@ -1152,29 +1169,32 @@ export function knockSnowman(state: Roundup) {
   );
 }
 
-/** How long a leap off a ledge takes, and how far past the edge a deer will look for somewhere to come down. */
+/** How long a leap takes, and how far a deer will look for somewhere to land. */
 export const LEAP_SECONDS = 0.3;
 const LEAP_REACH = LEDGE_FACE + 12;
 
-/**
- * Where a deer on a ledge comes down if it leaps off it that way: a step past the ledge's foot, on the first ground
- * it comes to. None if there is water or a fence there, or another arm of the same ledge.
- */
-function leapFrom(level: Level, from: Point, dx: number, dy: number): Point | undefined {
+/** A spot across a ledge's edge, with an extra step inland when there is room. */
+function leapAcross(level: Level, from: Point, dx: number, dy: number): Point | undefined {
   const size = Math.sqrt(dx * dx + dy * dy);
   if (size === 0) return undefined;
-  let off = false;
+  const ux = dx / size;
+  const uy = dy / size;
+  const origin = ledgeAt(level, from.x, from.y);
+  let throughFace = false;
   for (let reach = 1; reach <= LEAP_REACH; reach++) {
-    const x = from.x + (dx / size) * reach;
-    const y = from.y + (dy / size) * reach;
-    if (onLedge(level, x, y)) {
-      if (off) return undefined;
+    const x = from.x + ux * reach;
+    const y = from.y + uy * reach;
+    if (isOpenWater(level, x, y)) return undefined;
+    const ledge = ledgeAt(level, x, y);
+    if (againstLedge(level, x, y)) {
+      throughFace = true;
       continue;
     }
-    off = true;
-    if (!inYard(level, x, y)) continue;
-    const on = { x: x + (dx / size) * 3, y: y + (dy / size) * 3 };
-    return inYard(level, on.x, on.y) && !onLedge(level, on.x, on.y) ? on : { x, y };
+    if (!inYard(level, x, y)) return undefined;
+    if (ledge === origin && !throughFace) continue;
+    if (ledge === origin || (ledge != null && origin != null)) return undefined;
+    const landing = { x: x + ux * 3, y: y + uy * 3 };
+    return inYard(level, landing.x, landing.y) && ledgeAt(level, landing.x, landing.y) === ledge ? landing : { x, y };
   }
   return undefined;
 }
@@ -1208,7 +1228,7 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
   let wantX = 0;
   let wantY = 0;
   let pressed = false;
-  /** Going somewhere in earnest: from Santa or the bell, or after something. A deer that is will leap off a ledge. */
+  /** Going somewhere in earnest: from Santa or the bell, or after something. */
   let keen = true;
   const { traits } = deerKind(deer.kind);
   const bait = deer.hurry > 0 ? undefined : findBait(state, deer);
@@ -1223,7 +1243,7 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
     // A carrot beats being afraid of Santa: he can walk right up to a deer with its nose in one.
     const gap = distance(deer, bait);
     // Near enough to get its nose in, with room for the rest of the herd around it.
-    if (gap > 8) {
+    if (gap > 8 || !sameLevel(state.level, deer.x, deer.y, bait.x, bait.y)) {
       wantX = ((bait.x - deer.x) / gap) * TUNING.carrotPace;
       wantY = ((bait.y - deer.y) / gap) * TUNING.carrotPace;
     } else {
@@ -1310,21 +1330,26 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
 
   const before = { x: deer.x, y: deer.y };
   const gust = gustOn(state, deer, TUNING.gustDeer);
+  const dx = (deer.vx + gust * state.wind.x) * STEP_SECONDS;
+  const dy = (deer.vy + gust * state.wind.y) * STEP_SECONDS;
   const blocked = slide(
     state.level,
     deer,
-    (deer.vx + gust * state.wind.x) * STEP_SECONDS,
-    (deer.vy + gust * state.wind.y) * STEP_SECONDS,
+    dx,
+    dy,
     (level, x, y) => deerCanStand(level, x, y) && sameLevel(level, deer.x, deer.y, x, y),
   );
-  if (keen && (blocked.x || blocked.y) && onLedge(state.level, deer.x, deer.y)) {
-    // At the edge of a ledge with somewhere to be: off it goes, the way it was stopped.
-    const down = leapFrom(state.level, deer, blocked.x ? Math.sign(deer.vx) : 0, blocked.y ? Math.sign(deer.vy) : 0);
-    if (down != null) {
-      deer.leap = { fromX: deer.x, fromY: deer.y, toX: down.x, toY: down.y, t: 0 };
-      deer.stuck = 0;
-      state.events.push("leap");
-      return;
+  if (keen && state.level.ledges.length > 0 && (blocked.x || blocked.y)) {
+    // A glancing approach from below leaves room to walk along the wall. A deer pushing into it can jump.
+    const towardEdge = (blocked.x && Math.abs(dx) >= Math.abs(dy)) || (blocked.y && Math.abs(dy) >= Math.abs(dx));
+    if (towardEdge || onLedge(state.level, deer.x, deer.y)) {
+      const landing = leapAcross(state.level, deer, blocked.x ? Math.sign(dx) : 0, blocked.y ? Math.sign(dy) : 0);
+      if (landing != null) {
+        deer.leap = { fromX: deer.x, fromY: deer.y, toX: landing.x, toY: landing.y, t: 0 };
+        deer.stuck = 0;
+        state.events.push("leap");
+        return;
+      }
     }
   }
   if (deer.hurry > 0) {
@@ -1402,6 +1427,9 @@ function stepDeer(state: Roundup, watching = false) {
   }
 
   state.baits = state.baits.filter((bait) => bait.left > 0);
+  if (state.pickups.some((pickup) => pickup.kind === "carrot" && pickup.left <= 0)) {
+    state.pickups = state.pickups.filter((pickup) => pickup.kind !== "carrot" || pickup.left > 0);
+  }
   trample(state);
 
   // Deer in the yard keep a body's width apart.
@@ -1438,7 +1466,7 @@ function trample(state: Roundup) {
     (deer) =>
       deer.mode === "free" &&
       deer.hurry > 0 &&
-      // One in the air off a ledge goes over his head.
+      // A deer in the air goes over his head.
       deer.leap == null &&
       PortableMath.hypot(deer.vx, deer.vy) >= TUNING.trampleSpeed &&
       distance(deer, santa) < TUNING.trampleReach,
@@ -1548,7 +1576,8 @@ export function throwCookie(state: Roundup, atSanta = false) {
 /** Throws a carrot, a glass of milk or a present over the fence, for Santa to pick up. Somehow the milk lands upright. */
 export function throwPickup(state: Roundup, kind: Pickup["kind"], atSanta = false) {
   if (state.mode !== "play") return;
-  state.pickups.push({ kind, phase: "sail", ...launch(state, atSanta) });
+  const toss = { phase: "sail" as const, ...launch(state, atSanta) };
+  state.pickups.push(kind === "carrot" ? { ...toss, kind, left: TUNING.carrotSeconds } : { ...toss, kind });
   state.events.push("toss");
 }
 
