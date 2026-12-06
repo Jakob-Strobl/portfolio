@@ -174,6 +174,8 @@ export function createScreen(): Screen {
     const top = Math.max(0, Math.round(y) + shiftY);
     const right = Math.min(SCREEN_WIDTH, Math.round(x) + shiftX + width);
     const bottom = Math.min(SCREEN_HEIGHT, Math.round(y) + shiftY + height);
+    // Wholly off one side. On the top row its end would be below zero, which `fill` counts back from the far end.
+    if (right <= left) return;
     for (let row = top; row < bottom; row++) pixels.fill(shade, row * SCREEN_WIDTH + left, row * SCREEN_WIDTH + right);
   };
 
