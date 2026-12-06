@@ -19,6 +19,8 @@ export type RoundupSave = {
   furthest: number;
   /** The best medal earned on each level, by its number. */
   medals: Record<string, Medal>;
+  /** Every kind of reindeer ever walked into the stable, by its id. */
+  herd: string[];
 };
 
 const MEDAL_RANK: Record<Medal, number> = { bronze: 1, silver: 2, gold: 3 };
@@ -28,7 +30,7 @@ export function betterMedal(a: Medal | undefined, b: Medal): Medal {
 }
 
 export function emptySave(): RoundupSave {
-  return { level: 1, score: 0, hearts: 3, carrots: 0, milk: false, best: 0, furthest: 1, medals: {} };
+  return { level: 1, score: 0, hearts: 3, carrots: 0, milk: false, best: 0, furthest: 1, medals: {}, herd: [] };
 }
 
 function wholeNumber(value: unknown, fallback: number, least = 0) {
@@ -55,6 +57,7 @@ export function readSave(text: string | null | undefined): RoundupSave {
         if (medal === "gold" || medal === "silver" || medal === "bronze") save.medals[level] = medal;
       }
     }
+    if (Array.isArray(fields.herd)) save.herd = fields.herd.filter((id): id is string => typeof id === "string");
   } catch {
     // Not JSON: a fresh start.
   }

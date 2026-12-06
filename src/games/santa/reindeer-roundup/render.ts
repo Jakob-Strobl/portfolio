@@ -6,6 +6,8 @@ import {
   COOKIE,
   DEER,
   DEER_ICON,
+  type DeerLook,
+  dressDeer,
   HEART,
   HEART_ICON,
   IMPRINT,
@@ -49,6 +51,7 @@ import {
   HUD_TOP,
 } from "../stage";
 
+import { type DeerKind, deerKind, type Temper } from "./kinds";
 import { type Level, VIEW_HEIGHT } from "./level";
 import {
   type Bait,
@@ -132,13 +135,47 @@ function drawStableFence(screen: Screen, gate: number) {
   }
 }
 
-function drawDeer(screen: Screen, deer: Deer) {
+/** A named deer's blanket says its temper: ice for swift, green for lively, peach for fond, dark for stubborn. */
+const BLANKETS: Record<Temper, string | undefined> = {
+  calm: undefined,
+  swift: "i",
+  lively: "l",
+  fond: "p",
+  stubborn: "d",
+};
+
+function lookOf(kind: DeerKind): DeerLook {
+  return { coat: kind.coat, blanket: BLANKETS[kind.temper], nose: kind.nose };
+}
+
+function drawDeer(screen: Screen, deer: Deer, tick: number) {
+  const kind = deerKind(deer.kind);
+  const look = dressDeer(lookOf(kind));
   const step = deer.moving ? Math.floor(deer.stride / 5) % 2 : -1;
   const sideways = deer.facing === "left" || deer.facing === "right";
-  const frames = sideways ? DEER.side : deer.facing === "up" ? DEER.back : DEER.front;
-  const still = sideways ? DEER.sideStill : deer.facing === "up" ? DEER.backStill : DEER.frontStill;
+  const frames = sideways ? look.side : deer.facing === "up" ? look.back : look.front;
+  const still = sideways ? look.sideStill : deer.facing === "up" ? look.backStill : look.frontStill;
   drawShadow(screen, deer.x, deer.y, 10);
   drawBody(screen, step < 0 ? still : frames[step], deer.x, deer.y, deer.facing === "left");
+
+  // A red nose glows, and a golden coat glints.
+  if (kind.nose && deer.facing !== "up" && Math.floor(tick / 16) % 2 === 0) {
+    const nose = sideways
+      ? { x: deer.x + (deer.facing === "left" ? -7 : 7), y: deer.y - 9 }
+      : { x: deer.x, y: deer.y - 7 };
+    for (const [dx, dy] of [
+      [0, -2],
+      [0, 2],
+      [-2, 0],
+      [2, 0],
+    ]) {
+      screen.set(nose.x + dx, nose.y + dy, RED);
+    }
+  }
+  if (kind.coat === "gold" || kind.coat === "frost") {
+    const glint = Math.floor(tick / 7 + deer.quirk * 5) % 11;
+    if (glint < 3) screen.set(deer.x - 5 + glint * 4, deer.y - 9 - glint, WHITE);
+  }
   if (deer.alarm > 0) screen.draw(ALARM, deer.x - 2, deer.y - 23);
 }
 
@@ -341,7 +378,7 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
   const scene: Drawable[] = [
     { y: FENCE_Y + 1, draw: () => drawStableFence(screen, state.gate) },
     { y: state.santa.y, draw: () => drawSanta(screen, state) },
-    ...state.deer.map((deer) => ({ y: deer.y, draw: () => drawDeer(screen, deer) })),
+    ...state.deer.map((deer) => ({ y: deer.y, draw: () => drawDeer(screen, deer, state.tick) })),
     ...state.level.props.map((prop) => ({
       y: prop.y,
       draw: () => {

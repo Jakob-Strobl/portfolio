@@ -1,7 +1,5 @@
-import { CARD_SECONDS, GATE, type Point, type Roundup, type RoundupInput, STABLE, TUNING } from "./sim";
+import { CARD_SECONDS, fearRadius, GATE, type Point, type Roundup, type RoundupInput, STABLE, TUNING } from "./sim";
 
-/** How far out Santa swings when he circles a deer: outside the range where it starts to edge away. */
-const CIRCLE_RADIUS = TUNING.fearRadius + 3;
 /** How far behind a deer he settles before walking it forward. */
 const PUSH_GAP = 13;
 
@@ -62,7 +60,9 @@ export function herd(
   if (Math.abs(off) > 0.45) {
     // Round the outside, the short way, without pressing on the deer.
     const next = here + Math.sign(off) * Math.min(Math.abs(off), 0.7);
-    target = { x: deer.x + Math.cos(next) * CIRCLE_RADIUS, y: deer.y + Math.sin(next) * CIRCLE_RADIUS };
+    // Swinging round outside the range where this deer starts to edge away.
+    const wide = fearRadius(deer) + 3;
+    target = { x: deer.x + Math.cos(next) * wide, y: deer.y + Math.sin(next) * wide };
   } else {
     target = { x: deer.x + Math.cos(behind) * PUSH_GAP, y: deer.y + Math.sin(behind) * PUSH_GAP };
   }

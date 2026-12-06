@@ -11,6 +11,7 @@
  * fence: a carrot put down draws the deer to it.
  */
 
+import { deerKind } from "./kinds";
 import {
   clamp,
   deerCanStand,
@@ -62,6 +63,10 @@ export const TUNING = {
   belchEscape: 0.5,
   /** How far the belch carries to loose deer. Further than the bell. */
   belchRadius: 72,
+  /** A deer that follows another does so from this far off, at this pace, until it is this close. */
+  flockReach: 64,
+  flockPace: 13,
+  flockGap: 17,
   hearts: 3,
   /** Santa picks up what he walks this close to. He carries one glass of milk and a few carrots. */
   pickupReach: 8,
@@ -105,7 +110,6 @@ export const COOKIE_TIMING = {
 export type Medal = "gold" | "silver" | "bronze";
 
 export const SCORING = {
-  deer: 100,
   medal: { gold: 500, silver: 250, bronze: 100 },
   /** For every whole second under the silver time. */
   second: 10,
@@ -161,6 +165,10 @@ export type RoundupEvent =
   | "scatter";
 
 export type Deer = Point & {
+  /** Which kind of deer it is: see `kinds.ts`. */
+  kind: string;
+  /** Somewhere in its own stride, so two deer of a weaving kind don't weave in step. */
+  quirk: number;
   vx: number;
   vy: number;
   facing: Facing;
@@ -271,6 +279,8 @@ export type Roundup = {
   imprints: Point[];
   /** Which hints this run has already given. */
   hinted: string[];
+  /** The kind of every deer walked in so far this level, in order. */
+  caught: string[];
   /** The seed the run began with: each level's yard is laid out from it. */
   run: number;
   level: Level;
@@ -323,8 +333,10 @@ function between(state: Roundup, low: number, high: number) {
   return low + random(state) * (high - low);
 }
 
-function makeDeer(x: number, y: number): Deer {
+function makeDeer(x: number, y: number, kind = "plain"): Deer {
   return {
+    kind,
+    quirk: 0,
     x,
     y,
     vx: 0,
@@ -373,6 +385,7 @@ function enterLevel(state: Roundup, number: number) {
   state.pickups = [];
   state.baits = [];
   state.imprints = [];
+  state.caught = [];
   state.santa = {
     ...level.santa,
     facing: "down",
@@ -385,12 +398,15 @@ function enterLevel(state: Roundup, number: number) {
     flat: 0,
     safe: 0,
   };
-  state.deer = level.starts.map((spot) => {
-    const deer = makeDeer(spot.x, spot.y);
+  state.deer = level.starts.map((spot, index) => {
+    const deer = makeDeer(spot.x, spot.y, level.herd[index]);
     // So the herd doesn't all start to graze on the same frame.
     deer.idle = between(state, 0.4, 2);
+    deer.quirk = between(state, 0, Math.PI * 2);
     return deer;
   });
+  if (level.herd.includes("red-nose")) hint(state, "red-nose", "RED NOSE! THE OTHERS FOLLOW IT");
+  else if (level.herd.includes("gold")) hint(state, "gold", "A GOLDEN REINDEER! IT IS SHY");
   // Drawn even when the answer is fixed, so a seed's herd behaves the same whatever the plan.
   const first = between(state, TUNING.cookieFirst[0], TUNING.cookieFirst[1]);
   state.cookieIn = state.plan === "never" ? Infinity : state.plan === "always" ? 0.6 : first;
@@ -410,6 +426,7 @@ export function createRoundup(options: RoundupOptions): Roundup {
     baits: [],
     imprints: [],
     hinted: [],
+    caught: [],
     run,
     level: makeLevel(run, start),
     score: Math.max(0, Math.floor(options.score ?? 0)),
@@ -523,6 +540,11 @@ function startle(state: Roundup, deer: Deer, spread = 1) {
   deer.alarm = 0.35;
 }
 
+/** How close Santa gets to a deer before it starts to edge away: its kind's nerve. */
+export function fearRadius(deer: Deer) {
+  return TUNING.fearRadius * deerKind(deer.kind).traits.fear;
+}
+
 function ringBell(state: Roundup) {
   const { santa } = state;
   santa.bellCooldown = TUNING.bellCooldown;
@@ -617,8 +639,12 @@ function pen(state: Roundup, deer: Deer) {
   const taken = new Set(state.deer.map((other) => other.stall));
   deer.stall = STALLS.findIndex((_, index) => !taken.has(index));
   if (!deer.scored) {
+    const kind = deerKind(deer.kind);
     deer.scored = true;
-    state.score += SCORING.deer;
+    state.score += kind.points;
+    state.caught.push(kind.id);
+    // A plain deer goes in without ceremony.
+    if (kind.id !== "plain") toast(state, `${kind.name} +${kind.points}`);
   }
   state.events.push("penned");
 }
@@ -642,6 +668,41 @@ function walkTo(body: Deer | Santa, target: Point, speed: number) {
   return false;
 }
 
+/** The nearest cookie lying on the snow within a sweet-toothed deer's reach. */
+function findTreat(state: Roundup, deer: Deer) {
+  let treat: Cookie | undefined;
+  let gap: number = TUNING.carrotReach;
+  for (const cookie of state.cookies) {
+    const far = distance(deer, cookie);
+    if (cookie.phase === "rest" && far < gap) {
+      treat = cookie;
+      gap = far;
+    }
+  }
+  return treat;
+}
+
+/**
+ * The deer another would drift toward: the red-nosed one, if it is loose and near; failing that, for a kind that
+ * flocks, the nearest loose deer. None if it is already beside them.
+ */
+function findFriend(state: Roundup, deer: Deer, flocks: boolean) {
+  let friend: Deer | undefined;
+  let gap: number = TUNING.flockReach;
+  for (const other of state.deer) {
+    if (other === deer || other.mode !== "free") continue;
+    const leads = deerKind(other.kind).traits.lead;
+    if (!leads && !flocks) continue;
+    const far = distance(deer, other);
+    // The leader counts as nearer than it is, so it is picked over a plain neighbour.
+    if (far < TUNING.flockReach && (leads ? far * 0.4 : far) < gap) {
+      friend = other;
+      gap = leads ? far * 0.4 : far;
+    }
+  }
+  return friend != null && distance(deer, friend) > TUNING.flockGap ? friend : undefined;
+}
+
 /** The nearest carrot on the snow within a deer's reach, if there is one. */
 function findBait(state: Roundup, deer: Deer) {
   let bait: Bait | undefined;
@@ -661,11 +722,13 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
   let wantX = 0;
   let wantY = 0;
   let pressed = false;
+  const { traits } = deerKind(deer.kind);
   const bait = deer.hurry > 0 ? undefined : findBait(state, deer);
+  const treat = deer.hurry > 0 || !traits.sweetTooth ? undefined : findTreat(state, deer);
 
   if (deer.hurry > 0) {
     deer.hurry -= STEP_SECONDS;
-    const pace = TUNING.hurrySpeed * (0.45 + 0.55 * Math.max(0, deer.hurry / TUNING.hurrySeconds));
+    const pace = TUNING.hurrySpeed * traits.bell * (0.45 + 0.55 * Math.max(0, deer.hurry / TUNING.hurrySeconds));
     wantX = deer.hurryX * pace;
     wantY = deer.hurryY * pace;
   } else if (bait != null) {
@@ -681,33 +744,52 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
       bait.left -= STEP_SECONDS;
       if (Math.floor(before / 0.45) !== Math.floor(bait.left / 0.45)) state.events.push("nibble");
     }
+  } else if (treat != null) {
+    // A gingerbread deer has seen a cookie, and nothing Santa does matters until it has had it.
+    const gap = distance(deer, treat);
+    wantX = ((treat.x - deer.x) / gap) * TUNING.carrotPace;
+    wantY = ((treat.y - deer.y) / gap) * TUNING.carrotPace;
+    if (gap < 7) {
+      state.cookies = state.cookies.filter((cookie) => cookie !== treat);
+      deer.eating = true;
+      state.events.push("munch");
+    }
   } else {
     const gap = distance(deer, santa);
-    if (gap < TUNING.fearRadius) {
-      // The closer Santa is, the brisker the deer; always straight away from him.
+    const reach = fearRadius(deer);
+    if (gap < reach) {
+      // The closer Santa is, the brisker the deer; away from him, as straight as its kind ever goes.
       pressed = true;
-      const fear = clamp(1 - (gap - TUNING.fearNear) / (TUNING.fearRadius - TUNING.fearNear), 0, 1);
-      const pace = TUNING.deerWalk + (TUNING.deerTrot - TUNING.deerWalk) * fear;
-      const dx = gap > 0.01 ? (deer.x - santa.x) / gap : 0;
-      const dy = gap > 0.01 ? (deer.y - santa.y) / gap : 1;
-      wantX = dx * pace;
-      wantY = dy * pace;
+      const fear = clamp(1 - (gap - TUNING.fearNear) / (reach - TUNING.fearNear), 0, 1);
+      const pace = (TUNING.deerWalk + (TUNING.deerTrot - TUNING.deerWalk) * fear) * traits.trot;
+      const away = gap > 0.01 ? Math.atan2(deer.y - santa.y, deer.x - santa.x) : Math.PI / 2;
+      const weave = traits.weave * Math.sin(state.time * 5 + deer.quirk);
+      wantX = Math.cos(away + weave) * pace;
+      wantY = Math.sin(away + weave) * pace;
     } else {
       deer.idle -= STEP_SECONDS;
       if (deer.idle <= 0) {
-        if (random(state) < 0.4) {
+        // A restless kind ambles more often, further, and stands about less.
+        if (random(state) < Math.min(0.9, 0.4 * traits.restless)) {
           const angle = between(state, 0, Math.PI * 2);
-          deer.wanderX = Math.cos(angle) * 8;
-          deer.wanderY = Math.sin(angle) * 8;
+          deer.wanderX = Math.cos(angle) * 8 * Math.sqrt(traits.restless);
+          deer.wanderY = Math.sin(angle) * 8 * Math.sqrt(traits.restless);
           deer.idle = between(state, 0.5, 1.3);
         } else {
           deer.wanderX = 0;
           deer.wanderY = 0;
-          deer.idle = between(state, 0.9, 2.6);
+          deer.idle = between(state, 0.9, 2.6) / traits.restless;
         }
       }
       wantX = deer.wanderX;
       wantY = deer.wanderY;
+      // Company: toward the red-nosed deer if it is near, or for a fond kind toward whoever is nearest.
+      const friend = findFriend(state, deer, traits.flock);
+      if (friend != null) {
+        const far = distance(deer, friend);
+        wantX += ((friend.x - deer.x) / far) * TUNING.flockPace;
+        wantY += ((friend.y - deer.y) / far) * TUNING.flockPace;
+      }
     }
   }
   if (deer.hurry <= 0 && Math.abs(deer.x - GATE.x) <= GATE.halfWidth + 2 && deer.y <= 52) {
@@ -715,8 +797,8 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
     wantX += clamp((GATE.x - deer.x) * 3, -14, 14);
   }
 
-  // Deer don't turn on a sixpence: their pace eases toward what they want.
-  const ease = 1 - Math.exp(-STEP_SECONDS * 10);
+  // Deer don't turn on a sixpence: their pace eases toward what they want. A gliding kind takes far longer about it.
+  const ease = 1 - Math.exp(-STEP_SECONDS * (traits.glide ? 1.6 : 10));
   deer.vx += (wantX - deer.vx) * ease;
   deer.vy += (wantY - deer.vy) * ease;
 

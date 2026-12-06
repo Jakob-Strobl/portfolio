@@ -166,7 +166,9 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         change(current);
         keep(current);
       };
-      remember((current) => Object.assign(current, save, { best: current.best, furthest: current.furthest }));
+      remember((current) =>
+        Object.assign(current, save, { best: current.best, furthest: current.furthest, herd: current.herd }),
+      );
       const pocketed = (current: RoundupSave) => {
         current.hearts = state.hearts;
         current.carrots = state.pocket.carrots;
@@ -177,6 +179,11 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         step(input) {
           stepRoundup(state, { x: input.x, y: input.y, bell: input.action, swap: input.second });
           let say: string | undefined;
+          if (state.events.includes("penned")) {
+            // The herd book: every kind ever walked in.
+            const fresh = (current: RoundupSave) => state.caught.filter((id) => !current.herd.includes(id));
+            if (fresh(load()).length > 0) remember((current) => void current.herd.push(...fresh(current)));
+          }
           if (state.events.includes("over")) {
             const { number } = state.level;
             // The next go starts this level over, fresh: full hearts, empty pockets, and the score from nothing.

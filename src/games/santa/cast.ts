@@ -146,14 +146,100 @@ const DEER_LEGS = {
   right: ["....kk....kk....", "..........kk...."],
 };
 
-export const DEER = {
-  side: [sprite([...DEER_SIDE_BODY, ...DEER_SIDE_LEGS.stride]), sprite([...DEER_SIDE_BODY, ...DEER_SIDE_LEGS.gather])],
-  sideStill: sprite([...DEER_SIDE_BODY, ...DEER_SIDE_LEGS.stand]),
-  front: [sprite([...DEER_FRONT_BODY, ...DEER_LEGS.left]), sprite([...DEER_FRONT_BODY, ...DEER_LEGS.right])],
-  frontStill: sprite([...DEER_FRONT_BODY, ...DEER_LEGS.both]),
-  back: [sprite([...DEER_BACK_BODY, ...DEER_LEGS.left]), sprite([...DEER_BACK_BODY, ...DEER_LEGS.right])],
-  backStill: sprite([...DEER_BACK_BODY, ...DEER_LEGS.both]),
+/** How a reindeer is dressed: its coat, a blanket over its back in a colour, and whether its nose is red. */
+export type DeerLook = {
+  coat?: "plain" | "gold" | "frost" | "candy" | "ginger";
+  /** A colour letter (see `sprite`) for a blanket, on a deer with a name. */
+  blanket?: string;
+  nose?: boolean;
 };
+
+type View = "side" | "front" | "back";
+
+/** Where the blanket lies in each view: columns, then rows. The back view keeps its white tail showing. */
+const BLANKET: Record<View, { columns: [number, number]; rows: [number, number] }> = {
+  side: { columns: [4, 8], rows: [8, 10] },
+  front: { columns: [4, 11], rows: [11, 11] },
+  back: { columns: [4, 11], rows: [8, 9] },
+};
+
+/** Repaints a plain deer's body rows for a look. Legs, outline and eyes are left as they are. */
+function dress(rows: readonly string[], view: View, look: DeerLook) {
+  const blanket = BLANKET[view];
+  return rows.map((row, y) =>
+    [...row]
+      .map((letter, x) => {
+        const covered =
+          look.blanket != null &&
+          letter === "b" &&
+          x >= blanket.columns[0] &&
+          x <= blanket.columns[1] &&
+          y >= blanket.rows[0] &&
+          y <= blanket.rows[1];
+        if (covered) return look.blanket;
+        // The nose is the one pale pixel on the muzzle: at the tip of it from the side, two across from the front.
+        const onMuzzle = view === "side" ? y === 6 && x === 14 : view === "front" && y === 8;
+        if (look.nose && letter === "p" && onMuzzle) return "r";
+        switch (look.coat) {
+          case "gold":
+            return letter === "b" ? "y" : letter === "p" ? "w" : letter === "u" ? "b" : letter;
+          case "frost":
+            return letter === "b" ? "i" : letter === "p" ? "w" : letter === "r" ? "d" : letter;
+          case "candy":
+            // Striped on the slant, with a green collar so the red reads as stripes.
+            return letter === "b"
+              ? (x + y) % 4 < 2
+                ? "r"
+                : "w"
+              : letter === "p"
+                ? "w"
+                : letter === "r"
+                  ? "d"
+                  : letter;
+          case "ginger":
+            // Biscuit with dots of icing, an icing collar, and no pale belly.
+            return letter === "b" && (x + 2 * y) % 6 === 0
+              ? "w"
+              : letter === "p"
+                ? "b"
+                : letter === "r"
+                  ? "w"
+                  : letter === "u"
+                    ? "b"
+                    : letter;
+          default:
+            return letter;
+        }
+      })
+      .join(""),
+  );
+}
+
+function deerFrames(look: DeerLook) {
+  const side = dress(DEER_SIDE_BODY, "side", look);
+  const front = dress(DEER_FRONT_BODY, "front", look);
+  const back = dress(DEER_BACK_BODY, "back", look);
+  return {
+    side: [sprite([...side, ...DEER_SIDE_LEGS.stride]), sprite([...side, ...DEER_SIDE_LEGS.gather])],
+    sideStill: sprite([...side, ...DEER_SIDE_LEGS.stand]),
+    front: [sprite([...front, ...DEER_LEGS.left]), sprite([...front, ...DEER_LEGS.right])],
+    frontStill: sprite([...front, ...DEER_LEGS.both]),
+    back: [sprite([...back, ...DEER_LEGS.left]), sprite([...back, ...DEER_LEGS.right])],
+    backStill: sprite([...back, ...DEER_LEGS.both]),
+  };
+}
+
+export const DEER = deerFrames({});
+
+const DRESSED = new Map<string, typeof DEER>();
+
+/** The frames of a deer in a look: drawn once, then kept. */
+export function dressDeer(look: DeerLook) {
+  const key = `${look.coat ?? "plain"}/${look.blanket ?? ""}/${look.nose === true}`;
+  let frames = DRESSED.get(key);
+  if (frames == null) DRESSED.set(key, (frames = deerFrames(look)));
+  return frames;
+}
 
 /** Santa after a deer has gone over him, and the print he leaves in the snow when he gets up. */
 export const SANTA_FLAT = sprite([

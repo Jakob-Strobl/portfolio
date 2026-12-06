@@ -4,6 +4,8 @@
  * same yards, whatever happened in the ones before.
  */
 
+import { pickHerd } from "./kinds";
+
 export const STEP_SECONDS = 1 / 60;
 
 /** How much of the world the screen shows at once, top to bottom: everything above the status strip. */
@@ -42,7 +44,8 @@ export type Level = {
   number: number;
   yard: Yard;
   props: Prop[];
-  /** Where each deer of the herd starts. */
+  /** The herd, by kind (see `kinds.ts`), and where each of them starts. */
+  herd: string[];
   starts: Point[];
   santa: Point;
   /** The times to beat, in seconds, for a gold and a silver medal. Any finish earns bronze. */
@@ -167,6 +170,7 @@ export function makeLevel(runSeed: number, number: number): Level {
     number,
     yard,
     props,
+    herd: pickHerd(random, number, count),
     starts,
     santa,
     // Gold takes a brisk, tidy roundup; silver leaves room for a deer or two to get away once.

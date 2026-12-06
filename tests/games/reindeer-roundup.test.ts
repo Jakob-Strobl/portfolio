@@ -1,5 +1,6 @@
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { drawRoundup } from "../../src/games/santa/reindeer-roundup/render";
+import { DEER_KINDS, deerKind, NAMED_KINDS, pickHerd, PLAIN_KIND } from "../../src/games/santa/reindeer-roundup/kinds";
 import { herdSize, inYard, makeLevel, MAX_HERD, VIEW_HEIGHT } from "../../src/games/santa/reindeer-roundup/level";
 import {
   CARD_SECONDS,
@@ -7,6 +8,7 @@ import {
   COOKIE_TIMING,
   countPenned,
   createRoundup,
+  fearRadius,
   findSnack,
   GATE_MOUTH,
   NO_INPUT,
@@ -158,7 +160,7 @@ describe("Reindeer Roundup levels", () => {
     const medal = state.time <= par.gold ? "gold" : state.time <= par.silver ? "silver" : "bronze";
     expect(state.medal).toBe(medal);
     expect(state.bonus).toBe(SCORING.medal[medal] + SCORING.second * Math.max(0, Math.floor(par.silver - state.time)));
-    expect(state.score).toBe(3 * SCORING.deer + state.bonus);
+    expect(state.score).toBe(3 * PLAIN_KIND.points + state.bonus);
     const score = state.score;
 
     // The card has to be seen before the bell moves on.
@@ -182,7 +184,7 @@ describe("Reindeer Roundup levels", () => {
       (run) => herd(run),
       (run) => countPenned(run) === 1,
     );
-    expect(state.score).toBe(SCORING.deer);
+    expect(state.score).toBe(PLAIN_KIND.points);
     Object.assign(state.santa, { x: GATE_MOUTH.x, y: GATE_MOUTH.y + 20 });
     stepRoundup(state, { x: 0, y: 0, bell: true });
     expect(state.escapes).toBe(1);
@@ -191,7 +193,7 @@ describe("Reindeer Roundup levels", () => {
       (run) => herd(run),
       (run) => countPenned(run) === 1,
     );
-    expect(state.score).toBe(SCORING.deer);
+    expect(state.score).toBe(PLAIN_KIND.points);
   });
 
   it("lays out the same yards for the same run, different ones for another, and a longer yard and a bigger herd later on", () => {
@@ -532,6 +534,143 @@ describe("Reindeer Roundup cookie", () => {
       play(state, (run) => herd(run), isOver, 180);
       expect(state.mode, `seed ${seed}`).toBe("cleared");
     }
+  });
+});
+
+/** A run with one deer of a kind out in the open, the rest out of the way, and Santa placed by the test. */
+function withKind(kind: string, seed = 4) {
+  const state = createRoundup({ seed, cookie: "never" });
+  const [deer, ...others] = state.deer;
+  Object.assign(deer, { kind, x: 80, y: 100, idle: 99, wanderX: 0, wanderY: 0 });
+  others.forEach((other, index) =>
+    Object.assign(other, { x: 14 + index * 14, y: 146, idle: 99, wanderX: 0, wanderY: 0 }),
+  );
+  Object.assign(state.santa, { x: 20, y: 44 });
+  return { state, deer, others };
+}
+
+describe("Reindeer Roundup kinds", () => {
+  it("picks a plain herd first, then names, coats and the red nose as the levels go by", () => {
+    const pick = (seed: number, number: number) => makeLevel(seed, number).herd;
+    const named = new Set(NAMED_KINDS.map(({ id }) => id));
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      expect(pick(seed, 1)).toEqual(["plain", "plain", "plain"]);
+      expect(pick(seed, 2).filter((id) => named.has(id)).length).toBeGreaterThanOrEqual(1);
+      expect(pick(seed, 3).some((id) => deerKind(id).coat !== "plain")).toBe(true);
+      expect(pick(seed, 3)).not.toContain("gold");
+      expect(pick(seed, 5)).toContain("red-nose");
+      for (const number of [2, 3, 4, 5, 8, 12, 20]) {
+        const herd = pick(seed, number);
+        expect(herd).toHaveLength(herdSize(number));
+        // No name twice, one red nose and one golden deer at most.
+        const special = herd.filter((id) => id !== "plain" && deerKind(id).coat === "plain");
+        expect(new Set(special).size).toBe(special.length);
+        expect(herd.filter((id) => id === "gold").length).toBeLessThanOrEqual(1);
+        for (const id of herd) seen.add(id);
+      }
+    }
+    // Every kind turns up sooner or later.
+    expect(seen).toEqual(new Set(DEER_KINDS.map(({ id }) => id)));
+    expect(pickHerd(() => 0.99, 9, 5)).toEqual(Array(5).fill("plain"));
+  });
+
+  it("pays what a kind is worth when it is walked in, and says its name", () => {
+    const state = createRoundup({ seed: 5, cookie: "never" });
+    state.deer[0].kind = "dasher";
+    state.deer[1].kind = "gold";
+    play(state, (run) => herd(run), isOver, 180);
+
+    const worth = deerKind("dasher").points + deerKind("gold").points + PLAIN_KIND.points;
+    expect(state.score).toBe(worth + state.bonus);
+    expect([...state.caught].sort()).toEqual(["dasher", "gold", "plain"]);
+    expect(deerKind("gold").points).toBeGreaterThan(deerKind("dasher").points);
+    expect(deerKind("dasher").points).toBeGreaterThan(PLAIN_KIND.points);
+    expect(deerKind("no such deer")).toBe(PLAIN_KIND);
+  });
+
+  it("announces a named deer as it goes in, and not a plain one", () => {
+    const { state, deer, others } = withKind("blitzen");
+    Object.assign(deer, { x: GATE_MOUTH.x, y: GATE_MOUTH.y });
+    play(state, still, (run) => countPenned(run) === 1, 4);
+    expect(state.toasts.at(-1)?.text).toBe("BLITZEN +150");
+    const toasts = state.toasts.length;
+    Object.assign(others[0], { x: GATE_MOUTH.x, y: GATE_MOUTH.y });
+    play(state, still, (run) => countPenned(run) === 2, 4);
+    expect(state.toasts).toHaveLength(toasts);
+  });
+
+  it("gives each temper its own way with Santa and the bell", () => {
+    /** How far a deer of a kind has moved a second after Santa turns up `gap` away, or rings from there. */
+    const moved = (kind: string, gap: number, bell = false, seconds = 1) => {
+      const { state, deer } = withKind(kind);
+      Object.assign(state.santa, { x: 80 - gap, y: 100 });
+      stepRoundup(state, { x: 0, y: 0, bell });
+      for (let step = 0; step < seconds * SECOND; step++) stepRoundup(state);
+      return gapTo(deer, { x: 80, y: 100 });
+    };
+
+    // A golden deer minds Santa from further off than a plain one; a stubborn one lets him closer.
+    expect(moved("plain", 46)).toBeLessThan(1);
+    expect(moved("gold", 46)).toBeGreaterThan(3);
+    expect(moved("plain", 30)).toBeGreaterThan(2);
+    expect(moved("donner", 30)).toBeLessThan(1);
+    expect(fearRadius(withKind("gold").deer)).toBeGreaterThan(fearRadius(withKind("plain").deer));
+    // The bell sends a swift deer further, and a stubborn one further still.
+    expect(moved("dasher", 30, true)).toBeGreaterThan(moved("plain", 30, true) * 1.15);
+    expect(moved("donner", 30, true)).toBeGreaterThan(moved("dasher", 30, true));
+    // A frost deer is slow to get going, as if the whole yard were ice.
+    expect(moved("frost", 14, false, 0.3)).toBeLessThan(moved("plain", 14, false, 0.3) * 0.5);
+  });
+
+  it("weaves a lively deer from side to side as it is walked, where a plain one goes straight", () => {
+    const drift = (kind: string) => {
+      const { state, deer } = withKind(kind);
+      // To one side of the gate's lane, with room to run up the yard.
+      Object.assign(deer, { x: 40, y: 124 });
+      let widest = 0;
+      for (let step = 0; step < 1.5 * SECOND; step++) {
+        // Santa keeps station a few steps behind it, walking it straight up the yard.
+        Object.assign(state.santa, { x: 40, y: deer.y + 16 });
+        stepRoundup(state);
+        widest = Math.max(widest, Math.abs(deer.x - 40));
+      }
+      return widest;
+    };
+
+    expect(drift("plain")).toBeLessThan(1);
+    expect(drift("dancer")).toBeGreaterThan(4);
+    expect(drift("candy")).toBeGreaterThan(drift("dancer"));
+  });
+
+  it("draws the herd to the red-nosed deer, and a fond deer to any company", () => {
+    const closing = (kind: string, companion: string) => {
+      const { state, deer, others } = withKind(kind);
+      Object.assign(others[0], { kind: companion, x: 80 + 44, y: 100 });
+      for (let step = 0; step < 3 * SECOND; step++) stepRoundup(state);
+      return 44 - gapTo(deer, others[0]);
+    };
+
+    expect(closing("plain", "plain")).toBeLessThan(1);
+    expect(closing("plain", "red-nose")).toBeGreaterThan(15);
+    expect(closing("cupid", "plain")).toBeGreaterThan(15);
+    // And they stop a body or so apart rather than pile up.
+    expect(closing("cupid", "plain")).toBeLessThan(44 - TUNING.flockGap + 2);
+  });
+
+  it("sends a gingerbread deer after a cookie, which it eats before Santa can", () => {
+    const { state, deer } = withKind("ginger");
+    Object.assign(state.santa, { x: 40, y: 60 });
+    throwCookie(state);
+    play(state, still, (run) => run.cookies[0]?.phase === "rest", 5);
+    const [cookie] = state.cookies;
+    Object.assign(deer, { x: cookie.x + 30, y: cookie.y });
+
+    const events = play(state, still, (run) => run.cookies.length === 0, 6);
+    expect(state.cookies).toHaveLength(0);
+    expect(names(events)).toContain("munch");
+    expect(state.eaten).toBe(0);
+    expect(state.hearts).toBe(3);
   });
 });
 
