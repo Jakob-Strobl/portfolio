@@ -8,7 +8,8 @@
  *
  * Santa has three hearts. A cookie eaten costs one, and so does being run down by a startled deer; a cookie eaten with
  * a glass of milk in hand gives one back. With none left the run is over. Cookies, carrots and milk all come over the
- * fence: a carrot put down draws the deer to it.
+ * fence: a carrot put down draws the deer to it. Now and then a present comes over too, with something in it: points,
+ * a carrot, milk, a heart, or a string of lights, which goes on the one tree in the yard that nobody has dressed.
  *
  * Every yard after the first is wider than the screen, and all are longer; the screen follows Santa about. They have
  * drifts of deep snow, which slow everyone down; ice, which nobody can turn or stop on; a wind that gusts across and
@@ -126,6 +127,9 @@ export const TUNING = {
   gustDeer: 13,
   gustCookie: 9,
   gustOnIce: 1.7,
+  /** Santa carries this many strings of lights at most, and can reach a bare tree from this far off to dress it. */
+  lightsMax: 2,
+  lightsReach: 22,
 } as const;
 
 /** How the cookie gag is timed, in seconds. */
@@ -159,6 +163,10 @@ export const SCORING = {
   second: 10,
   /** A cookie eaten properly, with milk. */
   milk: 200,
+  /** What a present may have in it, when it is points. */
+  present: [150, 250, 400],
+  /** A string of lights put on a bare tree. */
+  lights: 400,
 } as const;
 
 /** How long a cleared level's card is up before the bell opens the next yard, in seconds. */
@@ -172,9 +180,12 @@ export type RoundupInput = {
   /** Which way Santa walks, each from -1 to 1. Half a push is half speed. */
   x: number;
   y: number;
-  /** The action button was pressed on this step: it rings the bell, or puts a carrot down if he has one in hand. */
+  /**
+   * The action button was pressed on this step: it rings the bell, or uses what he has in hand instead: puts a carrot
+   * down, or strings lights on a bare tree.
+   */
   bell: boolean;
-  /** The second button was pressed on this step: it swaps what he has in hand, the bell or a carrot. */
+  /** The second button was pressed on this step: it swaps what he has in hand, the bell for a carrot or the lights. */
   swap?: boolean;
 };
 
@@ -203,6 +214,8 @@ export type RoundupEvent =
   | "gust"
   | "crash"
   | "feat"
+  | "present"
+  | "lights"
   | "hat"
   | "hat-off"
   | "cookie"
@@ -280,8 +293,8 @@ type Toss = Point & {
   to: Point;
 };
 
-/** A carrot or a glass of milk for Santa to pick up. */
-export type Pickup = Toss & { kind: "carrot" | "milk" | "hat"; phase: "sail" | "rest" };
+/** A carrot, a glass of milk or a present for Santa to pick up, or the hat a snowman has lost. */
+export type Pickup = Toss & { kind: "carrot" | "milk" | "hat" | "present"; phase: "sail" | "rest" };
 
 /** A carrot Santa has put down, and how many seconds of eating are left in it. */
 export type Bait = Point & { left: number };
@@ -308,6 +321,7 @@ export type RoundupOptions = {
   hearts?: number;
   carrots?: number;
   milk?: boolean;
+  lights?: number;
   /** What this device has already done: the achievements earned, and the kinds of deer in its herd book. */
   feats?: readonly string[];
   book?: readonly string[];
@@ -329,9 +343,9 @@ export type Roundup = {
   mode: "play" | "cleared" | "over";
   reason?: "cookies" | "trampled";
   hearts: number;
-  pocket: { carrots: number; milk: boolean };
-  /** What the action button uses. It goes back to the bell when the carrots run out. */
-  tool: "bell" | "carrot";
+  pocket: { carrots: number; milk: boolean; lights: number };
+  /** What the action button uses. It goes back to the bell when what he had in hand runs out. */
+  tool: "bell" | "carrot" | "lights";
   pickups: Pickup[];
   baits: Bait[];
   /** Where Santa has been flattened into the snow this level. */
@@ -347,6 +361,8 @@ export type Roundup = {
   /** How many times the bell has rung this level, and how many deer have gone in under the hat Santa has on. */
   levelBells: number;
   hatPens: number;
+  /** Three deer have gone in under one hat in this level: a hat trick. */
+  hatTrick: boolean;
   /** Seconds left of wearing the snowman's hat. */
   hat: number;
   /** How many snowmen this run has seen knocked over. */
@@ -449,7 +465,7 @@ export function toast(state: Roundup, text: string, feat = false) {
 }
 
 /** Marks an achievement earned, the first time: a line of news, and a sound. */
-function earn(state: Roundup, id: string) {
+export function earn(state: Roundup, id: string) {
   const feat = featById(id);
   if (feat == null || state.feats.includes(id)) return;
   state.feats.push(id);
@@ -475,6 +491,7 @@ function enterLevel(state: Roundup, number: number) {
   state.imprints = [];
   state.caught = [];
   state.levelBells = 0;
+  state.hatTrick = false;
   state.hat = 0;
   state.heaps = [];
   state.puffs = [];
@@ -528,7 +545,11 @@ export function createRoundup(options: RoundupOptions): Roundup {
   const state: Roundup = {
     mode: "play",
     hearts: clamp(Math.floor(options.hearts ?? TUNING.hearts), 1, Math.max(TUNING.hearts, options.hearts ?? 0)),
-    pocket: { carrots: clamp(Math.floor(options.carrots ?? 0), 0, TUNING.carrotMax), milk: options.milk === true },
+    pocket: {
+      carrots: clamp(Math.floor(options.carrots ?? 0), 0, TUNING.carrotMax),
+      milk: options.milk === true,
+      lights: clamp(Math.floor(options.lights ?? 0), 0, TUNING.lightsMax),
+    },
     tool: "bell",
     pickups: [],
     baits: [],
@@ -538,6 +559,7 @@ export function createRoundup(options: RoundupOptions): Roundup {
     book: [...(options.book ?? [])],
     levelBells: 0,
     hatPens: 0,
+    hatTrick: false,
     hat: 0,
     bowled: 0,
     heaps: [],
@@ -743,14 +765,19 @@ function stepSanta(state: Roundup, input: RoundupInput) {
     face(santa, x, y);
   }
   if (input.swap) {
-    // With no carrot there is nothing to swap to.
-    if (state.pocket.carrots > 0) {
-      state.tool = state.tool === "bell" ? "carrot" : "bell";
+    // Round whatever he has: the bell, then a carrot, then the lights. With only the bell there is nothing to swap to.
+    const { carrots, lights } = state.pocket;
+    const tools = (["bell", "carrot", "lights"] as const).filter(
+      (tool) => tool === "bell" || (tool === "carrot" ? carrots > 0 : lights > 0),
+    );
+    if (tools.length > 1) {
+      state.tool = tools[(tools.indexOf(state.tool) + 1) % tools.length];
       state.events.push("swap");
     } else state.events.push("bell-wait");
   }
   if (input.bell) {
     if (state.tool === "carrot" && state.pocket.carrots > 0) putDownCarrot(state);
+    else if (state.tool === "lights" && state.pocket.lights > 0) stringLights(state);
     else if (santa.bellCooldown <= 0) ringBell(state);
     else state.events.push("bell-wait");
   }
@@ -807,6 +834,70 @@ function putDownCarrot(state: Roundup) {
   state.events.push("drop");
 }
 
+/** The bare tree Santa is near enough to dress, if he is near one that has no lights yet. */
+export function treeInReach(state: Roundup): Prop | undefined {
+  let near: Prop | undefined;
+  for (const prop of state.level.props) {
+    if (!prop.bare || prop.lit || distance(prop, state.santa) > TUNING.lightsReach) continue;
+    if (near == null || distance(prop, state.santa) < distance(near, state.santa)) near = prop;
+  }
+  return near;
+}
+
+/** Strings the lights on a bare tree, if he is standing by one: points, and the tree stays lit for the level. */
+function stringLights(state: Roundup) {
+  const tree = treeInReach(state);
+  if (tree == null) {
+    state.events.push("bell-wait");
+    if (state.toasts.length === 0) toast(state, "LIGHTS GO ON THE BARE TREE");
+    return;
+  }
+  tree.lit = true;
+  state.pocket.lights--;
+  if (state.pocket.lights === 0) state.tool = "bell";
+  state.score += SCORING.lights;
+  toast(state, `LIGHTS ON! +${SCORING.lights}`);
+  earn(state, "lights");
+  state.events.push("lights");
+}
+
+/** Opens a present: something useful, by luck and by what he has room for, or else points. */
+function unwrap(state: Roundup) {
+  const { pocket } = state;
+  const bare = state.level.props.some((prop) => prop.bare && !prop.lit);
+  const odds = {
+    points: 4,
+    // Lights are likelier while there is a tree here to put them on.
+    lights: pocket.lights < TUNING.lightsMax ? (bare ? 3 : 1) : 0,
+    carrot: pocket.carrots < TUNING.carrotMax ? 2 : 0,
+    milk: pocket.milk ? 0 : 1.5,
+    heart: state.hearts < TUNING.hearts ? 2 : 0,
+  };
+  // Both drawn whatever comes of them, so the run's luck stays in step.
+  let pick = random(state) * (odds.points + odds.lights + odds.carrot + odds.milk + odds.heart);
+  const points = SCORING.present[Math.floor(random(state) * SCORING.present.length)];
+  if ((pick -= odds.lights) < 0) {
+    pocket.lights++;
+    toast(state, "A PRESENT! A STRING OF LIGHTS");
+    hint(state, "lights", "SWAP TO THEM BY THE BARE TREE");
+  } else if ((pick -= odds.carrot) < 0) {
+    pocket.carrots++;
+    toast(state, "A PRESENT! A CARROT");
+  } else if ((pick -= odds.milk) < 0) {
+    pocket.milk = true;
+    toast(state, "A PRESENT! A GLASS OF MILK");
+  } else if ((pick -= odds.heart) < 0) {
+    state.hearts++;
+    toast(state, "A PRESENT! A HEART");
+    state.events.push("heart");
+  } else {
+    state.score += points;
+    toast(state, `A PRESENT! +${points}`);
+  }
+  earn(state, "present");
+  state.events.push("present");
+}
+
 /** Says something once a run, the first time it comes up. */
 function hint(state: Roundup, id: string, text: string) {
   if (state.hinted.includes(id)) return;
@@ -824,6 +915,10 @@ function collect(state: Roundup) {
       state.hatPens = 0;
       toast(state, "THE SNOWMAN'S HAT! THE HERD FOLLOWS");
       state.events.push("hat");
+      return false;
+    }
+    if (pickup.kind === "present") {
+      unwrap(state);
       return false;
     }
     if (pickup.kind === "milk") {
@@ -880,7 +975,10 @@ function pen(state: Roundup, deer: Deer, index: number) {
     if (kind.id === "gold") earn(state, "gold");
     if (NAMED_KINDS.every(({ id }) => state.book.includes(id))) earn(state, "eight");
     if (DEER_KINDS.every(({ id }) => state.book.includes(id))) earn(state, "book");
-    if (state.hat > 0 && ++state.hatPens >= 3) earn(state, "hat");
+    if (state.hat > 0 && ++state.hatPens >= 3) {
+      state.hatTrick = true;
+      earn(state, "hat");
+    }
   }
   state.events.push("penned");
 }
@@ -1301,7 +1399,7 @@ export function throwCookie(state: Roundup, atSanta = false) {
   state.events.push("cookie");
 }
 
-/** Throws a carrot or a glass of milk over the fence, for Santa to pick up. Somehow the milk lands upright. */
+/** Throws a carrot, a glass of milk or a present over the fence, for Santa to pick up. Somehow the milk lands upright. */
 export function throwPickup(state: Roundup, kind: Pickup["kind"], atSanta = false) {
   if (state.mode !== "play") return;
   state.pickups.push({ kind, phase: "sail", ...launch(state, atSanta) });
@@ -1463,9 +1561,9 @@ function stepCookies(state: Roundup) {
 }
 
 /** How often each thing comes over the fence, against the others. */
-const TOSS_ODDS = { cookie: 5, carrot: 3, milk: 1.5 } as const;
+const TOSS_ODDS = { cookie: 5, carrot: 3, milk: 1.5, present: 1.6 } as const;
 
-/** Throws the next thing over the fence: a cookie, a carrot or milk, by luck and by what the yard has room for. */
+/** Throws the next thing over the fence: a cookie, a carrot, milk or a present, by luck and by what there is room for. */
 function throwSomething(state: Roundup) {
   const { pocket } = state;
   const cookieRoom = state.cookies.length < TUNING.cookieMax;
@@ -1482,14 +1580,17 @@ function throwSomething(state: Roundup) {
       pickupRoom && !opening && !pocket.milk && !lying("milk")
         ? TOSS_ODDS.milk * (state.hearts < TUNING.hearts ? 2 : 1)
         : 0,
+    // One present at a time, and never the first thing over.
+    present: pickupRoom && !opening && !lying("present") ? TOSS_ODDS.present : 0,
   };
-  const total = odds.cookie + odds.carrot + odds.milk;
+  const total = odds.cookie + odds.carrot + odds.milk + odds.present;
   // Drawn whatever the odds, so the run's luck stays in step.
   let pick = random(state) * total;
   if (total === 0) return;
   if ((pick -= odds.cookie) < 0) return throwCookie(state);
   if ((pick -= odds.carrot) < 0) return throwPickup(state, "carrot");
-  throwPickup(state, "milk");
+  if ((pick -= odds.milk) < 0) return throwPickup(state, "milk");
+  throwPickup(state, "present");
 }
 
 /** The stable is full: stops the clock, hands out the medal, and puts the level's card up. */

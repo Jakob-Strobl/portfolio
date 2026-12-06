@@ -22,8 +22,12 @@ export const FEATS: readonly Feat[] = [
   { id: "gold", name: "GOLD RUSH", how: "PEN A GOLDEN REINDEER" },
   { id: "book", name: "FULL HERD BOOK", how: "PEN EVERY KIND THERE IS" },
   { id: "ten", name: "TEN YARDS ON", how: "REACH LEVEL 10" },
+  { id: "present", name: "EARLY PRESENT", how: "OPEN A PRESENT" },
+  { id: "lights", name: "LIGHT IT UP", how: "LIGHTS ON A BARE TREE" },
   { id: "snowman", name: "BOWLED OVER", how: "A SNOWMAN, A DASHING DEER", secret: true },
-  { id: "hat", name: "HATS OFF", how: "PEN THREE UNDER ONE HAT", secret: true },
+  { id: "hat", name: "HAT TRICK", how: "PEN THREE UNDER ONE HAT", secret: true },
+  // Three threes: played on three days, the first three yards cleared, and a hat trick in each of them.
+  { id: "holiday", name: "HOLIDAY HAT TRICK", how: "3 DAYS, YARDS 1-3, 3 HAT TRICKS", secret: true },
   { id: "flat", name: "SNOW ANGEL", how: "GET RUN DOWN BY A REINDEER", secret: true },
   { id: "stuffed", name: "ONE TOO MANY", how: "LAST HEART LOST TO A COOKIE", secret: true },
 ];

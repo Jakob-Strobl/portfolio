@@ -4,12 +4,13 @@ import { formatSeconds } from "../stage";
 import { seedFromText } from "./level";
 import { drawRecords } from "./records";
 import { drawRoundup, drawRoundupTitle } from "./render";
-import { betterMedal, readSave, type RoundupSave } from "./save";
+import { betterMedal, DAYS_KEPT, readSave, type RoundupSave } from "./save";
 import { SOUNDS } from "./sounds";
 import {
   CARD_SECONDS,
   type CookiePlan,
   createRoundup,
+  earn,
   type RoundupOptions,
   stepRoundup,
   throwCookie,
@@ -31,6 +32,19 @@ function readPlaytest(playtest: URLSearchParams): Pick<RoundupOptions, "cookie" 
   const plan: CookiePlan | undefined =
     cookie === "never" || cookie === "luck" ? cookie : cookie != null ? "always" : undefined;
   return { cookie: plan, stage: playtest.get("stage") === "gate" ? "gate" : "start" };
+}
+
+/**
+ * The hat trick of hat tricks: played on three different days, the first three yards cleared, and three deer penned
+ * under one hat in each of those three.
+ */
+export function hasHolidayHatTrick(save: RoundupSave) {
+  const firstThree = [1, 2, 3];
+  return (
+    save.days.length >= 3 &&
+    firstThree.every((level) => save.medals[level] != null) &&
+    firstThree.every((level) => save.hatTricks.includes(level))
+  );
 }
 
 export function createReindeerRoundup(context: MissionContext): MissionGame {
@@ -69,6 +83,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         save.hearts = TUNING.hearts;
         save.carrots = 0;
         save.milk = false;
+        save.lights = 0;
       }
       // A playtest may ask for a seed and a level of its own; nothing it does is kept.
       const rehearsal = playtest.has("seed") || playtest.has("level");
@@ -85,6 +100,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         hearts: playtest.has("hearts") ? Number(playtest.get("hearts")) || 1 : fresh ? undefined : save.hearts,
         carrots: fresh ? 0 : save.carrots,
         milk: !fresh && save.milk,
+        lights: fresh ? 0 : save.lights,
         feats: rehearsal ? [] : save.feats,
         book: rehearsal ? [] : save.herd,
         ...readPlaytest(playtest),
@@ -106,22 +122,44 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
       };
       if (!daily) {
         remember((current) => {
-          const { best, furthest, herd, feats, daily: kept } = current;
-          Object.assign(current, save, { best, furthest, herd, feats, daily: kept });
+          const { best, furthest, herd, feats, daily: kept, days, hatTricks } = current;
+          Object.assign(current, save, { best, furthest, herd, feats, daily: kept, days, hatTricks });
         });
       }
+      // Today counts as a day played, the daily yard included.
+      remember((current) => {
+        if (!current.days.includes(today)) current.days = [...current.days, today].slice(-DAYS_KEPT);
+      });
+      /** The three threes may come together on any of them: a new day, a yard cleared, a hat trick. */
+      const checkHoliday = () => {
+        if (!rehearsal && !state.feats.includes("holiday") && hasHolidayHatTrick(load())) earn(state, "holiday");
+      };
       /** How much of the herd book and the achievements has been written down. */
       let booked = state.book.length + state.feats.length;
+      checkHoliday();
+      let hatTrick = false;
       const pocketed = (current: RoundupSave) => {
         current.hearts = state.hearts;
         current.carrots = state.pocket.carrots;
         current.milk = state.pocket.milk;
+        current.lights = state.pocket.lights;
       };
 
       return {
         step(input) {
           stepRoundup(state, { x: input.x, y: input.y, bell: input.action, swap: input.second });
           let say: string | undefined;
+          if (state.hatTrick !== hatTrick) {
+            // Three under one hat, in this yard: written down the moment it happens, whatever comes after.
+            hatTrick = state.hatTrick;
+            const { number } = state.level;
+            if (hatTrick) {
+              remember((current) => {
+                if (!current.hatTricks.includes(number)) current.hatTricks.push(number);
+              });
+              checkHoliday();
+            }
+          }
           if (state.book.length + state.feats.length !== booked) {
             // The herd book and the achievements: every kind ever walked in, everything ever done.
             booked = state.book.length + state.feats.length;
@@ -142,6 +180,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
               current.hearts = TUNING.hearts;
               current.carrots = 0;
               current.milk = false;
+              current.lights = 0;
             });
             say =
               `Santa is out of hearts on level ${number}, ` +
@@ -163,6 +202,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
               current.best = Math.max(current.best, state.score);
               current.medals[number] = betterMedal(current.medals[number], medal);
             });
+            checkHoliday();
             say =
               `Level ${number} cleared in ${formatSeconds(state.time)}: a ${medal} medal. ` +
               `Score ${state.score}. Press the bell for the next yard.`;

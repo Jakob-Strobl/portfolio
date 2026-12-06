@@ -13,6 +13,7 @@ export type RoundupSave = {
   hearts: number;
   carrots: number;
   milk: boolean;
+  lights: number;
   /** The best score of any run. */
   best: number;
   /** The furthest level any run has reached. */
@@ -25,7 +26,13 @@ export type RoundupSave = {
   feats: string[];
   /** The daily yard: the day it was last played, as a date, and the best score made in it that day. */
   daily?: { day: string; best: number };
+  /** The last few days the game was played on, as dates, and the levels a hat trick has been pulled off in. */
+  days: string[];
+  hatTricks: number[];
 };
+
+/** How many days of play are remembered: enough to tell three apart. */
+export const DAYS_KEPT = 7;
 
 const MEDAL_RANK: Record<Medal, number> = { bronze: 1, silver: 2, gold: 3 };
 
@@ -40,11 +47,14 @@ export function emptySave(): RoundupSave {
     hearts: 3,
     carrots: 0,
     milk: false,
+    lights: 0,
     best: 0,
     furthest: 1,
     medals: {},
     herd: [],
     feats: [],
+    days: [],
+    hatTricks: [],
   };
 }
 
@@ -64,6 +74,7 @@ export function readSave(text: string | null | undefined): RoundupSave {
     save.hearts = Math.min(3, wholeNumber(fields.hearts, 3, 1));
     save.carrots = wholeNumber(fields.carrots, 0);
     save.milk = fields.milk === true;
+    save.lights = wholeNumber(fields.lights, 0);
     save.best = wholeNumber(fields.best, 0);
     save.furthest = Math.max(save.level, wholeNumber(fields.furthest, 1, 1));
     if (typeof fields.seed === "number" && Number.isFinite(fields.seed)) save.seed = fields.seed | 0;
@@ -76,6 +87,10 @@ export function readSave(text: string | null | undefined): RoundupSave {
       Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
     save.herd = strings(fields.herd);
     save.feats = strings(fields.feats);
+    save.days = strings(fields.days).slice(-DAYS_KEPT);
+    if (Array.isArray(fields.hatTricks)) {
+      save.hatTricks = fields.hatTricks.filter((level): level is number => Number.isInteger(level) && level > 0);
+    }
     if (typeof fields.daily === "object" && fields.daily != null) {
       const daily = fields.daily as Record<string, unknown>;
       if (typeof daily.day === "string") save.daily = { day: daily.day, best: wholeNumber(daily.best, 0) };

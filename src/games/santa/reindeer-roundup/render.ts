@@ -13,9 +13,11 @@ import {
   DEER_MARK,
   GATE_MARK,
   IMPRINT,
+  LIGHTS_ICON,
   MEDAL,
   MILK,
   MILK_ICON,
+  PRESENT,
   PRESENTS,
   SANTA,
   SANTA_FLAT,
@@ -35,6 +37,7 @@ import {
   GOLD,
   ICE,
   INK,
+  LIGHT,
   MAROON,
   PEACH,
   RED,
@@ -83,6 +86,7 @@ import {
   type Pickup,
   type Roundup,
   type Santa,
+  treeInReach,
   TUNING,
 } from "./sim";
 
@@ -517,9 +521,11 @@ function drawSanta(screen: Screen, state: Roundup) {
   }
 }
 
-/** A carrot or a glass of milk, in the air or waiting on the snow with a glint on it. */
+const PICKUP_IMAGES = { carrot: CARROT, milk: MILK, present: PRESENT, hat: TOP_HAT };
+
+/** A carrot, a glass of milk or a present, in the air or waiting on the snow with a glint on it. */
 function drawPickup(screen: Screen, pickup: Pickup, tick: number) {
-  const image = pickup.kind === "carrot" ? CARROT : pickup.kind === "milk" ? MILK : TOP_HAT;
+  const image = PICKUP_IMAGES[pickup.kind];
   const width = pickup.z > 12 ? 3 : 5;
   screen.rect(pickup.x - Math.floor(width / 2), pickup.y + 1, width, 1, UMBER);
   screen.draw(image, pickup.x - image.width / 2, pickup.y - image.height + 1 - pickup.z);
@@ -542,6 +548,17 @@ function drawCarrotReach(screen: Screen, state: Roundup) {
   if (state.mode !== "play" || state.tool !== "carrot" || Math.floor(state.tick / 20) % 2 === 1) return;
   const spot = carrotSpot(state);
   screen.ring(spot.x, spot.y, TUNING.carrotReach, GOLD, 5);
+}
+
+/** With the lights in hand, the bare tree is ringed: dashed from a distance, whole once he is near enough to dress it. */
+function drawLightsReach(screen: Screen, state: Roundup) {
+  if (state.mode !== "play" || state.tool !== "lights") return;
+  const near = treeInReach(state);
+  for (const prop of state.level.props) {
+    if (!prop.bare || prop.lit) continue;
+    if (prop === near) screen.ring(prop.x, prop.y - 7, 13, GOLD, 0);
+    else if (Math.floor(state.tick / 20) % 2 === 0) screen.ring(prop.x, prop.y - 7, 13, GOLD, 4);
+  }
 }
 
 /** A cookie in the air or lying on the snow. One Santa is eating is drawn at his mouth instead. */
@@ -583,22 +600,30 @@ function drawHud(screen: Screen, state: Roundup) {
   screen.draw(DEER_ICON, 2, top, { tint: penned === state.deer.length ? GOLD : WHITE });
   screen.text(`${penned}/${state.deer.length}`, 11, y, WHITE);
 
-  // What Santa has in hand is boxed: the bell, or a carrot once he has one.
-  const boxed = state.tool === "carrot" ? 36 : 27;
+  // What Santa has in hand is boxed: the bell, or a carrot or the lights once he has them.
+  const boxed = state.tool === "carrot" ? 36 : state.tool === "lights" ? 58 : 27;
   screen.rect(boxed - 2, HUD_TOP + 1, 9, 8, DARK);
   screen.rect(boxed - 1, HUD_TOP + 2, 7, 6, INK);
   // The bell goes dim while it's still ringing out, and while a cookie has Santa's attention.
   const ready = state.santa.bellCooldown <= 0 && state.mode === "play" && findSnack(state) == null;
   screen.draw(BELL_ICON, 27, top, { tint: ready ? GOLD : DARK });
-  const { carrots, milk } = state.pocket;
+  const { carrots, milk, lights } = state.pocket;
   screen.draw(CARROT_ICON, 36, top, { tint: carrots > 0 ? GOLD : DARK });
   if (carrots > 0) screen.text(String(carrots), 44, y, WHITE);
   screen.draw(MILK_ICON, 51, top, { tint: milk ? WHITE : DARK });
+  // A string of lights: a wire with three bulbs on it, each a colour of its own and changing, once he has one.
+  screen.draw(LIGHTS_ICON, 58, top + 1, { tint: lights > 0 ? LIGHT : DARK });
+  if (lights > 0) {
+    const colours: Shade[] = [RED, GOLD, ICE];
+    for (let bulb = 0; bulb < 3; bulb++) {
+      screen.rect(58 + bulb * 2, top + 2, 1, 2, colours[(bulb + Math.floor(state.tick / 16)) % colours.length]);
+    }
+  }
   for (let heart = 0; heart < TUNING.hearts; heart++) {
-    screen.draw(HEART_ICON, 60 + heart * 6, top, { tint: heart < state.hearts ? RED : DARK });
+    screen.draw(HEART_ICON, 66 + heart * 6, top, { tint: heart < state.hearts ? RED : DARK });
   }
 
-  screen.text(`L${state.level.number}`, 84, y, GOLD);
+  screen.text(`L${state.level.number}`, 86, y, GOLD);
   // The clock is the colour of the best medal still to be had: gold, then silver, then bronze.
   const { par } = state.level;
   const clock = formatSeconds(state.time);
@@ -729,6 +754,7 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
   for (const item of scene) item.draw();
 
   drawCarrotReach(screen, state);
+  drawLightsReach(screen, state);
   drawRings(screen, state);
   // Each stable's board, where there is more than one to choose between.
   if (state.level.pens.length > 1) {

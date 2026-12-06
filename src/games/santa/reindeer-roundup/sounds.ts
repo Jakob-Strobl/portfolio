@@ -114,6 +114,13 @@ export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
     ...tune("bell", [523, 659], 0.1, { volume: 0.3 }).map((note) => ({ ...note, at: note.at + 0.26 })),
   ],
   feat: tune("bell", [784, 988, 1175, 1568], 0.1, { volume: 0.5 }).map((note) => ({ ...note, at: note.at + 0.1 })),
+  // Paper coming off, then what was inside.
+  present: [
+    { pitch: "noise", at: 0, seconds: 0.09, volume: 0.35, tone: 2200, slideTo: 900 },
+    ...tune("bell", [659, 880, 1109], 0.07, { volume: 0.45 }).map((note) => ({ ...note, at: note.at + 0.08 })),
+  ],
+  // A string of lights coming on, one bulb after another.
+  lights: tune("jingle", [1319, 1568, 1760, 2093, 2637], 0.06, { volume: 0.3 }),
   hat: tune("bell", [392, 523, 659, 784], 0.09, { volume: 0.5 }),
   "hat-off": [{ pitch: 392, slideTo: 262, at: 0, seconds: 0.2, volume: 0.35 }],
 

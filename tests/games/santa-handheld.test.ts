@@ -385,7 +385,7 @@ describe("Santa handheld", () => {
     game.step({ x: 0, y: 0, action: false, second: true });
     expect(game.inHand()).toBe("carrot");
     game.step(PRESS);
-    expect((game.inspect() as Roundup).pocket).toEqual({ carrots: 1, milk: true });
+    expect((game.inspect() as Roundup).pocket).toEqual({ carrots: 1, milk: true, lights: 0 });
 
     // Milk in hand, so the first cookie is free; the second costs a heart.
     for (const eaten of [1, 2]) {
@@ -424,6 +424,79 @@ describe("Santa handheld", () => {
 
     expect((game.inspect() as Roundup).eaten).toBe(1);
     expect(game.outcome()).toBeUndefined();
+  });
+
+  it("remembers the lights in Santa's pocket, and the days the game has been played on", () => {
+    const storage = memoryStorage();
+    storage.setItem(SAVE, JSON.stringify({ level: 2, seed: 11, score: 400, lights: 1, best: 400, furthest: 2 }));
+    const saved = () => JSON.parse(storage.items.get(SAVE)!);
+    const first = handheld({ storage, today: () => "2026-12-05" });
+    first.step(PRESS);
+    expect((first.inspect() as Roundup).pocket.lights).toBe(1);
+    expect(saved().days).toEqual(["2026-12-05"]);
+    // The same day again is the same day; another is another, the daily yard included.
+    first.restart();
+    expect(saved().days).toEqual(["2026-12-05"]);
+    const second = handheld({ storage, today: () => "2026-12-06" });
+    for (let line = 0; line < 2; line++) {
+      second.step({ ...IDLE, y: 1 });
+      second.step(IDLE);
+    }
+    expect(second.menu()[second.picked()].id).toBe("daily");
+    second.step(PRESS);
+    expect(saved().days).toEqual(["2026-12-05", "2026-12-06"]);
+    // Only the last week of them is kept.
+    for (let day = 10; day < 20; day++) handheld({ storage, today: () => `2026-12-${day}` }).step(PRESS);
+    expect(saved().days).toHaveLength(7);
+    expect(saved().days.at(-1)).toBe("2026-12-19");
+    expect(saved().lights).toBe(1);
+  });
+
+  it("writes a hat trick down against its level, and awards the holiday hat trick when the three threes meet", () => {
+    const base = { level: 3, seed: 11, score: 900, best: 900, furthest: 3, medals: { 1: "gold", 2: "bronze" } };
+    const open = (save: object, day: string) => {
+      const storage = memoryStorage();
+      storage.setItem(SAVE, JSON.stringify({ ...base, ...save }));
+      const game = handheld({ storage, today: () => day });
+      game.step(PRESS);
+      return { game, state: game.inspect() as Roundup, saved: () => JSON.parse(storage.items.get(SAVE)!) };
+    };
+    /** Walks three of the herd in at the first gate under the snowman's hat. */
+    const hatTrick = ({ game, state }: ReturnType<typeof open>) => {
+      state.hat = 10;
+      Object.assign(state.santa, { x: state.level.pens[0].x, y: 100 });
+      for (const deer of state.deer.slice(0, 3)) Object.assign(deer, { x: state.level.pens[0].x, y: 30 });
+      game.step(IDLE);
+    };
+
+    // The third level's hat trick, on a third day, with the first two already done: but level 3 is not cleared yet.
+    const run = open({ days: ["2026-12-03", "2026-12-04"], hatTricks: [1, 2] }, "2026-12-05");
+    expect(run.state.level.number).toBe(3);
+    hatTrick(run);
+    expect(run.state.hatTrick).toBe(true);
+    expect(run.saved().hatTricks).toEqual([1, 2, 3]);
+    expect(run.state.feats).toContain("hat");
+    expect(run.state.feats).not.toContain("holiday");
+    // The last of the herd in clears the level, and that completes it.
+    for (const deer of run.state.deer.slice(3)) Object.assign(deer, { x: run.state.level.pens[0].x, y: 30 });
+    run.game.step(IDLE);
+    expect(run.state.mode).toBe("cleared");
+    expect(run.state.feats).toContain("holiday");
+    expect(run.state.toasts.map(({ text }) => text).join()).toContain("HOLIDAY HAT TRICK");
+    run.game.step(IDLE);
+    expect(run.saved().feats).toEqual(expect.arrayContaining(["hat", "holiday"]));
+
+    // It may be the third day that completes it: awarded as the run opens, and kept.
+    const all = { medals: { 1: "gold", 2: "bronze", 3: "silver" }, hatTricks: [3, 1, 2], feats: ["hat"] };
+    const late = open({ ...all, days: ["2026-12-03", "2026-12-04"] }, "2026-12-09");
+    expect(late.state.feats).toContain("holiday");
+    late.game.step(IDLE);
+    expect(late.saved().feats).toEqual(["hat", "holiday"]);
+    // Two days are not three, and it is not awarded twice.
+    const early = open({ ...all, days: ["2026-12-04"] }, "2026-12-04");
+    expect(early.state.feats).toEqual(["hat"]);
+    const again = open({ ...all, feats: ["hat", "holiday"], days: ["2026-12-01", "2026-12-02"] }, "2026-12-09");
+    expect(again.state.toasts.some(({ text }) => text.includes("HOLIDAY"))).toBe(false);
   });
 
   it("holds a run still under a menu while paused, and has nothing to pause on the title", () => {

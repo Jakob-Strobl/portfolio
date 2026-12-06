@@ -2,7 +2,8 @@ import { herd, wayLength, wayToGate } from "../../src/games/santa/reindeer-round
 import { featById, FEATS } from "../../src/games/santa/reindeer-roundup/feats";
 import { drawRecords } from "../../src/games/santa/reindeer-roundup/records";
 import { drawRoundup } from "../../src/games/santa/reindeer-roundup/render";
-import { emptySave, type RoundupSave } from "../../src/games/santa/reindeer-roundup/save";
+import { hasHolidayHatTrick } from "../../src/games/santa/reindeer-roundup/mission";
+import { emptySave, readSave, type RoundupSave } from "../../src/games/santa/reindeer-roundup/save";
 import { DEER_KINDS, deerKind, NAMED_KINDS, pickHerd, PLAIN_KIND } from "../../src/games/santa/reindeer-roundup/kinds";
 import {
   gateMouth,
@@ -39,6 +40,7 @@ import {
   stepRoundup,
   throwCookie,
   throwPickup,
+  treeInReach,
   TUNING,
 } from "../../src/games/santa/reindeer-roundup/sim";
 import {
@@ -1437,6 +1439,35 @@ describe("Reindeer Roundup achievements", () => {
     expect(state.feats).toEqual(expect.arrayContaining(["snowman", "hat", "roundup"]));
   });
 
+  it("needs three days of play, the first three yards cleared and a hat trick in each for the holiday hat trick", () => {
+    const done: RoundupSave = {
+      ...emptySave(),
+      days: ["2026-12-01", "2026-12-02", "2026-12-03"],
+      medals: { 1: "bronze", 2: "gold", 3: "silver" },
+      hatTricks: [2, 1, 3],
+    };
+    expect(hasHolidayHatTrick(done)).toBe(true);
+    expect(hasHolidayHatTrick(emptySave())).toBe(false);
+    expect(hasHolidayHatTrick({ ...done, days: done.days.slice(1) })).toBe(false);
+    expect(hasHolidayHatTrick({ ...done, medals: { 1: "gold", 2: "gold", 4: "gold" } })).toBe(false);
+    expect(hasHolidayHatTrick({ ...done, hatTricks: [1, 2, 4] })).toBe(false);
+    // More of any of them is still enough.
+    expect(hasHolidayHatTrick({ ...done, days: [...done.days, "2026-12-08"], hatTricks: [1, 2, 3, 5] })).toBe(true);
+
+    // What is kept of it between visits: the last week of days, and levels that are levels.
+    const kept = readSave(
+      JSON.stringify({
+        lights: 2,
+        days: ["a", "b", "c", "d", "e", "f", "g", "h", 9],
+        hatTricks: [1, "2", 3.5, -1, 4],
+      }),
+    );
+    expect(kept.lights).toBe(2);
+    expect(kept.days).toEqual(["b", "c", "d", "e", "f", "g", "h"]);
+    expect(kept.hatTricks).toEqual([1, 4]);
+    expect(readSave(JSON.stringify({ level: 2 }))).toMatchObject({ lights: 0, days: [], hatTricks: [] });
+  });
+
   it("gives every achievement a name that fits the screen, and keeps the secret ones secret", () => {
     expect(new Set(FEATS.map(({ id }) => id)).size).toBe(FEATS.length);
     for (const feat of FEATS) {
@@ -1445,7 +1476,15 @@ describe("Reindeer Roundup achievements", () => {
       expect(textWidth(feat.how), feat.id).toBeLessThanOrEqual(SCREEN_WIDTH - 23);
       expect(feat.name).toBe(feat.name.toUpperCase());
     }
-    expect(FEATS.filter(({ secret }) => secret).map(({ id }) => id)).toEqual(["snowman", "hat", "flat", "stuffed"]);
+    expect(FEATS.filter(({ secret }) => secret).map(({ id }) => id)).toEqual([
+      "snowman",
+      "hat",
+      "holiday",
+      "flat",
+      "stuffed",
+    ]);
+    expect(featById("hat")?.name).toBe("HAT TRICK");
+    expect(featById("holiday")?.name).toBe("HOLIDAY HAT TRICK");
   });
 
   it("draws the records page taller than the screen, for a new device and a well-used one", () => {
@@ -1586,11 +1625,12 @@ describe("Reindeer Roundup carrots and milk", () => {
         if (state.events.includes("toss")) thrown.push(state.pickups.at(-1)!.kind);
         expect(state.pickups.length).toBeLessThanOrEqual(TUNING.pickupMax);
         expect(state.pickups.filter((pickup) => pickup.kind === "milk").length).toBeLessThanOrEqual(1);
+        expect(state.pickups.filter((pickup) => pickup.kind === "present").length).toBeLessThanOrEqual(1);
       }
       expect(thrown[0]).toBe("cookie");
       for (const kind of thrown) kinds.add(kind);
     }
-    expect(kinds).toEqual(new Set(["cookie", "carrot", "milk"]));
+    expect(kinds).toEqual(new Set(["cookie", "carrot", "milk", "present"]));
   });
 
   it("is picked up by walking over it, as far as his pockets go", () => {
@@ -1697,6 +1737,206 @@ describe("Reindeer Roundup carrots and milk", () => {
     play(state, still, (run) => countPenned(run) === 1, 12);
     expect(countPenned(state)).toBe(1);
     expect(state.deer[0].mode).toBe("penned");
+  });
+});
+
+describe("Reindeer Roundup presents and lights", () => {
+  /** A present thrown at Santa's feet, and the run stepped until he has opened it. */
+  const openPresent = (state: Roundup) => {
+    throwPickup(state, "present", true);
+    expect(state.events).toContain("toss");
+    const fetch = (run: Roundup): RoundupInput => {
+      const [present] = run.pickups;
+      return present?.phase === "rest" ? { ...toward(run.santa, present), bell: false } : NO_INPUT;
+    };
+    return names(play(state, fetch, (run) => run.events.includes("present"), 6));
+  };
+
+  it("opens a present Santa walks into: points, or something he has room for, and the first is an achievement", () => {
+    const found = new Map<string, number>();
+    for (let seed = 1; seed <= 60; seed++) {
+      // Down a heart and with empty pockets, so anything may be in it.
+      const state = createRoundup({ seed, cookie: "never", hearts: 2 });
+      Object.assign(state.santa, { x: 80, y: 100 });
+      state.deer.forEach((deer, index) => Object.assign(deer, { x: 20 + index * 14, y: 150, idle: 99 }));
+      const events = openPresent(state);
+      expect(events).toEqual(expect.arrayContaining(["land", "present", "feat"]));
+      expect(state.pickups).toHaveLength(0);
+      expect(state.feats).toEqual(["present"]);
+      const [news] = state.toasts.filter(({ text }) => text.startsWith("A PRESENT!"));
+      expect(textWidth(news.text)).toBeLessThan(SCREEN_WIDTH - 8);
+      const { pocket } = state;
+      const got = `${state.score > 0 ? "points" : ""}${pocket.lights ? "lights" : ""}${pocket.carrots ? "carrot" : ""}${
+        pocket.milk ? "milk" : ""
+      }${state.hearts === 3 ? "heart" : ""}`;
+      // One thing, and only one.
+      expect(["points", "lights", "carrot", "milk", "heart"]).toContain(got);
+      if (got === "points") {
+        expect(SCORING.present).toContain(state.score);
+        expect(news.text).toBe(`A PRESENT! +${state.score}`);
+      }
+      if (got === "heart") expect(events).toContain("heart");
+      found.set(got, (found.get(got) ?? 0) + 1);
+    }
+    expect([...found.keys()].sort()).toEqual(["carrot", "heart", "lights", "milk", "points"]);
+
+    // With full hearts and full pockets there is nothing to give him but points.
+    const full = createRoundup({ seed: 3, cookie: "never", carrots: TUNING.carrotMax, milk: true, lights: 9 });
+    expect(full.pocket.lights).toBe(TUNING.lightsMax);
+    Object.assign(full.santa, { x: 80, y: 100 });
+    openPresent(full);
+    expect(SCORING.present).toContain(full.score);
+    expect(full.pocket).toEqual({ carrots: TUNING.carrotMax, milk: true, lights: TUNING.lightsMax });
+    // And a second present is no second achievement.
+    const before = full.toasts.length;
+    openPresent(full);
+    expect(full.feats).toEqual(["present"]);
+    expect(full.toasts.slice(before).some((toast) => toast.feat)).toBe(false);
+  });
+
+  it("swaps round whatever Santa has in hand: the bell, then a carrot, then the lights", () => {
+    const tools = (options: { carrots?: number; lights?: number }) => {
+      const state = createRoundup({ seed: 4, cookie: "never", ...options });
+      const seen = [state.tool];
+      for (let press = 0; press < 4; press++) {
+        stepRoundup(state, { x: 0, y: 0, bell: false, swap: true });
+        seen.push(state.tool);
+      }
+      return { seen, state };
+    };
+    expect(tools({}).seen).toEqual(["bell", "bell", "bell", "bell", "bell"]);
+    expect(tools({}).state.events).toEqual(["bell-wait"]);
+    expect(tools({ carrots: 1 }).seen).toEqual(["bell", "carrot", "bell", "carrot", "bell"]);
+    expect(tools({ lights: 1 }).seen).toEqual(["bell", "lights", "bell", "lights", "bell"]);
+    expect(tools({ carrots: 2, lights: 1 }).seen).toEqual(["bell", "carrot", "lights", "bell", "carrot"]);
+    expect(tools({ lights: 1 }).state.events).toEqual(["swap"]);
+  });
+
+  it("strings the lights on the bare tree from close by, for points and an achievement, and nowhere else", () => {
+    const state = createRoundup({ seed: 4, cookie: "never", lights: 2 });
+    const tree = state.level.props.find((prop) => prop.bare)!;
+    const dressed = state.level.props.find((prop) => prop.kind === "tree" && !prop.bare)!;
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: 100 + index * 14, y: 150, idle: 99 }));
+    stepRoundup(state, { x: 0, y: 0, bell: false, swap: true });
+    expect(state.tool).toBe("lights");
+
+    // By a tree that has its baubles already, or out in the open: nothing doing, and nothing spent.
+    for (const spot of [
+      { x: dressed.x, y: dressed.y + 10 },
+      { x: 80, y: 100 },
+    ]) {
+      Object.assign(state.santa, spot);
+      state.toasts = [];
+      expect(treeInReach(state)).toBeUndefined();
+      stepRoundup(state, { x: 0, y: 0, bell: true });
+      expect(state.events).toEqual(["bell-wait"]);
+      expect(state.toasts.map(({ text }) => text)).toEqual(["LIGHTS GO ON THE BARE TREE"]);
+      expect(state.pocket.lights).toBe(2);
+      // The bell did not ring instead.
+      expect(state.bells).toBe(0);
+    }
+
+    // Within a few steps of the bare one, it is dressed.
+    Object.assign(state.santa, { x: tree.x + 12, y: tree.y + 10 });
+    expect(treeInReach(state)).toBe(tree);
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(tree.lit).toBe(true);
+    expect(state.events).toEqual(expect.arrayContaining(["lights", "feat"]));
+    expect(state.score).toBe(SCORING.lights);
+    expect(state.feats).toEqual(["lights"]);
+    expect(state.toasts.map(({ text }) => text)).toContain(`LIGHTS ON! +${SCORING.lights}`);
+    expect(state.pocket.lights).toBe(1);
+    // He has another string, so it stays in his hand; but a tree is only dressed once.
+    expect(state.tool).toBe("lights");
+    expect(treeInReach(state)).toBeUndefined();
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.score).toBe(SCORING.lights);
+    expect(state.pocket.lights).toBe(1);
+
+    // The last string used puts the bell back in his hand.
+    const last = createRoundup({ seed: 4, cookie: "never", lights: 1 });
+    const bare = last.level.props.find((prop) => prop.bare)!;
+    Object.assign(last.santa, { x: bare.x, y: bare.y + 8 });
+    stepRoundup(last, { x: 0, y: 0, bell: false, swap: true });
+    stepRoundup(last, { x: 0, y: 0, bell: true });
+    expect(last.pocket.lights).toBe(0);
+    expect(last.tool).toBe("bell");
+  });
+
+  it("carries unused lights on to the next yard, which has a bare tree of its own", () => {
+    const state = createRoundup({ seed: 4, cookie: "never", lights: 1 });
+    const first = state.level.props.find((prop) => prop.bare)!;
+    first.lit = true;
+    standAtGates(state);
+    play(state, still, isOver, 3);
+    for (let step = 0; step < CARD_SECONDS * SECOND + 1; step++) stepRoundup(state);
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    expect(state.level.number).toBe(2);
+    expect(state.pocket.lights).toBe(1);
+    const next = state.level.props.filter((prop) => prop.bare);
+    expect(next).toHaveLength(1);
+    expect(next[0].lit).toBeUndefined();
+  });
+
+  it("draws the bare tree plainer than the others, lit once it has its lights, and the lights in the status strip", () => {
+    const screen = createScreen();
+    const picture = (state: Roundup) => {
+      state.toasts = [];
+      drawRoundup(screen, state);
+      return [...screen.pixels];
+    };
+    /** How much of a colour there is in a box of the picture. */
+    const count = (
+      pixels: number[],
+      shade: number,
+      box: { left: number; right: number; top: number; bottom: number },
+    ) => {
+      let found = 0;
+      for (let y = box.top; y < box.bottom; y++) {
+        for (let x = box.left; x < box.right; x++) if (pixels[y * SCREEN_WIDTH + x] === shade) found++;
+      }
+      return found;
+    };
+    const state = createRoundup({ seed: 4, cookie: "never" });
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: 100 + index * 14, y: 150 }));
+    Object.assign(state.santa, { x: 80, y: 60 });
+    state.camera = { x: 0, y: 30 };
+    const tree = state.level.props.find((prop) => prop.bare)!;
+    const around = (prop: { x: number; y: number }) => ({
+      left: prop.x - 9,
+      right: prop.x + 9,
+      top: prop.y - 30 - 22,
+      bottom: prop.y - 30 + 3,
+    });
+    // No star and no baubles on it.
+    const plain = picture(state);
+    expect(count(plain, GOLD, around(tree))).toBe(0);
+    expect(count(plain, RED, around(tree))).toBe(0);
+    const dressed = state.level.props.find((prop) => prop.kind === "tree" && !prop.bare && prop.y > 60)!;
+    expect(count(plain, GOLD, around(dressed)) + count(plain, RED, around(dressed))).toBeGreaterThan(0);
+
+    // Lit, it has a star, and bulbs that change as time goes by.
+    tree.lit = true;
+    const lit = picture(state);
+    expect(count(lit, GOLD, around(tree)) + count(lit, WHITE, around(tree))).toBeGreaterThan(
+      count(plain, GOLD, around(tree)) + count(plain, WHITE, around(tree)),
+    );
+    const frames = new Set<string>();
+    for (let frame = 0; frame < 60; frame++) {
+      state.tick += 4;
+      frames.add(picture(state).join(""));
+    }
+    expect(frames.size).toBeGreaterThan(3);
+
+    // The strip shows a string of lights once he has one, and boxes it when it is in his hand.
+    const strip = { left: 56, right: 65, top: VIEW_HEIGHT, bottom: SCREEN_HEIGHT };
+    const without = picture(state);
+    state.pocket.lights = 1;
+    const carried = picture(state);
+    expect(count(carried, GOLD, strip)).toBeGreaterThan(count(without, GOLD, strip));
+    state.tool = "lights";
+    const inHand = picture(state);
+    expect(inHand).not.toEqual(carried);
   });
 });
 

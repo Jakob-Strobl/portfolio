@@ -44,8 +44,11 @@ export const SANTA_MISSIONS: readonly SantaMission[] = [
       "Progress is kept on this device. Restarting a level is instant.",
     ],
     action: { label: "Bell", hint: "Ring the bell" },
-    second: { label: "Swap", hint: "Swap between the bell and a carrot" },
-    hands: { carrot: { label: "Carrot", hint: "Put a carrot down" } },
+    second: { label: "Swap", hint: "Swap between the bell, a carrot and the lights" },
+    hands: {
+      carrot: { label: "Carrot", hint: "Put a carrot down" },
+      lights: { label: "Lights", hint: "String the lights on a bare tree" },
+    },
   },
 ];
 
