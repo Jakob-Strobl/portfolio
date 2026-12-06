@@ -11,8 +11,14 @@ import {
   inYard,
   isBlocked,
   isClearLine,
+  type Ledge,
+  LEDGE_FACE,
+  ledgeAt,
+  type Level,
   makeLevel,
   MAX_HERD,
+  onLedge,
+  sameLevel,
   stallsOf,
   surfaceAt,
   VIEW_HEIGHT,
@@ -28,6 +34,7 @@ import {
   findSnack,
   knockSnowman,
   GATE_MOUTH,
+  LEAP_SECONDS,
   NO_INPUT,
   type Roundup,
   type RoundupEvent,
@@ -41,15 +48,20 @@ import {
   treeInReach,
   TUNING,
 } from "../../src/games/santa/reindeer-roundup/sim";
+import { probeInputs } from "../helpers/roundup-probe";
 import {
+  BROWN,
   createScreen,
   GOLD,
+  ICE,
+  INK,
   PEACH,
   RED,
   SCREEN_HEIGHT,
   SCREEN_PALETTE,
   SCREEN_WIDTH,
   textWidth,
+  UMBER,
   WHITE,
 } from "../../src/games/santa/screen";
 
@@ -311,7 +323,7 @@ describe("Reindeer Roundup levels", () => {
       for (let seed = 1; seed <= 6; seed++) {
         // Hearts to spare: this is about the yards, not about a deer running him down on the way.
         const state = createRoundup({ seed, cookie: "never", hearts: 99 });
-        // Through the rocks of the fourth yard, the stream of the fifth and the wind of the sixth, and two more.
+        // Up and down the ledges of the second yard, over the stream of the fourth, through the wind of the sixth.
         play(
           state,
           (run) => herd(run, { bell: true, onward: true }),
@@ -380,7 +392,7 @@ describe("Reindeer Roundup levels", () => {
   it("scrolls the screen about a yard after Santa, both ways, and back up to the stable once it is full", () => {
     const state = createRoundup({ seed: 3, level: 3, cookie: "never" });
     // Nothing in the way of a straight walk.
-    Object.assign(state.level, { rocks: [], patches: [], props: [] });
+    Object.assign(state.level, { ledges: [], patches: [], props: [] });
     const middle = state.level.width / 2 - VIEW_WIDTH / 2;
     expect(state.camera).toEqual({ x: middle, y: 0 });
     for (let step = 0; step < 6 * SECOND; step++) stepRoundup(state, { x: 0, y: 1, bell: false });
@@ -1040,7 +1052,7 @@ describe("Reindeer Roundup ground and weather", () => {
 
   it("blows each gust from another quarter, so nothing piles up against one fence", () => {
     const state = createRoundup({ seed: 4, cookie: "never", level: 6 });
-    Object.assign(state.level, { patches: [], props: [], water: [], bridges: [], rocks: [] });
+    Object.assign(state.level, { patches: [], props: [], water: [], bridges: [], ledges: [] });
     // One deer, dozing in a corner out of his way, so there is a level to play.
     state.deer.length = 1;
     Object.assign(state.deer[0], { x: 20, y: 60, idle: 9999, wanderX: 0, wanderY: 0 });
@@ -1108,41 +1120,125 @@ describe("Reindeer Roundup ground and weather", () => {
   });
 });
 
-/** A level-one run with a ledge of rock or a stream laid across the yard, and the herd out of the way below it. */
-function withWall(kind: "rock" | "stream", seed = 4) {
+/** A ledge across the middle of the first yard: sixty wide, with its rock face below it. */
+const LEDGE = { left: 50, right: 110, top: 92, bottom: 106 };
+
+/** A level-one run with a ledge or a stream laid across the yard, and the herd out of the way below it. */
+function withWall(kind: "ledge" | "ramp" | "stream", seed = 4) {
   const state = createRoundup({ seed, cookie: "never" });
   const { level } = state;
-  if (kind === "rock") level.rocks = [{ left: 50, right: 110, top: 96, bottom: 104 }];
-  else {
+  if (kind === "stream") {
     level.water = [{ left: 0, right: 110, top: 96, bottom: 105 }];
     level.bridges = [{ left: 60, right: 76, top: 93, bottom: 108 }];
+  } else {
+    // With `ramp`, steps up the middle of its face.
+    const ramps: Ledge["ramps"] =
+      kind === "ramp" ? [{ side: "south", left: 73, right: 87, top: LEDGE.bottom - 2, bottom: LEDGE.bottom + 8 }] : [];
+    level.ledges = [{ parts: [{ ...LEDGE }], ramps }];
   }
   level.props = [];
+  level.patches = [];
   state.deer.forEach((deer, index) =>
     Object.assign(deer, { x: 14 + index * 14, y: 146, idle: 99, wanderX: 0, wanderY: 0 }),
   );
   return state;
 }
 
-describe("Reindeer Roundup rocks and streams", () => {
+/** Everywhere Santa could walk to from where he starts: by the ground, and up any ramp. */
+function santaReach(level: Level) {
+  const key = (x: number, y: number) => `${x},${y}`;
+  const from = { x: Math.round(level.santa.x / 2) * 2, y: Math.round(level.santa.y / 2) * 2 };
+  const seen = new Set([key(from.x, from.y)]);
+  const queue = [from];
+  for (let head = 0; head < queue.length; head++) {
+    const at = queue[head];
+    for (const [dx, dy] of [
+      [2, 0],
+      [-2, 0],
+      [0, 2],
+      [0, -2],
+    ]) {
+      const next = { x: at.x + dx, y: at.y + dy };
+      if (seen.has(key(next.x, next.y)) || !inYard(level, next.x, next.y)) continue;
+      if (!sameLevel(level, at.x, at.y, next.x, next.y)) continue;
+      seen.add(key(next.x, next.y));
+      queue.push(next);
+    }
+  }
+  return (spot: { x: number; y: number }) => seen.has(key(Math.round(spot.x / 2) * 2, Math.round(spot.y / 2) * 2));
+}
+
+describe("Reindeer Roundup ledges and streams", () => {
   it(
-    "lays rock from the second yard and a stream with a bridge in the fourth, and leaves a way to a gate",
+    "raises ledges from the second yard and lays a stream with a bridge in the fourth, and leaves a way to a gate",
     () => {
       const shapes = new Set<string>();
+      const ways = new Set<string>();
       for (let seed = 1; seed <= 30; seed++) {
-        expect(makeLevel(seed, 1)).toMatchObject({ rocks: [], water: [] });
+        expect(makeLevel(seed, 1)).toMatchObject({ ledges: [], water: [] });
         for (const number of [2, 3, 5]) {
           const level = makeLevel(seed, number);
-          expect(level.rocks.length, `seed ${seed} level ${number}`).toBeGreaterThanOrEqual(1);
+          const where = `seed ${seed} level ${number}`;
+          expect(level.ledges.length, where).toBeGreaterThanOrEqual(1);
           expect(level.water).toHaveLength(0);
-          // Ledges lie across the yard, spines run down it.
-          for (const rock of level.rocks) {
-            shapes.add(rock.bottom - rock.top > rock.right - rock.left ? "spine" : "ledge");
+          const reach = seed <= 10 ? santaReach(level) : undefined;
+          for (const ledge of level.ledges) {
+            // One box of raised ground, or a few run together, with or without a way up.
+            shapes.add(`${ledge.parts.length} ${ledge.ramps.length > 0 ? "ramped" : "bare"}`);
+            for (const ramp of ledge.ramps) ways.add(ramp.side);
+            const [main] = ledge.parts;
+            const middle = { x: (main.left + main.right) / 2, y: (main.top + main.bottom) / 2 };
+            expect(ledgeAt(level, middle.x, middle.y), where).toBe(ledge);
+            // Every box of it touches the big one, so it is one piece of ground.
+            for (const part of ledge.parts.slice(1)) {
+              expect(part.left <= main.right && part.right >= main.left, where).toBe(true);
+              expect(part.top <= main.bottom && part.bottom >= main.top, where).toBe(true);
+            }
+            // Nobody stands on its rock face, nor hard up against its sides or its back.
+            for (const part of ledge.parts) {
+              for (const x of [part.left + 2, part.right - 2]) {
+                const below = { x, y: part.bottom + LEDGE_FACE / 2 };
+                if (!onLedge(level, below.x, below.y) && ledge.ramps.every((ramp) => x < ramp.left || x > ramp.right))
+                  expect(isBlocked(level, below.x, below.y), where).toBe(true);
+              }
+            }
+            // Santa can walk up onto one with a ramp, and not onto one without.
+            if (reach != null) expect(reach(middle), where).toBe(ledge.ramps.length > 0);
+            if (ledge.ramps.length > 0) continue;
+            // A ledge with no way up is small: from anywhere on it, the bell carries to ground beside it.
+            for (const part of ledge.parts) {
+              for (let y = part.top; y <= part.bottom; y += 4) {
+                for (let x = part.left; x <= part.right; x += 4) {
+                  let near = Infinity;
+                  for (let turn = 0; turn < 16 && near > 8; turn++) {
+                    for (let far = 8; far < near; far += 2) {
+                      const spot = {
+                        x: x + Math.cos((turn * Math.PI) / 8) * far,
+                        y: y + Math.sin((turn * Math.PI) / 8) * far,
+                      };
+                      if (inYard(level, spot.x, spot.y) && !onLedge(level, spot.x, spot.y)) near = far;
+                    }
+                  }
+                  expect(near, `${where} at ${x},${y}`).toBeLessThan(TUNING.bellRadius - 8);
+                }
+              }
+            }
           }
+          // The first ledge in a yard always has a ramp, and no more than half the herd is up on ledges.
+          expect(level.ledges[0].ramps.length, where).toBeGreaterThanOrEqual(1);
+          const perched = level.starts.filter((spot) => onLedge(level, spot.x, spot.y));
+          expect(perched.length, where).toBeLessThanOrEqual(level.starts.length / 2);
+          // The second yard is where a run meets them: the ramp is in the face, and one deer is up there.
+          if (number === 2) {
+            expect(level.ledges[0].ramps[0].side, where).toBe("south");
+            expect(perched, where).toHaveLength(1);
+          }
+          // Nothing else stands on one: the trees and the snowman are on the ground, and so is Santa.
+          for (const spot of [...level.props, level.santa]) expect(onLedge(level, spot.x, spot.y), where).toBe(false);
         }
         for (const number of [4, 6]) {
           const level = makeLevel(seed, number);
-          expect(level.rocks).toHaveLength(0);
+          expect(level.ledges).toHaveLength(0);
           expect(level.water.length).toBeGreaterThanOrEqual(1);
           expect(level.bridges.length).toBeGreaterThanOrEqual(1);
         }
@@ -1188,7 +1284,9 @@ describe("Reindeer Roundup rocks and streams", () => {
           }
         }
       }
-      expect([...shapes].sort()).toEqual(["ledge", "spine"]);
+      // No two alike: one box, two or three, with a ramp or without, and the ramp in the face or at either side.
+      expect([...shapes].sort()).toEqual(["1 bare", "1 ramped", "2 bare", "2 ramped", "3 bare", "3 ramped"]);
+      expect([...ways].sort()).toEqual(["east", "south", "west"]);
     },
     LONG,
   );
@@ -1237,17 +1335,143 @@ describe("Reindeer Roundup rocks and streams", () => {
     expect([...shapes.keys()].sort()).toEqual(["bend", "bow", "pond", "slant", "straight"]);
   });
 
-  it("stops Santa at a rock face, and lets him walk round the end of it", () => {
-    const state = withWall("rock");
-    Object.assign(state.santa, { x: 80, y: 80 });
-    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state, { x: 0, y: 1, bell: false });
-    expect(state.santa.y).toBeLessThan(96);
-    expect(state.santa.y).toBeGreaterThan(90);
+  it("stops Santa at a ledge on every side of it, and lets him walk round the end of it", () => {
+    const state = withWall("ledge");
+    const walk = (from: { x: number; y: number }, x: number, y: number, seconds = 2) => {
+      Object.assign(state.santa, from, { vx: 0, vy: 0 });
+      for (let step = 0; step < seconds * SECOND; step++) stepRoundup(state, { x, y, bell: false });
+      expect(onLedge(state.level, state.santa.x, state.santa.y)).toBe(false);
+      return state.santa;
+    };
+    // From behind it, from below its face, and from either side: he is brought up short each time.
+    expect(walk({ x: 80, y: 70 }, 0, 1).y).toBeLessThan(LEDGE.top);
+    expect(walk({ x: 80, y: 130 }, 0, -1).y).toBeGreaterThan(LEDGE.bottom + LEDGE_FACE);
+    expect(walk({ x: 30, y: 100 }, 1, 0).x).toBeLessThan(LEDGE.left);
+    expect(walk({ x: 130, y: 100 }, -1, 0).x).toBeGreaterThan(LEDGE.right);
 
-    // Along it to the end, and down past it.
-    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state, { x: 1, y: 1, bell: false });
-    expect(state.santa.x).toBeGreaterThan(112);
-    expect(state.santa.y).toBeGreaterThan(106);
+    // Along the back of it to the end, and down past it.
+    walk({ x: 80, y: 70 }, 0, 1);
+    for (let step = 0; step < 3 * SECOND; step++) stepRoundup(state, { x: 1, y: 1, bell: false });
+    expect(state.santa.x).toBeGreaterThan(LEDGE.right + 2);
+    expect(state.santa.y).toBeGreaterThan(LEDGE.bottom + LEDGE_FACE);
+  });
+
+  it("lets Santa up a ledge by its ramp, and down again the same way, and no other", () => {
+    const state = withWall("ramp");
+    // Straight up the steps in the middle of its face.
+    Object.assign(state.santa, { x: 80, y: 130 });
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state, { x: 0, y: -1, bell: false });
+    expect(onLedge(state.level, state.santa.x, state.santa.y)).toBe(true);
+    // Up there he can walk about, and every edge stops him: he does not jump.
+    for (const [x, y] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0.6, 1],
+    ]) {
+      for (let step = 0; step < 3 * SECOND; step++) stepRoundup(state, { x, y, bell: false });
+      expect(onLedge(state.level, state.santa.x, state.santa.y)).toBe(true);
+    }
+    // Back to the top of the steps, and down them.
+    for (let step = 0; step < 3 * SECOND; step++)
+      stepRoundup(state, { ...toward(state.santa, { x: 80, y: 104 }), bell: false });
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state, { x: 0, y: 1, bell: false });
+    expect(onLedge(state.level, state.santa.x, state.santa.y)).toBe(false);
+    expect(state.santa.y).toBeGreaterThan(LEDGE.bottom + LEDGE_FACE);
+  });
+
+  it("has a deer leap off a ledge when Santa walks it to the edge, and land past the foot of it", () => {
+    for (const [from, pad, landed] of [
+      // Walked at the face from behind, at the back from the front, and at each side from the other.
+      [{ x: 80, y: 94 }, { x: 0, y: 1 }, (deer: { x: number; y: number }) => deer.y > LEDGE.bottom + LEDGE_FACE],
+      [{ x: 80, y: 104 }, { x: 0, y: -1 }, (deer: { x: number; y: number }) => deer.y < LEDGE.top],
+      [{ x: 58, y: 99 }, { x: 1, y: 0 }, (deer: { x: number; y: number }) => deer.x > LEDGE.right],
+      [{ x: 102, y: 99 }, { x: -1, y: 0 }, (deer: { x: number; y: number }) => deer.x < LEDGE.left],
+    ] as const) {
+      const state = withWall("ledge");
+      const [deer] = state.deer;
+      Object.assign(deer, { x: 80, y: 99 });
+      Object.assign(state.santa, from);
+      const events = play(
+        state,
+        () => ({ ...pad, bell: false }),
+        () => deer.leap == null && !onLedge(state.level, deer.x, deer.y),
+        4,
+      );
+      // Up, over, and down: it is in the air for a moment, and comes down on ground it can stand on.
+      expect(names(events)).toEqual(expect.arrayContaining(["leap", "alight"]));
+      const up = events.find(({ event }) => event === "leap")!.step;
+      const down = events.find(({ event }) => event === "alight")!.step;
+      expect((down - up) / SECOND).toBeCloseTo(LEAP_SECONDS, 1);
+      expect(landed(deer)).toBe(true);
+      expect(inYard(state.level, deer.x, deer.y)).toBe(true);
+      // Santa is still up there: he has no way down but a ramp, and this ledge has none.
+      expect(onLedge(state.level, state.santa.x, state.santa.y)).toBe(true);
+    }
+  });
+
+  it("keeps a deer that is only grazing up on its ledge, and one on the ground off it", () => {
+    const state = withWall("ledge");
+    const [up, down] = state.deer;
+    Object.assign(up, { x: 80, y: 99, kind: "plain", idle: 0 });
+    Object.assign(down, { x: 80, y: 122, kind: "plain", idle: 0 });
+    Object.assign(state.santa, { x: 150, y: 50 });
+    for (let step = 0; step < 60 * SECOND; step++) {
+      stepRoundup(state);
+      expect(onLedge(state.level, up.x, up.y)).toBe(true);
+      expect(onLedge(state.level, down.x, down.y)).toBe(false);
+    }
+    expect(up.leap).toBeUndefined();
+  });
+
+  it("brings a deer down off a ledge with no ramp when the bell is rung from the ground beside it", () => {
+    const state = withWall("ledge");
+    const [deer] = state.deer;
+    Object.assign(deer, { x: 80, y: 99, kind: "plain" });
+    // Santa below the face: too far off to press it, near enough for the bell.
+    Object.assign(state.santa, { x: 80, y: 99 + TUNING.fearRadius + 4 });
+    for (let step = 0; step < 3 * SECOND; step++) stepRoundup(state);
+    expect(onLedge(state.level, deer.x, deer.y)).toBe(true);
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    const events = play(state, still, () => deer.leap == null && !onLedge(state.level, deer.x, deer.y), 3);
+    expect(names(events)).toContain("leap");
+    // Away from him: off the back of it, and over his head is not the way it went.
+    expect(deer.y).toBeLessThan(LEDGE.top);
+    expect(state.hearts).toBe(TUNING.hearts);
+  });
+
+  it("says to ring the bell when Santa walks into a ledge that has a deer on it and no way up", () => {
+    const state = withWall("ledge");
+    Object.assign(state.deer[0], { x: 80, y: 99 });
+    Object.assign(state.santa, { x: 80, y: 126 });
+    state.toasts = [];
+    for (let step = 0; step < SECOND; step++) stepRoundup(state, { x: 0, y: -1, bell: false });
+    expect(state.toasts.map((toast) => toast.text)).toEqual(["NO WAY UP? RING THE BELL"]);
+    expect(textWidth("NO WAY UP? RING THE BELL")).toBeLessThan(SCREEN_WIDTH - 8);
+    // Not where there is a ramp to take.
+    const ramped = withWall("ramp");
+    Object.assign(ramped.deer[0], { x: 60, y: 99 });
+    Object.assign(ramped.santa, { x: 60, y: 126 });
+    ramped.toasts = [];
+    for (let step = 0; step < SECOND; step++) stepRoundup(ramped, { x: 0, y: -1, bell: false });
+    expect(ramped.toasts).toEqual([]);
+  });
+
+  it("brings a deer down off a ledge for a carrot on the ground, and keeps one on the ground from a carrot up there", () => {
+    const state = withWall("ledge");
+    const [up, down] = state.deer;
+    Object.assign(up, { x: 80, y: 102, kind: "plain" });
+    Object.assign(state.santa, { x: 150, y: 150 });
+    state.baits.push({ x: 80, y: 124, left: 30 });
+    play(state, still, () => up.eating, 6);
+    expect(up.eating).toBe(true);
+    expect(onLedge(state.level, up.x, up.y)).toBe(false);
+
+    state.baits = [{ x: 80, y: 99, left: 30 }];
+    Object.assign(down, { x: 80, y: 126, kind: "plain" });
+    for (let step = 0; step < 4 * SECOND; step++) stepRoundup(state);
+    expect(onLedge(state.level, down.x, down.y)).toBe(false);
+    expect(onLedge(state.level, up.x, up.y)).toBe(false);
   });
 
   it("stops Santa at the stream's bank, and carries him over by the bridge", () => {
@@ -1266,15 +1490,16 @@ describe("Reindeer Roundup rocks and streams", () => {
     expect(cross.santa.x).toBeLessThanOrEqual(74);
   });
 
-  it("turns a walked deer aside at a rock, and bounces a dashing one off it", () => {
-    const state = withWall("rock");
+  it("turns a walked deer aside at the foot of a ledge, and bounces a dashing one off it", () => {
+    const state = withWall("ledge");
     const [deer] = state.deer;
-    Object.assign(deer, { x: 80, y: 84 });
-    // Santa walks it down the yard at the rock.
+    Object.assign(deer, { x: 80, y: 80 });
+    // Santa walks it down the yard at the back of the ledge: it does not get up onto it.
     for (let step = 0; step < 3 * SECOND; step++) {
       Object.assign(state.santa, { x: deer.x, y: Math.max(44, deer.y - 16) });
       stepRoundup(state);
       expect(isBlocked(state.level, deer.x, deer.y)).toBe(false);
+      expect(onLedge(state.level, deer.x, deer.y)).toBe(false);
     }
 
     Object.assign(deer, { x: 80, y: 80, hurry: 0, stuck: 0 });
@@ -1284,12 +1509,61 @@ describe("Reindeer Roundup rocks and streams", () => {
     for (let step = 0; step < SECOND; step++) {
       stepRoundup(state);
       expect(isBlocked(state.level, deer.x, deer.y)).toBe(false);
+      expect(onLedge(state.level, deer.x, deer.y)).toBe(false);
       turned ||= deer.hurry > 0 && deer.hurryY < 0;
     }
     expect(turned).toBe(true);
   });
 
-  it("never throws a cookie, a carrot or a glass of milk into the water or onto a rock", () => {
+  it(
+    "holds to its ledges however the pad is thrown about: nobody up one without a ramp, nobody stood in its face",
+    () => {
+      for (let seed = 1; seed <= 6; seed++) {
+        for (const number of [2, 3, 5, 9]) {
+          const state = createRoundup({ seed, level: number, hearts: 99 });
+          if (state.level.ledges.length === 0) continue;
+          const input = probeInputs(seed * 31 + number);
+          const where = `seed ${seed} level ${number}`;
+          const above = state.deer.map((deer) => ledgeAt(state.level, deer.x, deer.y));
+          for (let step = 0; step < 60 * SECOND && state.mode === "play"; step++) {
+            stepRoundup(state, input());
+            const { santa, level } = state;
+            // Santa: never against a ledge's foot, and only ever up one that has a ramp.
+            expect(isBlocked(level, santa.x, santa.y), where).toBe(false);
+            expect(ledgeAt(level, santa.x, santa.y)?.ramps.length ?? 1, where).toBeGreaterThan(0);
+            state.deer.forEach((deer, index) => {
+              const now = ledgeAt(level, deer.x, deer.y);
+              if (deer.mode !== "free") {
+                above[index] = undefined;
+                return;
+              }
+              if (deer.leap != null) {
+                // In the air it had come off a ledge, and is not climbing one.
+                expect(above[index], where).toBeDefined();
+                return;
+              }
+              expect(isBlocked(level, deer.x, deer.y), where).toBe(false);
+              // On the ground a moment ago and up a ledge now: only by its ramp.
+              if (above[index] == null && now != null) {
+                const byRamp = now.ramps.some(
+                  (ramp) =>
+                    deer.x > ramp.left - 3 &&
+                    deer.x < ramp.right + 3 &&
+                    deer.y > ramp.top - 3 &&
+                    deer.y < ramp.bottom + 3,
+                );
+                expect(byRamp, `${where} deer at ${deer.x.toFixed(1)},${deer.y.toFixed(1)}`).toBe(true);
+              }
+              above[index] = now;
+            });
+          }
+        }
+      }
+    },
+    LONG,
+  );
+
+  it("never throws a cookie, a carrot or a glass of milk into the water or up onto a ledge", () => {
     for (let seed = 1; seed <= 12; seed++) {
       const state = createRoundup({ seed, cookie: "never", level: 7 + (seed % 6) });
       Object.assign(state.santa, { x: 20, y: 50 });
@@ -1299,6 +1573,7 @@ describe("Reindeer Roundup rocks and streams", () => {
         play(state, still, (run) => [...run.cookies, ...run.pickups].every(({ phase }) => phase === "rest"), 5);
         for (const thing of [...state.cookies, ...state.pickups]) {
           expect(inYard(state.level, thing.x, thing.y), `seed ${seed}`).toBe(true);
+          expect(onLedge(state.level, thing.x, thing.y), `seed ${seed}`).toBe(false);
         }
         state.cookies = [];
         state.pickups = [];
@@ -1316,14 +1591,19 @@ describe("Reindeer Roundup rocks and streams", () => {
     expect(state.eaten).toBe(0);
   });
 
-  it("finds the autopilot a way to the gate round a rock and over a bridge", () => {
-    const rock = withWall("rock");
-    const below = { x: 80, y: 120 };
-    const first = wayToGate(rock.level, below)!;
+  it("finds the autopilot a way to the gate round a ledge, off the top of one, and over a bridge", () => {
+    const ledge = withWall("ledge");
+    const below = { x: 80, y: 124 };
+    const first = wayToGate(ledge.level, below)!;
     // Not straight up through it: out toward one end.
-    expect(isClearLine(rock.level, below, first)).toBe(true);
+    expect(isClearLine(ledge.level, below, first)).toBe(true);
     expect(Math.abs(first.x - 80)).toBeGreaterThan(20);
-    expect(wayLength(rock.level, below)).toBeGreaterThan(gapTo(below, GATE_MOUTH));
+    expect(wayLength(ledge.level, below)).toBeGreaterThan(gapTo(below, GATE_MOUTH) + 20);
+    // A straight line over the top of it is no way at all, though every spot along it can be stood on or near.
+    expect(isClearLine(ledge.level, { x: 80, y: 80 }, { x: 80, y: 100 })).toBe(false);
+    // From up on it a deer has a short way: off the back, and straight on to the gate.
+    const top = { x: 80, y: 99 };
+    expect(wayLength(ledge.level, top)).toBeLessThan(wayLength(ledge.level, below) - 20);
 
     const stream = withWall("stream");
     // From below the stream near its head, the bridge is the short way; the end of the stream is the long one.
@@ -2048,7 +2328,7 @@ describe("Reindeer Roundup stables", () => {
   const twoStables = () => {
     const state = createRoundup({ seed: 2, level: 5, stables: 2, cookie: "never" });
     // Open ground, so that everyone stays where they are put.
-    Object.assign(state.level, { rocks: [], patches: [], props: [] });
+    Object.assign(state.level, { ledges: [], patches: [], props: [] });
     Object.assign(state.santa, { x: 160, y: state.level.yard.bottom });
     state.deer.forEach((deer, index) => Object.assign(deer, { x: 130 + index * 14, y: 110, idle: 99 }));
     return state;
@@ -2113,7 +2393,7 @@ describe("Reindeer Roundup stables", () => {
 
   it("sends a deer turned away at a full stable to another, when there are three", () => {
     const state = createRoundup({ seed: 2, level: 9, stables: 3, cookie: "never" });
-    Object.assign(state.level, { rocks: [], patches: [], props: [], water: [], bridges: [] });
+    Object.assign(state.level, { ledges: [], patches: [], props: [], water: [], bridges: [] });
     Object.assign(state.santa, { x: 200, y: state.level.yard.bottom });
     state.deer.forEach((deer, index) => Object.assign(deer, { x: 150 + index * 14, y: 120, idle: 99 }));
     const [first, left, right] = state.level.pens;
@@ -2205,7 +2485,7 @@ describe("Reindeer Roundup stables", () => {
   it("may still lose a full stable to a belch, and opens its gate again when it does", () => {
     // Rigged, the belch empties every stable every time.
     const state = createRoundup({ seed: 2, level: 5, stables: 2, cookie: "always", hearts: 3 });
-    Object.assign(state.level, { rocks: [], patches: [], props: [] });
+    Object.assign(state.level, { ledges: [], patches: [], props: [] });
     const [first] = state.level.pens;
     Object.assign(state.santa, { x: 160, y: 150 });
     state.deer.forEach((deer, index) => Object.assign(deer, { x: 60 + index * 14, y: 200, idle: 99 }));
@@ -2261,6 +2541,39 @@ describe("Reindeer Roundup stables", () => {
 });
 
 describe("Reindeer Roundup picture", () => {
+  it("draws a ledge as raised ground over a rock face, with steps at its ramp, and lifts a deer leaping off one", () => {
+    const state = withWall("ramp");
+    const screen = createScreen();
+    state.camera = { x: 0, y: 0 };
+    drawRoundup(screen, state);
+    const at = (x: number, y: number) => screen.pixels[y * SCREEN_WIDTH + x];
+    // Fresh snow on top, whiter than the yard; rock down its face and round its sides; packed snow on the steps.
+    expect(at(64, 99)).toBe(WHITE);
+    expect(at(64, 80)).not.toBe(WHITE);
+    for (const x of [56, 60, 64, 100]) expect([UMBER, BROWN, INK]).toContain(at(x, LEDGE.bottom + 4));
+    for (const x of [77, 80, 83]) expect([WHITE, ICE]).toContain(at(x, LEDGE.bottom + 4));
+    expect(at(LEDGE.left - 1, 99)).toBe(UMBER);
+    expect(at(LEDGE.right + 1, 99)).toBe(UMBER);
+    // The same picture every frame: it is part of the ground.
+    const first = [...screen.pixels];
+    drawRoundup(screen, state);
+    expect([...screen.pixels]).toEqual(first);
+
+    // A deer in the middle of its leap is drawn a hand higher than one standing on the same spot.
+    const [deer] = state.deer;
+    Object.assign(deer, { x: 30, y: 126, facing: "down", moving: false });
+    const head = () => {
+      drawRoundup(screen, state);
+      for (let y = 90; y < 126; y++) {
+        for (let x = 22; x < 38; x++) if ([UMBER, BROWN].includes(at(x, y))) return y;
+      }
+      return -1;
+    };
+    const standing = head();
+    deer.leap = { fromX: 30, fromY: 120, toX: 30, toY: 132, t: LEAP_SECONDS / 2 };
+    expect(head()).toBe(standing - 8);
+  });
+
   it("points at loose deer and open gates the screen has scrolled away from, whichever way they are", () => {
     const state = createRoundup({ seed: 2, level: 9, stables: 3, cookie: "never" });
     const [first, left, right] = state.level.pens;

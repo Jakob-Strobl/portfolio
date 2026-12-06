@@ -13,8 +13,13 @@
  *
  * Every yard after the first is wider than the screen, and all are longer; the screen follows Santa about. They have
  * drifts of deep snow, which slow everyone down; ice, which nobody can turn or stop on; a wind that gusts across and
- * pushes whatever is not nailed down, cookies included; and rock and streams, which have to be gone round, or over by
- * a bridge.
+ * pushes whatever is not nailed down, cookies included; and streams, which have to be gone round, or over by a
+ * bridge.
+ *
+ * And they have ledges: raised ground with a rock face. A reindeer up on one leaps off wherever it is going, if it
+ * is going anywhere in earnest: away from Santa or the bell, or after a carrot. Nothing gets up onto one except by a
+ * ramp, and Santa gets neither up nor down any other way. A ledge with no ramp is small enough for the bell to carry
+ * across it from the ground.
  *
  * Every yard of the game has one stable, which holds the herd. A yard made with two or three has none that holds it
  * all: once one is full its gate shuts, and the rest of the herd has to be walked to another. A full stable is as
@@ -32,8 +37,12 @@ import {
   gateMouth,
   inYard,
   isClearLine,
+  LEDGE_FACE,
+  ledgeAt,
   type Level,
   makeLevel,
+  onLedge,
+  sameLevel,
   type Pen,
   penAt,
   type Point,
@@ -222,6 +231,8 @@ export type RoundupEvent =
   | "hat-off"
   | "cookie"
   | "land"
+  | "leap"
+  | "alight"
   | "spot"
   | "catch"
   | "munch"
@@ -265,6 +276,8 @@ export type Deer = Point & {
   scored: boolean;
   /** It has its nose in a carrot. */
   eating: boolean;
+  /** Off a ledge and in the air: where it took off and where it comes down, and how many seconds into the leap. */
+  leap?: { fromX: number; fromY: number; toX: number; toY: number; t: number };
 };
 
 export type Santa = Point & {
@@ -542,7 +555,7 @@ function enterLevel(state: Roundup, number: number) {
     ["three", level.pens.length > 2, `THREE STABLES! EACH HOLDS ${level.pens[0].room}`],
     ["wind", level.wind !== 0, "WIND! IT GUSTS ACROSS THE YARD"],
     ["stream", level.water.length > 0, "A STREAM! OVER THE BRIDGE, OR ROUND"],
-    ["rocks", level.rocks.length > 0, "ROCKS! THE HERD GOES ROUND"],
+    ["ledges", level.ledges.length > 0, "A LEDGE! TAKE THE RAMP UP IT"],
     ["ice", level.patches.some(({ kind }) => kind === "ice"), "ICE! NOBODY STOPS ON IT"],
     ["drift", level.patches.some(({ kind }) => kind === "drift"), "DEEP SNOW IS SLOW GOING"],
   ];
@@ -785,11 +798,22 @@ function stepSanta(state: Roundup, input: RoundupInput) {
     santa,
     (santa.vx + gust * state.wind.x) * STEP_SECONDS,
     (santa.vy + gust * state.wind.y) * STEP_SECONDS,
-    inYard,
+    // Wherever he may stand, and not up or down a ledge to get there.
+    (level, x, y) => inYard(level, x, y) && sameLevel(level, santa.x, santa.y, x, y),
   );
   // A fence stops a slide.
   if (blocked.x) santa.vx = 0;
   if (blocked.y) santa.vy = 0;
+  if ((blocked.x || blocked.y) && state.level.ledges.length > 0 && !state.hinted.includes("perch")) {
+    // Brought up short by a ledge with a deer on it and no ramp: the bell reaches where he cannot.
+    const perched = state.deer.some(
+      (deer) =>
+        deer.mode === "free" &&
+        distance(deer, santa) < TUNING.bellRadius + 12 &&
+        ledgeAt(state.level, deer.x, deer.y)?.ramps.length === 0,
+    );
+    if (perched) hint(state, "perch", "NO WAY UP? RING THE BELL");
+  }
   if (santa.moving) {
     santa.stride += distance(before, santa);
     face(santa, x, y);
@@ -855,8 +879,11 @@ function stepWind(state: Roundup) {
     const gust = gustOn(state, loose, TUNING.gustCookie) * STEP_SECONDS;
     const x = clamp(loose.x + gust * wind.x, yard.left + 5, yard.right - 5);
     const y = clamp(loose.y + gust * wind.y, yard.top + 5, yard.bottom - 3);
-    // A rock or a stream's bank stops it.
-    if (inYard(state.level, x + wind.x * 4, y + wind.y * 4)) Object.assign(loose, { x, y });
+    // A ledge or a stream's bank stops it.
+    const ahead = { x: x + wind.x * 4, y: y + wind.y * 4 };
+    if (inYard(state.level, ahead.x, ahead.y) && sameLevel(state.level, loose.x, loose.y, ahead.x, ahead.y)) {
+      Object.assign(loose, { x, y });
+    }
   }
 }
 
@@ -1125,7 +1152,51 @@ export function knockSnowman(state: Roundup) {
   );
 }
 
+/** How long a leap off a ledge takes, and how far past the edge a deer will look for somewhere to come down. */
+export const LEAP_SECONDS = 0.3;
+const LEAP_REACH = LEDGE_FACE + 12;
+
+/**
+ * Where a deer on a ledge comes down if it leaps off it that way: a step past the ledge's foot, on the first ground
+ * it comes to. None if there is water or a fence there, or another arm of the same ledge.
+ */
+function leapFrom(level: Level, from: Point, dx: number, dy: number): Point | undefined {
+  const size = Math.sqrt(dx * dx + dy * dy);
+  if (size === 0) return undefined;
+  let off = false;
+  for (let reach = 1; reach <= LEAP_REACH; reach++) {
+    const x = from.x + (dx / size) * reach;
+    const y = from.y + (dy / size) * reach;
+    if (onLedge(level, x, y)) {
+      if (off) return undefined;
+      continue;
+    }
+    off = true;
+    if (!inYard(level, x, y)) continue;
+    const on = { x: x + (dx / size) * 3, y: y + (dy / size) * 3 };
+    return inYard(level, on.x, on.y) && !onLedge(level, on.x, on.y) ? on : { x, y };
+  }
+  return undefined;
+}
+
 function stepFreeDeer(state: Roundup, deer: Deer) {
+  if (deer.leap != null) {
+    // In the air, and nothing turns it until it comes down. A dash it was in the middle of waits for it.
+    const { leap } = deer;
+    leap.t += STEP_SECONDS;
+    const part = Math.min(1, leap.t / LEAP_SECONDS);
+    const before = { x: deer.x, y: deer.y };
+    deer.x = leap.fromX + (leap.toX - leap.fromX) * part;
+    deer.y = leap.fromY + (leap.toY - leap.fromY) * part;
+    deer.moving = true;
+    face(deer, deer.x - before.x, deer.y - before.y);
+    if (part >= 1) {
+      deer.leap = undefined;
+      state.puffs.push({ x: deer.x - 4, y: deer.y, age: 0.35 }, { x: deer.x + 4, y: deer.y - 1, age: 0.3 });
+      state.events.push("alight");
+    }
+    return;
+  }
   if (deer.dazed > 0) {
     // Seeing stars: it stands where it stopped.
     deer.dazed -= STEP_SECONDS;
@@ -1137,6 +1208,8 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
   let wantX = 0;
   let wantY = 0;
   let pressed = false;
+  /** Going somewhere in earnest: from Santa or the bell, or after something. A deer that is will leap off a ledge. */
+  let keen = true;
   const { traits } = deerKind(deer.kind);
   const bait = deer.hurry > 0 ? undefined : findBait(state, deer);
   const treat = deer.hurry > 0 || !traits.sweetTooth ? undefined : findTreat(state, deer);
@@ -1193,6 +1266,7 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
       wantX = PortableMath.cos(away + weave) * pace;
       wantY = PortableMath.sin(away + weave) * pace;
     } else {
+      keen = false;
       deer.idle -= STEP_SECONDS;
       if (deer.idle <= 0) {
         // A restless kind ambles more often, further, and stands about less.
@@ -1241,8 +1315,18 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
     deer,
     (deer.vx + gust * state.wind.x) * STEP_SECONDS,
     (deer.vy + gust * state.wind.y) * STEP_SECONDS,
-    deerCanStand,
+    (level, x, y) => deerCanStand(level, x, y) && sameLevel(level, deer.x, deer.y, x, y),
   );
+  if (keen && (blocked.x || blocked.y) && onLedge(state.level, deer.x, deer.y)) {
+    // At the edge of a ledge with somewhere to be: off it goes, the way it was stopped.
+    const down = leapFrom(state.level, deer, blocked.x ? Math.sign(deer.vx) : 0, blocked.y ? Math.sign(deer.vy) : 0);
+    if (down != null) {
+      deer.leap = { fromX: deer.x, fromY: deer.y, toX: down.x, toY: down.y, t: 0 };
+      deer.stuck = 0;
+      state.events.push("leap");
+      return;
+    }
+  }
   if (deer.hurry > 0) {
     // A dashing deer comes off a fence the way a ball does.
     if (blocked.x) deer.hurryX *= -1;
@@ -1321,7 +1405,7 @@ function stepDeer(state: Roundup, watching = false) {
   trample(state);
 
   // Deer in the yard keep a body's width apart.
-  const yard = state.deer.filter((deer) => deer.mode === "free");
+  const yard = state.deer.filter((deer) => deer.mode === "free" && deer.leap == null);
   for (let first = 0; first < yard.length; first++) {
     for (let second = first + 1; second < yard.length; second++) {
       const a = yard[first];
@@ -1331,11 +1415,14 @@ function stepDeer(state: Roundup, watching = false) {
       const push = (11 - gap) / 2;
       const dx = ((a.x - b.x) / gap) * push;
       const dy = ((a.y - b.y) / gap) * push;
-      if (deerCanStand(state.level, a.x + dx, a.y + dy)) {
+      // Apart, but never off a ledge or up one.
+      const mayStand = (deer: Deer, x: number, y: number) =>
+        deerCanStand(state.level, x, y) && sameLevel(state.level, deer.x, deer.y, x, y);
+      if (mayStand(a, a.x + dx, a.y + dy)) {
         a.x += dx;
         a.y += dy;
       }
-      if (deerCanStand(state.level, b.x - dx, b.y - dy)) {
+      if (mayStand(b, b.x - dx, b.y - dy)) {
         b.x -= dx;
         b.y -= dy;
       }
@@ -1351,6 +1438,8 @@ function trample(state: Roundup) {
     (deer) =>
       deer.mode === "free" &&
       deer.hurry > 0 &&
+      // One in the air off a ledge goes over his head.
+      deer.leap == null &&
       PortableMath.hypot(deer.vx, deer.vy) >= TUNING.trampleSpeed &&
       distance(deer, santa) < TUNING.trampleReach,
   );
@@ -1414,17 +1503,27 @@ function placeToss(cookie: Toss) {
   cookie.y = spot.y;
 }
 
-/** Somewhere in the open yard for a cookie to land: clear of Santa, the gates, the trees and the other cookies. */
+/**
+ * Somewhere in the open yard for a cookie to land: clear of Santa, the gates, the trees and the other cookies, and
+ * never up on a ledge, where he might not be able to get at it.
+ */
 function pickLanding(state: Roundup): Point {
   const { yard, props, pens } = state.level;
   let spot: Point = { x: (yard.left + yard.right) / 2, y: 100 };
-  for (let attempt = 0; attempt < 8; attempt++) {
-    spot = { x: between(state, yard.left + 11, yard.right - 11), y: between(state, yard.top + 20, yard.bottom - 7) };
-    const clear =
-      // On open ground, with a step of room round it.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const tried = {
+      x: between(state, yard.left + 11, yard.right - 11),
+      y: between(state, yard.top + 20, yard.bottom - 7),
+    };
+    // On open ground, with a step of room round it. Failing all else, it lands on the last such place tried.
+    const ground =
+      !onLedge(state.level, tried.x, tried.y) &&
       [-6, 6].every(
-        (offset) => inYard(state.level, spot.x + offset, spot.y) && inYard(state.level, spot.x, spot.y + offset),
-      ) &&
+        (offset) => inYard(state.level, tried.x + offset, tried.y) && inYard(state.level, tried.x, tried.y + offset),
+      );
+    if (!ground) continue;
+    spot = tried;
+    const clear =
       distance(spot, state.santa) > 30 &&
       pens.every((pen) => distance(spot, gateMouth(pen)) > 26) &&
       props.every((obstacle) => distance(spot, obstacle) > 14) &&

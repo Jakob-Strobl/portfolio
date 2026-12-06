@@ -65,6 +65,8 @@ import {
 import { type DeerKind, deerKind, type Temper } from "./kinds";
 import {
   clamp,
+  type Ledge,
+  LEDGE_FACE,
   type Level,
   type Patch,
   type Pen,
@@ -83,6 +85,7 @@ import {
   type Deer,
   findSnack,
   GATE,
+  LEAP_SECONDS,
   type Pickup,
   type Roundup,
   type Santa,
@@ -252,43 +255,94 @@ function drawBridge(screen: Screen, bridge: Rect) {
   screen.rect(bridge.left, bridge.top, width, 1, PEACH);
 }
 
-/** A spine of rock running down the yard: snow along its crest, and a bare face at its foot. */
-function drawSpine(screen: Screen, rock: Rect) {
-  const width = rock.right - rock.left;
-  const height = rock.bottom - rock.top;
-  screen.rect(rock.left, rock.top - 3, width, height + 5, UMBER);
-  screen.rect(rock.left + 1, rock.top - 4, width - 2, 2, WHITE);
-  screen.rect(rock.left + 2, rock.top - 2, width - 4, height - 5, WHITE);
-  screen.rect(rock.left + 1, rock.bottom + 2, width - 2, 1, INK);
-  // The snow lies wider here and there, and the rock shows through it.
-  for (let y = rock.top + 1; y < rock.bottom - 9; y += 6) {
-    const lean = (y * 7) % 3;
-    screen.rect(rock.left + 1, y, 1, 3, lean === 0 ? WHITE : BROWN);
-    screen.rect(rock.right - 2, y + 3, 1, 2, lean === 1 ? WHITE : BROWN);
-    if (lean === 2) screen.set(rock.left + 3, y + 2, ICE);
+/** A yard's ledges as runs of one colour along a row, worked out once and drawn every frame. */
+type Run = { x: number; y: number; length: number; shade: Shade };
+const LEDGE_ART = new WeakMap<Level, { ledges: readonly Ledge[]; runs: Run[] }>();
+
+/**
+ * What colour a spot of a ledge is, if it is part of one: fresh snow on top, a rim of rock round its sides and back,
+ * a rock face below with snow sagging over its lip, and steps where a ramp comes up.
+ */
+function ledgeShade(ledge: Ledge, x: number, y: number): Shade | undefined {
+  const top = (atX: number, atY: number) =>
+    ledge.parts.some((part) => atX >= part.left && atX <= part.right && atY >= part.top && atY <= part.bottom);
+  const ramp = ledge.ramps.find((way) => x >= way.left && x <= way.right && y >= way.top && y <= way.bottom);
+  if (top(x, y)) {
+    // The corners are knocked off, so it is a mound of rock and not a box.
+    const corner = (dx: number, dy: number) => !top(x + dx, y) && !top(x, y + dy);
+    if (corner(-1, -1) || corner(1, -1)) return UMBER;
+    // Worn where a ramp comes up over the edge.
+    if (ramp != null) return ramp.side === "south" ? ((y & 1) === 0 ? ICE : WHITE) : (x & 1) === 0 ? ICE : WHITE;
+    // A few marks in the snow, the same every frame.
+    if ((x * 31 + y * 17) % 61 === 0 && top(x + 1, y) && top(x - 2, y)) return ICE;
+    return WHITE;
   }
-  screen.rect(rock.left + 2, rock.bottom - 5, 3, 2, BROWN);
-  screen.rect(rock.right - 3, rock.bottom - 6, 1, 5, INK);
+  /** How far below the top's south edge this spot is, if it is under one: 1 is the lip. */
+  let under = 0;
+  for (let rise = 1; rise <= LEDGE_FACE && under === 0; rise++) if (top(x, y - rise)) under = rise;
+  if (under > 0) {
+    if (ramp != null) {
+      // Steps of packed snow, with a post of rock either side.
+      if (!top(x - 1, y - under) || !top(x + 1, y - under) || x === ramp.left || x === ramp.right) return UMBER;
+      return (under & 1) === 0 ? ICE : WHITE;
+    }
+    if (under === LEDGE_FACE) return INK;
+    // Snow sags over the lip here and there.
+    if (under === 1 && (x * 5) % 9 < 4) return WHITE;
+    if (under === 2 && (x * 5) % 9 === 1) return WHITE;
+    // Facets and cracks.
+    if ((x * 7 + under * 3) % 11 === 0) return INK;
+    return (x + under * 2) % 9 < 3 ? BROWN : UMBER;
+  }
+  // The foot of a ramp, run out onto the snow.
+  if (ramp?.side === "south") return x > ramp.left && x < ramp.right && ((x + y) & 1) === 0 ? WHITE : undefined;
+  const beside = (reach: number) => top(x - reach, y) || top(x + reach, y);
+  if (ramp != null && (beside(1) || beside(2) || beside(3) || beside(4))) return (x & 1) === 0 ? ICE : WHITE;
+  // The rim: rock along the sides, which run on down the ends of the face, and a line of it along the back.
+  const faceBeside = (reach: number) => {
+    for (let rise = 1; rise <= LEDGE_FACE; rise++)
+      if (top(x - reach, y - rise) || top(x + reach, y - rise)) return true;
+    return false;
+  };
+  if (beside(1) || faceBeside(1)) return UMBER;
+  if (beside(2)) return (y * 3) % 7 < 2 ? BROWN : UMBER;
+  if (top(x, y + 1) || top(x - 1, y + 1) || top(x + 1, y + 1)) return UMBER;
+  // Its shadow on the snow, down its right side and under its foot.
+  if (top(x - 3, y) || top(x - 4, y)) return ((x + y) & 1) === 0 ? ICE : undefined;
+  for (let rise = LEDGE_FACE + 1; rise <= LEDGE_FACE + 2; rise++) {
+    if (top(x, y - rise) || top(x - 2, y - rise)) return ((x + y) & 1) === 0 ? ICE : undefined;
+  }
+  return undefined;
 }
 
-/** A ledge of rock with snow lying along the top of it. */
-function drawRock(screen: Screen, rock: Rect) {
-  const width = rock.right - rock.left;
-  const height = rock.bottom - rock.top;
-  if (height > width) return drawSpine(screen, rock);
-  screen.rect(rock.left, rock.top - 2, width, height + 4, UMBER);
-  screen.rect(rock.left + 1, rock.top - 4, width - 2, 3, WHITE);
-  screen.rect(rock.left + 3, rock.top - 5, width - 6, 1, WHITE);
-  screen.rect(rock.left + 1, rock.bottom + 2, width - 2, 1, INK);
-  // Facets and cracks, the same every frame.
-  for (let x = rock.left + 3; x < rock.right - 4; x += 9) {
-    const tall = 2 + ((x * 7) % 3);
-    screen.rect(x, rock.top + 1, 4, 1, BROWN);
-    screen.rect(x + 1, rock.top + 2, 2, tall, BROWN);
-    screen.rect(x + 5, rock.top + ((x * 3) % 4), 1, 4, INK);
-    // Snow sags over the lip here and there.
-    if ((x * 5) % 4 < 2) screen.rect(x + 2, rock.top - 1, 3, 1, WHITE);
+function ledgeRuns(level: Level): Run[] {
+  const kept = LEDGE_ART.get(level);
+  if (kept != null && kept.ledges === level.ledges) return kept.runs;
+  const runs: Run[] = [];
+  for (const ledge of level.ledges) {
+    const left = Math.min(...ledge.parts.map((part) => part.left)) - 7;
+    const right = Math.max(...ledge.parts.map((part) => part.right)) + 7;
+    const top = Math.min(...ledge.parts.map((part) => part.top)) - 3;
+    const bottom = Math.max(...ledge.parts.map((part) => part.bottom)) + LEDGE_FACE + 4;
+    for (let y = top; y <= bottom; y++) {
+      let run: Run | undefined;
+      for (let x = left; x <= right + 1; x++) {
+        const shade = x > right ? undefined : ledgeShade(ledge, x, y);
+        if (run != null && shade === run.shade) run.length++;
+        else {
+          if (run != null) runs.push(run);
+          run = shade == null ? undefined : { x, y, length: 1, shade };
+        }
+      }
+    }
   }
+  LEDGE_ART.set(level, { ledges: level.ledges, runs });
+  return runs;
+}
+
+/** The ledges: part of the ground, under everyone's feet. */
+function drawLedges(screen: Screen, level: Level) {
+  for (const run of ledgeRuns(level)) screen.rect(run.x, run.y, run.length, 1, run.shade);
 }
 
 function drawGround(screen: Screen, level: Level, tick = 0) {
@@ -331,6 +385,7 @@ function drawGround(screen: Screen, level: Level, tick = 0) {
   );
   drawWater(screen, level.water, tick, level.width);
   for (const bridge of level.bridges) drawBridge(screen, bridge);
+  drawLedges(screen, level);
   // The bottom fence last: a stream that leaves the yard runs out under it.
   drawRail(screen, 0, level.width, end);
 }
@@ -456,8 +511,10 @@ function drawDeer(screen: Screen, deer: Deer, tick: number) {
   const sideways = deer.facing === "left" || deer.facing === "right";
   const frames = sideways ? look.side : deer.facing === "up" ? look.back : look.front;
   const still = sideways ? look.sideStill : deer.facing === "up" ? look.backStill : look.frontStill;
-  drawShadow(screen, deer.x, deer.y, 10);
-  drawBody(screen, step < 0 ? still : frames[step], deer.x, deer.y, deer.facing === "left");
+  // Off a ledge: up and over in one hop, with its shadow left on the ground under it.
+  const lift = deer.leap == null ? 0 : Math.round(8 * Math.sin(Math.PI * Math.min(1, deer.leap.t / LEAP_SECONDS)));
+  drawShadow(screen, deer.x, deer.y, lift > 3 ? 6 : 10);
+  drawBody(screen, step < 0 ? still : frames[step], deer.x, deer.y, deer.facing === "left", lift);
 
   // A red nose glows, and a golden coat glints.
   if (kind.nose && deer.facing !== "up" && Math.floor(tick / 16) % 2 === 0) {
@@ -755,12 +812,6 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
     { y: FENCE_Y + 1, draw: () => drawStableFence(screen, state) },
     { y: state.santa.y, draw: () => drawSanta(screen, state) },
     ...state.deer.map((deer) => ({ y: deer.y, draw: () => drawDeer(screen, deer, state.tick) })),
-    // A ledge sorts by its foot, so a body above it is drawn behind it. A spine sorts by its head: whoever walks down
-    // beside it is in front of it.
-    ...state.level.rocks.map((rock) => ({
-      y: rock.bottom - rock.top > rock.right - rock.left ? rock.top : rock.bottom + 2,
-      draw: () => drawRock(screen, rock),
-    })),
     ...state.level.props.map((prop) => ({ y: prop.y, draw: () => drawProp(screen, prop, state.tick) })),
   ];
   // What is left of a snowman lies a little behind its hat.

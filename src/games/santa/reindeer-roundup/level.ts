@@ -83,8 +83,24 @@ export type Patch = Point & { kind: "ice" | "drift"; rx: number; ry: number };
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
 
+/**
+ * A ledge: raised ground with a rock face along its south side, the shape of a few boxes run together. Nobody can
+ * stand on the face, or hard up against the ledge's other sides, so its top is an island. A reindeer on it leaps off
+ * wherever it likes; nothing gets up onto it, and Santa gets neither up nor down, except by a ramp. `ramps` are the
+ * gaps in its sides, each a strip from the ground to the top.
+ */
+export type Ledge = { parts: Rect[]; ramps: Ramp[] };
+export type Ramp = Rect & { side: "south" | "west" | "east" };
+
+/** How far a ledge's rock face comes down the yard from its south edge. */
+export const LEDGE_FACE = 6;
+/** How near its sides and its back anyone on the ground can stand. */
+const LEDGE_SIDE = 4;
+const LEDGE_BACK = 2;
+const RAMP_WIDTH = 14;
+
 /** What a yard may have in it besides trees: the things a level is made harder with. */
-export type Feature = "ice" | "drift" | "wind" | "rocks" | "stream";
+export type Feature = "ice" | "drift" | "wind" | "ledges" | "stream";
 
 export type Level = {
   number: number;
@@ -98,8 +114,8 @@ export type Level = {
    */
   pens: Pen[];
   props: Prop[];
-  /** Rock faces: ledges nothing can cross, to be walked round. */
-  rocks: Rect[];
+  /** Raised ground: see `Ledge`. */
+  ledges: Ledge[];
   /**
    * A stream nothing can cross except by its bridges, which lie over it. It runs right through the yard, or ends in a
    * pond. The water is kept as the stretch of each narrow column of the yard that it covers, left to right, with
@@ -223,19 +239,19 @@ function scatter(
 }
 
 /** The features that can turn up once the levels stop introducing them one at a time. */
-const LATE_FEATURES: readonly Feature[] = ["ice", "drift", "wind", "rocks", "stream"];
+const LATE_FEATURES: readonly Feature[] = ["ice", "drift", "wind", "ledges", "stream"];
 
 /**
- * What a level has in it. The early ones each bring in one new thing beside one already met: deep snow, rock, ice,
- * a stream, then a second stable, then wind. The later ones mix three, and later still four.
+ * What a level has in it. The early ones each bring in one new thing beside one already met: deep snow, a ledge, ice,
+ * a stream, then wind. The later ones mix three, and later still four.
  */
 function featuresFor(random: () => number, number: number): Feature[] {
   const early: Feature[][] = [
     ["drift"],
-    ["rocks", "drift"],
-    ["ice", "rocks"],
+    ["ledges", "drift"],
+    ["ice", "ledges"],
     ["stream", "ice"],
-    ["rocks", "drift"],
+    ["ledges", "drift"],
     ["wind", "stream"],
   ];
   if (number <= early.length) return early[number - 1];
@@ -250,7 +266,6 @@ function featuresFor(random: () => number, number: number): Feature[] {
 const STREAM_HALF = 4.5;
 const STREAM_SLICE = 3;
 const BRIDGE_WIDTH = 24;
-const ROCK_THICK = 8;
 
 function overlaps(a: Rect, b: Rect, margin: number) {
   return (
@@ -445,27 +460,134 @@ function layIce(random: () => number, spot: Point, size: number): Patch[] {
   return panes;
 }
 
+/** The ground nobody can stand on round one box of a ledge, and the box: its face below, a little at its sides and back. */
+function skirtOf(part: Rect): Rect {
+  return {
+    left: part.left - LEDGE_SIDE,
+    right: part.right + LEDGE_SIDE,
+    top: part.top - LEDGE_BACK,
+    bottom: part.bottom + LEDGE_FACE,
+  };
+}
+
+function boundsOf(rects: readonly Rect[]): Rect {
+  return {
+    left: Math.min(...rects.map((rect) => rect.left)),
+    right: Math.max(...rects.map((rect) => rect.right)),
+    top: Math.min(...rects.map((rect) => rect.top)),
+    bottom: Math.max(...rects.map((rect) => rect.bottom)),
+  };
+}
+
+function inAny(rects: readonly Rect[], x: number, y: number) {
+  for (const rect of rects) if (within(rect, x, y)) return true;
+  return false;
+}
+
 /**
- * Rock: ledges that lie across the yard and spines that run down it, each clear of every gate's lane, with room to
- * walk a deer between it and anything else that blocks the way.
+ * Ways up a ledge: strips across its south face or one of its sides, each on the big box's own edge and coming out
+ * on clear ground. A wide ledge may have two, on different sides. `south` asks for the first to be in the face,
+ * where it is plainest to see.
  */
-function layRocks(random: () => number, yard: Yard, pens: readonly Pen[], water: readonly Rect[]) {
-  const rocks: Rect[] = [];
+function layRamps(random: () => number, parts: readonly Rect[], south: boolean): Ramp[] {
+  const [main] = parts;
+  const skirts = parts.map(skirtOf);
+  const ramps: Ramp[] = [];
+  const wanted = main.right - main.left > 56 && random() < 0.5 ? 2 : 1;
+  for (let attempt = 0; attempt < 16 && ramps.length < wanted; attempt++) {
+    const pick = random();
+    const side: Ramp["side"] = (south && ramps.length === 0) || pick < 0.5 ? "south" : pick < 0.75 ? "west" : "east";
+    const along = random();
+    if (ramps.some((other) => other.side === side)) continue;
+    let ramp: Ramp;
+    /** Just outside the ledge's edge, and just past the ramp's foot, all the way along it. */
+    let outside: Point[];
+    if (side === "south") {
+      const from = Math.round(main.left + 3 + along * (main.right - main.left - 6 - RAMP_WIDTH));
+      ramp = { side, left: from, right: from + RAMP_WIDTH, top: main.bottom - 2, bottom: main.bottom + LEDGE_FACE + 2 };
+      outside = [0, 0.5, 1].flatMap((part) => [
+        { x: from - 2 + part * (RAMP_WIDTH + 4), y: main.bottom + 1 },
+        { x: from - 2 + part * (RAMP_WIDTH + 4), y: ramp.bottom + 2 },
+      ]);
+    } else {
+      const from = Math.round(main.top + 2 + along * (main.bottom - main.top - 4 - RAMP_WIDTH));
+      const edge = side === "west" ? main.left : main.right;
+      const out = side === "west" ? -1 : 1;
+      ramp = {
+        side,
+        left: side === "west" ? edge - LEDGE_SIDE - 2 : edge - 2,
+        right: side === "west" ? edge + 2 : edge + LEDGE_SIDE + 2,
+        top: from,
+        bottom: from + RAMP_WIDTH,
+      };
+      outside = [0, 0.5, 1].flatMap((part) => [
+        { x: edge + out, y: from - 2 + part * (RAMP_WIDTH + 4) },
+        { x: edge + out * (LEDGE_SIDE + 4), y: from - 2 + part * (RAMP_WIDTH + 4) },
+      ]);
+    }
+    // Its top on the ledge's own edge, not run into another box of it; its foot on ground that can be stood on.
+    if (outside.some((spot, index) => inAny(index % 2 === 0 ? parts : skirts, spot.x, spot.y))) continue;
+    ramps.push(ramp);
+  }
+  return ramps;
+}
+
+/**
+ * Ledges: raised ground of every shape and size, each a box or a few run together, clear of every gate's lane, with
+ * room to walk a deer between it and anything else that blocks the way. The first in a yard always has a ramp. Of
+ * the others some have none: those are small, so that the bell carries right across one from the ground beside it.
+ */
+function layLedges(
+  random: () => number,
+  yard: Yard,
+  pens: readonly Pen[],
+  water: readonly Rect[],
+  plain: boolean,
+): Ledge[] {
+  const ledges: Ledge[] = [];
   const across = yard.right - yard.left;
   const down = yard.bottom - yard.top;
-  const wanted = 2 + Math.floor(random() * 2) + (across > 280 ? 1 : 0);
-  for (let attempt = 0; attempt < 50 && rocks.length < wanted; attempt++) {
-    const spine = random() < 0.4;
-    const width = spine ? ROCK_THICK : Math.round(30 + random() * 28);
-    const height = spine ? Math.round(26 + random() * 22) : ROCK_THICK;
-    const left = Math.round(yard.left + 14 + random() * (across - 28 - width));
-    const top = Math.round(yard.top + 36 + random() * (down - 36 - 24 - height));
-    const rock: Rect = { left, right: left + width, top, bottom: top + height };
-    if (pens.some((pen) => overlaps(rock, gateLane(pen), 4))) continue;
-    if ([...rocks, ...water].some((other) => overlaps(rock, other, 26))) continue;
-    rocks.push(rock);
+  const wanted = 1 + Math.floor(random() * 2) + (across > 280 ? 1 : 0);
+  for (let attempt = 0; attempt < 60 && ledges.length < wanted; attempt++) {
+    const ramped = ledges.length === 0 || random() < 0.6;
+    const width = Math.round(ramped ? 34 + random() * 44 : 26 + random() * 22);
+    const height = Math.round(ramped ? 20 + random() * 28 : 16 + random() * 14);
+    const left = Math.round(yard.left + 22 + random() * (across - 44 - width));
+    const top = Math.round(yard.top + 46 + random() * (down - 80 - height));
+    const main: Rect = { left, right: left + width, top, bottom: top + height };
+    const parts = [main];
+    // Often a smaller box or two stands out from one side of it, so no two ledges are the same shape.
+    const more = Math.floor(random() * 3);
+    for (let index = 0; index < more; index++) {
+      const out = Math.round(6 + random() * 8);
+      const edge = Math.floor(random() * 4);
+      const share = 0.3 + random() * 0.4;
+      const place = random();
+      if (edge < 2) {
+        const span = Math.round(width * share);
+        const from = left + Math.round(place * (width - span));
+        const box =
+          edge === 0 ? { top: top - out, bottom: top + 3 } : { top: main.bottom - 3, bottom: main.bottom + out };
+        parts.push({ left: from, right: from + span, ...box });
+      } else {
+        const span = Math.max(8, Math.round(height * (share + 0.1)));
+        const from = top + Math.round(place * (height - span));
+        const box =
+          edge === 2 ? { left: left - out, right: left + 3 } : { left: main.right - 3, right: main.right + out };
+        parts.push({ top: from, bottom: from + span, ...box });
+      }
+    }
+    const reach = boundsOf(parts.map(skirtOf));
+    if (reach.left < yard.left + 14 || reach.right > yard.right - 14) continue;
+    if (reach.top < yard.top + 30 || reach.bottom > yard.bottom - 16) continue;
+    if (pens.some((pen) => overlaps(reach, gateLane(pen), 4))) continue;
+    if (water.some((other) => overlaps(reach, other, 22))) continue;
+    if (ledges.some((other) => overlaps(reach, boundsOf(other.parts.map(skirtOf)), 22))) continue;
+    const ramps = ramped ? layRamps(random, parts, plain && ledges.length === 0) : [];
+    if (ramped && ramps.length === 0) continue;
+    ledges.push({ parts, ramps });
   }
-  return rocks;
+  return ledges;
 }
 
 export function makeLevel(runSeed: number, number: number, stables: Stables = 1): Level {
@@ -483,6 +605,8 @@ export function makeLevel(runSeed: number, number: number, stables: Stables = 1)
   const features = featuresFor(random, number);
   let props: Prop[];
   let starts: Point[];
+  /** The ledge each deer that starts on one is up on. */
+  const perched: Ledge[] = [];
   const patches: Patch[] = [];
   const water: Rect[] = [];
   const bridges: Rect[] = [];
@@ -492,8 +616,9 @@ export function makeLevel(runSeed: number, number: number, stables: Stables = 1)
     bridges.push(...stream.bridges);
     patches.push(...stream.rim);
   }
-  const rocks = features.includes("rocks") ? layRocks(random, yard, pens, water) : [];
-  const walls = [...rocks, ...water];
+  // The second yard is where a run first meets a ledge: its ramp is in its face, and one of the herd is up on it.
+  const ledges = features.includes("ledges") ? layLedges(random, yard, pens, water, number === 2) : [];
+  const walls = [...ledges.flatMap((ledge) => ledge.parts.map(skirtOf)), ...water];
   /** Clear of anything that blocks the way, by a margin. */
   const open = (spot: Point, margin: number) =>
     walls.every((wall) => !overlaps({ left: spot.x, right: spot.x, top: spot.y, bottom: spot.y }, wall, margin));
@@ -520,7 +645,9 @@ export function makeLevel(runSeed: number, number: number, stables: Stables = 1)
   } else {
     // More trees in a wider yard.
     const trees = 2 + Math.floor(random() * 3) + (wide ? 2 : 1);
-    const standing = scatter(random, trees + 1, inner, 30, [santa], (spot) => !inGateLane(spot) && open(spot, 16));
+    // Far enough in from the fence that there is a way round each of them on every side: no corner is shut off.
+    const clear: Yard = { ...inner, left: yard.left + 17, right: yard.right - 17, bottom: yard.bottom - 17 };
+    const standing = scatter(random, trees + 1, clear, 30, [santa], (spot) => !inGateLane(spot) && open(spot, 16));
     // The first to find a place is the snowman, and the next is the tree nobody has dressed yet.
     props = standing.map((spot, index) => ({
       kind: index === 0 ? "snowman" : "tree",
@@ -558,14 +685,27 @@ export function makeLevel(runSeed: number, number: number, stables: Stables = 1)
     starts = scatter(random, count, far, 17, props, (spot) => open(spot, 8));
     // A crowded yard may have run out of room: the stragglers line up along the bottom fence.
     while (starts.length < count) starts.push({ x: 24 + starts.length * 16, y: yard.bottom - 4 });
+    // Some of the herd are grazing up on the ledges: never more than half of it.
+    for (const ledge of ledges) {
+      const chance = random();
+      const [main] = ledge.parts;
+      const spot = {
+        x: main.left + 7 + random() * (main.right - main.left - 14),
+        y: main.top + 7 + random() * (main.bottom - main.top - 12),
+      };
+      if (perched.length + 1 > count / 2 || (chance >= 0.55 && !(number === 2 && perched.length === 0))) continue;
+      starts[count - 1 - perched.length] = spot;
+      perched.push(ledge);
+    }
   }
 
   const windy = features.includes("wind");
   // How long a patient herder takes, as the autopilot is: one deer at a time, and round the long way. Each deer has
   // to be walked from where it starts to the nearest gate, about a second for every twelve pixels of that as the crow
   // flies, and a couple of seconds over to get round behind it. What is in the way costs more: a little for each
-  // rock, a little for the wind, and a lot for every deer that starts across the stream from its gate, which has to
-  // be found a bridge. Fitted to the autopilot's times over a few hundred yards.
+  // ledge, more for each deer that has to be got down off one, a little for the wind, and a lot for every deer that
+  // starts across the stream from its gate, which has to be found a bridge. Fitted to the autopilot's times over a
+  // few hundred yards.
   let walk = 0;
   let crossers = 0;
   for (const spot of starts) {
@@ -581,14 +721,14 @@ export function makeLevel(runSeed: number, number: number, stables: Stables = 1)
       break;
     }
   }
-  const patient = walk * 0.08 + count * 2 + rocks.length * 2 + crossers * 7 + (windy ? 6 : 0);
+  const patient = walk * 0.08 + count * 2 + ledges.length * 3 + perched.length * 5 + crossers * 7 + (windy ? 6 : 0);
   return {
     number,
     width,
     yard,
     pens,
     props,
-    rocks,
+    ledges,
     water,
     bridges,
     patches,
@@ -602,8 +742,9 @@ export function makeLevel(runSeed: number, number: number, stables: Stables = 1)
   };
 }
 
-/** What is underfoot at a spot. */
+/** What is underfoot at a spot. The top of a ledge is plain snow, whatever lies round its foot. */
 export function surfaceAt(level: Level, x: number, y: number): "snow" | "ice" | "drift" {
+  if (onLedge(level, x, y)) return "snow";
   for (const patch of level.patches) {
     const dx = (x - patch.x) / patch.rx;
     const dy = (y - patch.y) / patch.ry;
@@ -635,27 +776,67 @@ function inWater(water: readonly Rect[], x: number, y: number) {
   return false;
 }
 
-/** Rock, or water with no bridge over it: nothing can stand here. */
+/** The ledge a spot is on top of, if it is on one. */
+export function ledgeAt(level: Level, x: number, y: number): Ledge | undefined {
+  for (const ledge of level.ledges) if (inAny(ledge.parts, x, y)) return ledge;
+  return undefined;
+}
+
+export function onLedge(level: Level, x: number, y: number) {
+  return ledgeAt(level, x, y) != null;
+}
+
+function onRamp(level: Level, x: number, y: number) {
+  for (const ledge of level.ledges) if (inAny(ledge.ramps, x, y)) return true;
+  return false;
+}
+
+/**
+ * Whether a step from one spot to another stays on one level: both on the ground, or both up on the same ledge, or
+ * by way of a ramp. However fast a body is going, this is what keeps it from stepping over a ledge's edge.
+ */
+export function sameLevel(level: Level, fromX: number, fromY: number, toX: number, toY: number) {
+  if (level.ledges.length === 0) return true;
+  if (ledgeAt(level, fromX, fromY) === ledgeAt(level, toX, toY)) return true;
+  return onRamp(level, fromX, fromY) || onRamp(level, toX, toY);
+}
+
+/** Hard up against a ledge from the ground: on its rock face, or too near its side or its back, and not on a ramp. */
+function againstLedge(level: Level, x: number, y: number) {
+  let against = false;
+  for (const ledge of level.ledges) {
+    for (const part of ledge.parts) {
+      if (within(part, x, y)) return false;
+      if (within(skirtOf(part), x, y)) against = true;
+    }
+  }
+  return against && !onRamp(level, x, y);
+}
+
+/** The foot of a ledge, or water with no bridge over it: nothing can stand here. */
 export function isBlocked(level: Level, x: number, y: number) {
-  for (const rock of level.rocks) if (within(rock, x, y, 2)) return true;
+  if (againstLedge(level, x, y)) return true;
   if (!inWater(level.water, x, y)) return false;
   // On a bridge, clear of its rails.
   return !level.bridges.some((bridge) => x >= bridge.left + 2 && x <= bridge.right - 2 && within(bridge, x, y));
 }
 
-/** Where Santa can stand: inside the fence, and not in rock or water. */
+/** Where Santa can stand: inside the fence, and not in water or hard up against a ledge. */
 export function inYard(level: Level, x: number, y: number) {
   const { yard } = level;
   return x >= yard.left && x <= yard.right && y >= yard.top && y <= yard.bottom && !isBlocked(level, x, y);
 }
 
-/** Whether a body could walk the straight line between two spots without meeting rock, water or a fence. */
+/** Whether a body could walk the straight line between two spots without meeting a ledge's edge, water or a fence. */
 export function isClearLine(level: Level, from: Point, to: Point) {
   const steps = Math.max(1, Math.ceil(distance(from, to) / 3));
+  let last = from;
   for (let step = 0; step <= steps; step++) {
     const x = from.x + ((to.x - from.x) * step) / steps;
     const y = from.y + ((to.y - from.y) * step) / steps;
-    if (!inYard(level, x, y)) return false;
+    // The back of a ledge is too thin to be sure of landing a step on: going up or down one counts as well.
+    if (!inYard(level, x, y) || !sameLevel(level, last.x, last.y, x, y)) return false;
+    last = { x, y };
   }
   return true;
 }

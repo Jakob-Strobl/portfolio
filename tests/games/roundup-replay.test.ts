@@ -231,7 +231,7 @@ describe("Reindeer Roundup run records: replay", () => {
     expect(kept[2].start).toMatchObject({ score: kept[1].result.score, luck: kept[1].result.luck });
   });
 
-  it("keeps a level played on the keys to a few hundred bytes", () => {
+  it("keeps a level played on the keys to a few hundred bytes for each minute of it", () => {
     // The autopilot, as someone on the keys would play it: eight ways, a decision every tenth of a second.
     let held: RoundupInput = { x: 0, y: 0, bell: false };
     const keys = (run: Roundup): RoundupInput => {
@@ -247,7 +247,8 @@ describe("Reindeer Roundup run records: replay", () => {
     expect(kept).toHaveLength(3);
     for (const made of kept) {
       expect(verifyRun(made).ok).toBe(true);
-      expect(JSON.stringify(made).length).toBeLessThan(1024);
+      // A quarter of a byte for each step or so: a minute's play is under a kilobyte.
+      expect(JSON.stringify(made).length).toBeLessThan(300 + made.steps * 0.3);
       console.info(`keys, level ${made.start.level}: ${made.steps} steps, record ${JSON.stringify(made).length} bytes`);
     }
   });

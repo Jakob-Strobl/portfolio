@@ -95,8 +95,8 @@ describe("Reindeer Roundup determinism", () => {
     expect(hashValue({ a: [1, "x"] })).toBe(hashValue({ a: [1, "x"] }));
   });
 
-  // Several yards, a minute each, from inputs that never touch an engine's own maths: wind, ice, rock, streams, two
-  // stables, bells, cookies and belches all come up.
+  // Several yards, a minute each, from inputs that never touch an engine's own maths: wind, ice, ledges and deer
+  // leaping off them, streams, bells, cookies and belches all come up.
   const PROBE: ProbeOptions = { seed: 20261205, levels: 8, steps: 3600, every: 300 };
   const here = typeof process.versions.bun === "string" ? "bun" : "node";
   // Bun runs JavaScriptCore; Node runs V8. Node cannot load the sources without a build step, so only a test run
@@ -129,6 +129,7 @@ describe("Reindeer Roundup determinism", () => {
       expect(mine.seen.bells).toBeGreaterThan(50);
       expect(mine.seen.cookies).toBeGreaterThan(5);
       expect(mine.seen.windy).toBeGreaterThan(0);
+      expect(mine.seen.leaps).toBeGreaterThan(0);
       expect(mine.hashes).toHaveLength(PROBE.levels * (PROBE.steps / PROBE.every));
       expect(theirs.seen).toEqual(mine.seen);
       // Compared one at a time, so a failure says where the two engines first parted.

@@ -98,7 +98,7 @@ export function hashValue(value: unknown) {
 /** Hashes of the state at intervals, level after level, and a few facts to show the run went somewhere. */
 export function probeRun(options: ProbeOptions) {
   const hashes: string[] = [];
-  const seen = { bells: 0, cookies: 0, penned: 0, overs: 0, windy: 0 };
+  const seen = { bells: 0, cookies: 0, penned: 0, overs: 0, windy: 0, leaps: 0 };
   for (let level = 1; level <= options.levels; level++) {
     const input = probeInputs(options.seed + level);
     const state = createRoundup({ seed: options.seed, level });
@@ -109,6 +109,7 @@ export function probeRun(options: ProbeOptions) {
       seen.cookies += state.events.filter((event) => event === "cookie").length;
       seen.penned += state.events.filter((event) => event === "penned").length;
       seen.overs += state.events.filter((event) => event === "over").length;
+      seen.leaps += state.events.filter((event) => event === "leap").length;
       if (step % options.every === 0 || step === options.steps) hashes.push(`${level}:${step}:${hashValue(state)}`);
     }
   }

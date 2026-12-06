@@ -42,6 +42,7 @@ export const SANTA_MISSIONS: readonly SantaMission[] = [
       "Carrots come over the fence too. Swap to one, put it down, and the herd comes to it.",
       "Now and then a present comes over as well. One tree in every yard has nothing on it, should there be a string of lights inside.",
       "The yards grow, and run on past the edge of the screen. An arrow at the edge points to a deer out of sight, or to an open gate.",
+      "Ledges are raised ground. A reindeer leaps off one wherever it likes; Santa needs the ramp, and where there is none, the bell from below.",
       "Santa has three hearts, and a deer at a dash will run him down. Streams have to be crossed by a bridge, and the weather does not help.",
       "Progress is kept on this device. Pause for the menu and the records; restarting a level is instant.",
     ],

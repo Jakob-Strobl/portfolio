@@ -129,6 +129,12 @@ export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
     { pitch: 196, slideTo: 147, at: 0, seconds: 0.06, voice: "pluck", volume: 0.6 },
     { pitch: "noise", at: 0, seconds: 0.05, volume: 0.25, tone: 800 },
   ],
+  // A deer off a ledge: up, a quick rising whistle; and down into the snow, hooves first.
+  leap: [{ pitch: 523, slideTo: 1047, at: 0, seconds: 0.12, voice: "pure", volume: 0.3 }],
+  alight: [
+    { pitch: 147, slideTo: 98, at: 0, seconds: 0.07, voice: "pluck", volume: 0.5 },
+    { pitch: "noise", at: 0, seconds: 0.07, volume: 0.3, tone: 600 },
+  ],
   spot: tune("bell", [988, 1319], 0.06, { volume: 0.4 }),
   catch: tune("pluck", [659, 880], 0.05, { volume: 0.5 }),
   munch: [{ pitch: "noise", at: 0, seconds: 0.07, volume: 0.6, tone: 1300 }],
