@@ -68,8 +68,11 @@ export function penAt(level: Level, x: number) {
   return level.pens.findIndex((pen) => x >= stableOf(pen).left && x <= stableOf(pen).right);
 }
 
-/** Something standing in the yard to walk around. */
-export type Prop = Point & { kind: "tree" | "snowman"; radius: number };
+/**
+ * Something standing in the yard to walk around. One tree in every yard is `bare`: no star, no baubles, until Santa
+ * strings a set of lights on it, when it is `lit`.
+ */
+export type Prop = Point & { kind: "tree" | "snowman"; radius: number; bare?: boolean; lit?: boolean };
 
 /** A round stretch of ground that isn't plain snow: ice to slide on, or a drift to wade through. */
 export type Patch = Point & { kind: "ice" | "drift"; rx: number; ry: number };
@@ -84,12 +87,19 @@ export type Level = {
   /** How wide the world is: the yard, and the fence either side of it. The screen shows `VIEW_WIDTH` of it at once. */
   width: number;
   yard: Yard;
-  /** The stables along the top fence, left to right. Between them they hold the herd, with a stall or two over. */
+  /**
+   * The stables along the top fence. The first is in the middle of it, where Santa starts and his sleigh is parked;
+   * any others are out toward the ends. Between them they hold the herd, with a stall or two over.
+   */
   pens: Pen[];
   props: Prop[];
   /** Rock faces: ledges nothing can cross, to be walked round. */
   rocks: Rect[];
-  /** A stream nothing can cross except by its bridges, which lie over it. */
+  /**
+   * A stream nothing can cross except by its bridges, which lie over it. It runs right through the yard, or ends in a
+   * pond. The water is kept as the stretch of each narrow column of the yard that it covers, left to right, with
+   * neighbours that match run together: a straight stream is one box, a slanting one a staircase of them.
+   */
   water: Rect[];
   bridges: Rect[];
   patches: Patch[];
@@ -145,30 +155,31 @@ export function herdSize(number: number) {
   return Math.min(MAX_HERD, 3 + Math.floor((number - 1) / 2));
 }
 
-/** From this level on a yard has two stables, one toward each end of its top fence, and neither holds the whole herd. */
+/** From these levels on a yard has two stables, then three, and none of them holds the whole herd. */
 export const TWO_STABLES_FROM = 5;
+export const THREE_STABLES_FROM = 9;
+
+/** How wide each of the first yards is: the first fills the screen and no more, and they spread outward from there. */
+const WIDTHS = [VIEW_WIDTH, 192, 224, 256, 320, 320, 352, 352] as const;
 
 /**
- * Every yard is wider and longer than the screen. They grow longer with every level for a while, and wider until
- * there are two stables to keep apart, when they are two screens across.
+ * The first yard is as wide as the screen and a little longer, so it scrolls down a short way and nowhere else. Each
+ * one after it is wider and longer, until there are three stables to keep apart.
  */
 function sizeFor(number: number) {
-  return {
-    width: number >= TWO_STABLES_FROM ? 2 * VIEW_WIDTH : 208 + (number - 1) * 16,
-    bottom: 190 + Math.min(9, number - 1) * 8,
-  };
+  return { width: WIDTHS[number - 1] ?? 400, bottom: 160 + Math.min(8, number - 1) * 13 };
 }
 
+/** The first stable is always in the middle of the top fence. A second goes out toward one end, a third to the other. */
 function layPens(random: () => number, number: number, width: number, count: number): Pen[] {
-  if (number >= TWO_STABLES_FROM) {
-    // Room for a little more than half the herd in each: one of them has to fill, and the other take the rest.
-    const room = Math.floor(count / 2) + 1;
-    return [GATE.x, width - GATE.x].map((x) => ({ x, room, full: false }));
-  }
-  // The first yard's stable is always in the same place. After that it may be at either end, or in the middle.
-  const spots = [GATE.x, Math.round(width / 16) * 8, width - GATE.x];
-  const x = number === 1 ? spots[0] : spots[Math.floor(random() * spots.length)];
-  return [{ x, room: count, full: false }];
+  const middle = width / 2;
+  const stables = number >= THREE_STABLES_FROM ? 3 : number >= TWO_STABLES_FROM ? 2 : 1;
+  if (stables === 1) return [{ x: middle, room: count, full: false }];
+  // Room for a little more than its share of the herd in each: one has to fill, and the others take the rest.
+  const room = Math.floor(count / stables) + 1;
+  const reach = Math.min(128, middle - 48);
+  const sides = stables === 3 ? [-1, 1] : [random() < 0.5 ? -1 : 1];
+  return [middle, ...sides.map((side) => middle + side * reach)].map((x) => ({ x, room, full: false }));
 }
 
 /** The lane from a gate down to where a herd gathers, kept clear of anything that stands still. */
@@ -228,8 +239,10 @@ function featuresFor(random: () => number, number: number): Feature[] {
   return picked;
 }
 
-const STREAM_WIDTH = 9;
-const BRIDGE_WIDTH = 16;
+/** Half the width of a stream, how narrow the columns it is kept in are, and how wide a bridge is. */
+const STREAM_HALF = 4.5;
+const STREAM_SLICE = 3;
+const BRIDGE_WIDTH = 24;
 const ROCK_THICK = 8;
 
 function overlaps(a: Rect, b: Rect, margin: number) {
@@ -238,26 +251,154 @@ function overlaps(a: Rect, b: Rect, margin: number) {
   );
 }
 
+/** A curve from one point to another that leans toward a third on its way, as points about a pixel apart. */
+function curve(from: Point, toward: Point, to: Point): Point[] {
+  const steps = Math.ceil(distance(from, toward) + distance(toward, to));
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const t = index / steps;
+    const s = 1 - t;
+    return {
+      x: s * s * from.x + 2 * s * t * toward.x + t * t * to.x,
+      y: s * s * from.y + 2 * s * t * toward.y + t * t * to.y,
+    };
+  });
+}
+
 /**
- * A stream in from one side of the yard, about half way across, with a bridge over it, or two if it is a long one.
- * The far end is open ground, so there is always a way round as well as a way over.
+ * The water of a stream that follows a line, and of a pond if it ends in one: for each narrow column of the yard, the
+ * stretch of it within half a stream's width of the line, or inside the pond.
  */
-function layStream(random: () => number, yard: Yard, width: number) {
+function carve(line: readonly Point[], width: number, pond?: Point & { rx: number; ry: number }): Rect[] {
+  const water: Rect[] = [];
+  for (let left = 0; left < width; left += STREAM_SLICE) {
+    const x = left + STREAM_SLICE / 2;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const point of line) {
+      const dx = point.x - x;
+      if (Math.abs(dx) > STREAM_HALF) continue;
+      const reach = Math.sqrt(STREAM_HALF * STREAM_HALF - dx * dx);
+      top = Math.min(top, point.y - reach);
+      bottom = Math.max(bottom, point.y + reach);
+    }
+    if (pond != null && Math.abs(x - pond.x) < pond.rx) {
+      const reach = pond.ry * Math.sqrt(1 - ((x - pond.x) / pond.rx) ** 2);
+      top = Math.min(top, pond.y - reach);
+      bottom = Math.max(bottom, pond.y + reach);
+    }
+    if (bottom < top) continue;
+    const slice: Rect = { left, right: left + STREAM_SLICE, top: Math.round(top), bottom: Math.round(bottom) };
+    const last = water.at(-1);
+    if (last != null && last.right === left && last.top === slice.top && last.bottom === slice.bottom) {
+      last.right = slice.right;
+    } else water.push(slice);
+  }
+  return water;
+}
+
+/** The ways a stream can run: into a pond, straight across, across on a slant, across in a bow, or round and down. */
+type StreamShape = "pond" | "straight" | "slant" | "bow" | "bend";
+const STREAM_SHAPES: readonly StreamShape[] = ["pond", "straight", "slant", "bow", "bow", "bend"];
+
+/**
+ * A stream, with bridges over it. It never stops short in open snow: it runs in under one side fence and out under
+ * the other, straight or on a slant or in a bow, or turns and runs out under the bottom fence, or ends in a pond. The
+ * first one a run meets ends in a pond, so there is a way round it as well as a bridge over it.
+ */
+function layStream(random: () => number, yard: Yard, width: number, number: number) {
+  const shape = number <= 4 ? "pond" : STREAM_SHAPES[Math.floor(random() * STREAM_SHAPES.length)];
   const fromLeft = random() < 0.5;
-  const top = Math.round(yard.top + 54 + random() * (yard.bottom - yard.top - 54 - 36));
-  const reach = Math.round((yard.right - yard.left) * (0.45 + random() * 0.2));
-  const water: Rect = fromLeft
-    ? { left: 0, right: yard.left + reach, top, bottom: top + STREAM_WIDTH }
-    : { left: yard.right - reach, right: width, top, bottom: top + STREAM_WIDTH };
-  const count = reach > 150 ? 2 : 1;
-  // Each bridge is somewhere in its own stretch of the stream, clear of the bank at one end and the fence at the other.
-  const stretch = (reach - 18 - 14) / count;
+  /** A distance in from the side the stream comes in at. */
+  const across = (x: number) => (fromLeft ? x : width - x);
+  // Clear of every gate's lane, and of the bottom fence.
+  const high = yard.top + 58;
+  const low = yard.bottom - 34;
+  const down = (t: number) => high + t * (low - high);
+  const start = { x: across(-8), y: down(random()) };
+  const far = across(width + 8);
+  let line: Point[];
+  let pond: (Point & { rx: number; ry: number }) | undefined;
+  if (shape === "straight") {
+    line = curve(start, { x: width / 2, y: start.y }, { x: far, y: start.y });
+  } else if (shape === "slant") {
+    // From the upper part of the yard to the lower, no steeper than a deer can be walked across a bridge on.
+    start.y = down(random() * 0.3);
+    const end = Math.min(down(0.7 + random() * 0.3), start.y + width * 0.32);
+    line = curve(start, { x: width / 2, y: (start.y + end) / 2 }, { x: far, y: end });
+  } else if (shape === "bow") {
+    // It sags or humps in the middle, as far as there is room for and no steeper than a slant.
+    const room = random() < 0.5 ? low - start.y : high - start.y;
+    const rise = clamp(room * (0.5 + random() * 0.5), -width * 0.1, width * 0.1);
+    line = curve(start, { x: width / 2, y: start.y + rise * 2 }, { x: far, y: start.y });
+  } else if (shape === "bend") {
+    // In at the side, high up, then round and out under the bottom fence.
+    start.y = down(random() * 0.35);
+    const turn = across(width * (0.35 + random() * 0.3));
+    line = curve(start, { x: turn, y: start.y }, { x: turn, y: yard.bottom + 14 });
+  } else {
+    pond = {
+      x: across(width * (0.42 + random() * 0.2)),
+      y: clamp(start.y + (random() - 0.5) * 30, high + 8, low - 4),
+      rx: 17 + random() * 9,
+      ry: 11 + random() * 5,
+    };
+    line = curve(start, { x: (start.x + pond.x) / 2, y: start.y }, pond);
+  }
+  const water = carve(line, width, pond);
+
+  // A bridge goes where the stream is running across the yard, not down it or into its pond: every column under it
+  // is no deeper than a stream is wide.
+  const thin = (x: number) => {
+    const slice = water.find((each) => x >= each.left && x < each.right);
+    return slice != null && slice.bottom - slice.top <= STREAM_HALF * 2 + 4;
+  };
+  const places: number[] = [];
+  for (let left = yard.left + 14; left + BRIDGE_WIDTH <= yard.right - 14; left++) {
+    let fits = true;
+    for (let x = left - 3; x <= left + BRIDGE_WIDTH + 3 && fits; x += STREAM_SLICE) fits = thin(x);
+    if (fits && thin(left + BRIDGE_WIDTH + 3)) places.push(left);
+  }
+  // One for a pond or a short stretch; two or three where the stream cuts the whole yard in two.
+  const cuts = shape !== "pond" && shape !== "bend";
+  const count =
+    places.length === 0 ? 0 : clamp(Math.round(places.length / 105), cuts && places.length > 120 ? 2 : 1, 3);
   const bridges = Array.from({ length: count }, (_, index): Rect => {
-    const along = Math.round(18 + index * stretch + random() * Math.max(0, stretch - BRIDGE_WIDTH - 12));
-    const left = fromLeft ? yard.left + along : yard.right - along - BRIDGE_WIDTH;
-    return { left, right: left + BRIDGE_WIDTH, top: top - 3, bottom: top + STREAM_WIDTH + 3 };
+    // Each somewhere in the middle of its own stretch of the places a bridge can go.
+    const share = places.length / count;
+    const left = places[Math.floor((index + 0.2 + random() * 0.6) * share)];
+    const under = water.filter((each) => each.right > left && each.left < left + BRIDGE_WIDTH);
+    return {
+      left,
+      right: left + BRIDGE_WIDTH,
+      top: Math.min(...under.map((each) => each.top)) - 3,
+      bottom: Math.max(...under.map((each) => each.bottom)) + 3,
+    };
   });
   return { water, bridges };
+}
+
+/**
+ * A drift of deep snow: one mound, and often a smaller one or two run into its sides, so no two are the same shape.
+ * `size` is half the width of the big one.
+ */
+function layDrift(random: () => number, spot: Point, size: number): Patch[] {
+  const rx = Math.round(size);
+  const ry = Math.round(size * (0.48 + random() * 0.16));
+  const mounds: Patch[] = [{ kind: "drift", x: Math.round(spot.x), y: Math.round(spot.y), rx, ry }];
+  const more = Math.floor(random() * 3) + (size > 18 ? 1 : 0);
+  for (let index = 0; index < more; index++) {
+    // Alternately off each side, most of the way out, and a little up or down.
+    const side = index % 2 === 0 ? 1 : -1;
+    const scale = 0.5 + random() * 0.3;
+    mounds.push({
+      kind: "drift",
+      x: Math.round(spot.x + side * rx * (0.6 + random() * 0.35)),
+      y: Math.round(spot.y + (random() - 0.4) * ry * 0.9),
+      rx: Math.max(6, Math.round(rx * scale)),
+      ry: Math.max(4, Math.round(ry * scale)),
+    });
+  }
+  return mounds;
 }
 
 /**
@@ -302,8 +443,8 @@ export function makeLevel(runSeed: number, number: number): Level {
   const water: Rect[] = [];
   const bridges: Rect[] = [];
   if (features.includes("stream")) {
-    const stream = layStream(random, yard, width);
-    water.push(stream.water);
+    const stream = layStream(random, yard, width, number);
+    water.push(...stream.water);
     bridges.push(...stream.bridges);
   }
   const rocks = features.includes("rocks") ? layRocks(random, yard, pens, water) : [];
@@ -312,49 +453,68 @@ export function makeLevel(runSeed: number, number: number): Level {
   const open = (spot: Point, margin: number) =>
     walls.every((wall) => !overlaps({ left: spot.x, right: spot.x, top: spot.y, bottom: spot.y }, wall, margin));
   if (number === 1) {
-    // The first yard is always the same shape: a few trees, a snowman, a drift, and three deer down the far end, one
-    // of them near enough to be on the screen from the start.
+    // The first yard is always the same shape: a few trees, one of them bare, a snowman, a drift, and three deer down
+    // the far end, two of them on the screen from the start and one below it.
     props = [
-      { kind: "tree", x: 24, y: 70, radius: 6 },
-      { kind: "snowman", x: 137, y: 84, radius: 6 },
-      { kind: "tree", x: 182, y: 60, radius: 6 },
-      { kind: "tree", x: 62, y: 172, radius: 6 },
-      { kind: "tree", x: 150, y: 152, radius: 6 },
+      { kind: "tree", x: 22, y: 66, radius: 6 },
+      { kind: "tree", x: 140, y: 70, radius: 6 },
+      { kind: "snowman", x: 116, y: 96, radius: 6 },
+      { kind: "tree", x: 30, y: 118, radius: 6, bare: true },
+      { kind: "tree", x: 128, y: 148, radius: 6 },
     ];
-    patches.push({ kind: "drift", x: 104, y: 164, rx: 19, ry: 9 });
+    patches.push(
+      { kind: "drift", x: 84, y: 139, rx: 17, ry: 9 },
+      { kind: "drift", x: 99, y: 143, rx: 10, ry: 6 },
+      { kind: "drift", x: 71, y: 142, rx: 8, ry: 5 },
+    );
     starts = [
-      { x: 38, y: 136 },
-      { x: 122, y: 110 },
-      { x: 176, y: 172 },
-    ].map((spot) => ({ x: spot.x + (random() - 0.5) * 18, y: spot.y + (random() - 0.5) * 11 }));
+      { x: 48, y: 150 },
+      { x: 100, y: 116 },
+      { x: 140, y: 124 },
+    ].map((spot) => ({ x: spot.x + (random() - 0.5) * 16, y: spot.y + (random() - 0.5) * 10 }));
   } else {
     // More trees in a wider yard.
     const trees = 2 + Math.floor(random() * 3) + (wide ? 2 : 1);
     const standing = scatter(random, trees + 1, inner, 30, [santa], (spot) => !inGateLane(spot) && open(spot, 16));
+    // The first to find a place is the snowman, and the next is the tree nobody has dressed yet.
     props = standing.map((spot, index) => ({
       kind: index === 0 ? "snowman" : "tree",
       x: Math.round(spot.x),
       y: Math.round(spot.y),
       radius: 6,
+      ...(index === 1 ? { bare: true } : {}),
     }));
     for (const kind of ["ice", "drift"] as const) {
       if (!features.includes(kind)) continue;
-      // A few of each, clear of the trees and of every gate's mouth.
-      const spots = scatter(random, 2 + Math.floor(random() * 2) + (wide ? 1 : 0), inner, 24, props, (spot) => {
-        return (
-          pens.every((pen) => distance(spot, gateMouth(pen)) > 34) &&
-          open(spot, 6) &&
-          patches.every((other) => distance(other, spot) > 46)
-        );
-      });
-      for (const spot of spots) {
-        patches.push({
-          kind,
-          x: Math.round(spot.x),
-          y: Math.round(spot.y),
-          rx: Math.round(kind === "ice" ? 18 + random() * 10 : 14 + random() * 9),
-          ry: Math.round(kind === "ice" ? 10 + random() * 6 : 8 + random() * 5),
+      // A few of each, clear of the trees and of every gate's mouth, and of each other.
+      const wanted = 2 + Math.floor(random() * 2) + (wide ? 1 : 0);
+      for (let index = 0; index < wanted; index++) {
+        // A drift may be anything from a heap to a bank; whatever it is, it needs that much room.
+        const size = kind === "ice" ? 18 + random() * 10 : 9 + random() * 17;
+        const [spot] = scatter(random, 1, inner, 24, props, (at) => {
+          return (
+            pens.every((pen) => distance(at, gateMouth(pen)) > 34 + (kind === "ice" ? 0 : size)) &&
+            open(at, 6) &&
+            patches.every((other) => distance(other, at) > other.rx + size * 1.6 + 8)
+          );
         });
+        if (spot == null) continue;
+        if (kind === "ice") {
+          patches.push({
+            kind,
+            x: Math.round(spot.x),
+            y: Math.round(spot.y),
+            rx: Math.round(size),
+            ry: Math.round(10 + random() * 6),
+          });
+          continue;
+        }
+        // Each mound of it keeps to open ground inside the fence.
+        const mounds = layDrift(random, spot, size).filter((mound, at) => {
+          const inside = mound.x > inner.left && mound.x < inner.right && mound.y > inner.top && mound.y < yard.bottom;
+          return at === 0 || (inside && open(mound, 4));
+        });
+        patches.push(...mounds);
       }
     }
     // The herd starts in the far half of the yard.
@@ -365,11 +525,27 @@ export function makeLevel(runSeed: number, number: number): Level {
   }
 
   const windy = features.includes("wind");
-  // How far the herd has to be walked: from where each deer starts to the nearest gate, as the crow flies. A patient
-  // herder, the autopilot, takes about a second for every twelve pixels of that, and longer for what is in the way:
-  // a little for each rock, a lot for a stream. Measured over a few hundred yards.
-  const walk = starts.reduce((sum, spot) => sum + Math.min(...pens.map((pen) => distance(spot, gateMouth(pen)))), 0);
-  const patient = walk * 0.085 + rocks.length * 2 + water.length * 15 + (windy ? 4 : 0);
+  // How long a patient herder takes, as the autopilot is: one deer at a time, and round the long way. Each deer has
+  // to be walked from where it starts to the nearest gate, about a second for every twelve pixels of that as the crow
+  // flies, and a couple of seconds over to get round behind it. What is in the way costs more: a little for each
+  // rock, a little for the wind, and a lot for every deer that starts across the stream from its gate, which has to
+  // be found a bridge. Fitted to the autopilot's times over a few hundred yards.
+  let walk = 0;
+  let crossers = 0;
+  for (const spot of starts) {
+    const gate = pens
+      .map(gateMouth)
+      .reduce((near, mouth) => (distance(spot, mouth) < distance(spot, near) ? mouth : near));
+    const gap = distance(spot, gate);
+    walk += gap;
+    for (let along = 0; along <= gap; along += 3) {
+      if (!inWater(water, spot.x + ((gate.x - spot.x) * along) / gap, spot.y + ((gate.y - spot.y) * along) / gap))
+        continue;
+      crossers++;
+      break;
+    }
+  }
+  const patient = walk * 0.08 + count * 2 + rocks.length * 2 + crossers * 7 + (windy ? 6 : 0);
   return {
     number,
     width,
@@ -384,8 +560,8 @@ export function makeLevel(runSeed: number, number: number): Level {
     herd: pickHerd(random, number, count),
     starts,
     santa,
-    // Gold is a little slower than the patient herder: a tidy roundup, one deer at a time. Silver is nearly twice
-    // as long, which leaves room for deer to get away and be fetched again.
+    // Gold is a little slower than the patient herder: the autopilot makes it in four yards of five. Silver is
+    // nearly twice as long, which leaves room for deer to get away and be fetched again.
     par: { gold: Math.round(patient * 1.1), silver: Math.round(patient * 1.9) },
   };
 }
@@ -404,10 +580,29 @@ function within(rect: Rect, x: number, y: number, margin = 0) {
   return x >= rect.left - margin && x <= rect.right + margin && y >= rect.top - margin && y <= rect.bottom + margin;
 }
 
+/**
+ * Whether a spot is in the water. The water's boxes run left to right without overlapping, so the one a spot could be
+ * in is found by halving, not by trying each: a slanting stream is a hundred of them, and this is asked all the time.
+ */
+function inWater(water: readonly Rect[], x: number, y: number) {
+  let low = 0;
+  let high = water.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (water[middle].right < x) low = middle + 1;
+    else high = middle;
+  }
+  // Two boxes that meet share an edge, and a spot on it may be in either.
+  for (let index = low; index < water.length && index <= low + 1; index++) {
+    if (within(water[index], x, y)) return true;
+  }
+  return false;
+}
+
 /** Rock, or water with no bridge over it: nothing can stand here. */
 export function isBlocked(level: Level, x: number, y: number) {
-  if (level.rocks.some((rock) => within(rock, x, y, 2))) return true;
-  if (!level.water.some((water) => within(water, x, y))) return false;
+  for (const rock of level.rocks) if (within(rock, x, y, 2)) return true;
+  if (!inWater(level.water, x, y)) return false;
   // On a bridge, clear of its rails.
   return !level.bridges.some((bridge) => x >= bridge.left + 2 && x <= bridge.right - 2 && within(bridge, x, y));
 }

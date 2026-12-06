@@ -14,6 +14,7 @@ import {
   MAX_HERD,
   stallsOf,
   surfaceAt,
+  THREE_STABLES_FROM,
   TWO_STABLES_FROM,
   VIEW_HEIGHT,
   VIEW_WIDTH,
@@ -203,7 +204,8 @@ describe("Reindeer Roundup levels", () => {
     const medal = state.time <= par.gold ? "gold" : state.time <= par.silver ? "silver" : "bronze";
     expect(state.medal).toBe(medal);
     expect(state.bonus).toBe(SCORING.medal[medal] + SCORING.second * Math.max(0, Math.floor(par.silver - state.time)));
-    expect(state.score).toBe(3 * PLAIN_KIND.points + state.bonus);
+    // The first yard's snowman stands near the herd, and a rung deer may go through him.
+    expect(state.score).toBe(3 * PLAIN_KIND.points + state.bonus + state.bowled * SCORING.snowman);
     const score = state.score;
 
     // The card has to be seen before the bell moves on.
@@ -256,9 +258,13 @@ describe("Reindeer Roundup levels", () => {
         const before = makeLevel(seed, Math.max(1, number - 1));
         expect(level.yard.bottom).toBeGreaterThanOrEqual(before.yard.bottom);
         expect(level.width).toBeGreaterThanOrEqual(before.width);
-        // Every yard is wider and longer than the screen, with its fence just inside the world's edge.
-        expect(level.width).toBeGreaterThan(VIEW_WIDTH);
+        // The first yard is as wide as the screen; every one after it is wider. All are longer than the screen, with
+        // the fence just inside the world's edge.
+        if (number === 1) expect(level.width).toBe(VIEW_WIDTH);
+        else expect(level.width).toBeGreaterThan(VIEW_WIDTH);
         expect(level.yard.bottom).toBeGreaterThan(VIEW_HEIGHT);
+        // The first stable is in the middle of the top fence, and Santa starts outside it.
+        expect(level.pens[0].x).toBe(level.width / 2);
         expect(level.yard.right).toBe(level.width - level.yard.left);
         expect(level.par.gold).toBeLessThan(level.par.silver);
         for (const spot of [...level.starts, ...level.props]) {
@@ -268,8 +274,32 @@ describe("Reindeer Roundup levels", () => {
         for (const prop of level.props) {
           expect(level.pens.some((pen) => Math.abs(prop.x - pen.x) < 20 && prop.y < 80)).toBe(false);
         }
+        // One tree in every yard is bare, waiting for its lights.
+        expect(level.props.filter((prop) => prop.bare).map((prop) => prop.kind)).toEqual(["tree"]);
+        expect(level.props.some((prop) => prop.lit)).toBe(false);
       }
     }
+    // The yards grow outward from the first, and stop growing.
+    const widths = [1, 2, 3, 4, 5, 7, 9, 20].map((number) => makeLevel(1, number).width);
+    expect(widths).toEqual([...widths].sort((a, b) => a - b));
+    expect(new Set(widths).size).toBeGreaterThanOrEqual(6);
+    expect(makeLevel(1, 9).width).toBe(makeLevel(1, 20).width);
+  });
+
+  it("starts with a yard that only scrolls down, and only a little", () => {
+    const state = createRoundup({ seed: 6, cookie: "never" });
+    const lowest = state.level.yard.bottom + 7 - VIEW_HEIGHT;
+    expect(lowest).toBeGreaterThan(20);
+    expect(lowest).toBeLessThan(45);
+    for (let step = 0; step < 4 * SECOND; step++) stepRoundup(state, { x: 1, y: 1, bell: false });
+    expect(state.camera).toEqual({ x: 0, y: lowest });
+    for (let step = 0; step < 4 * SECOND; step++) stepRoundup(state, { x: -1, y: -1, bell: false });
+    expect(state.camera).toEqual({ x: 0, y: 0 });
+    // Two of the herd are on the screen from the start, and the third is just below it.
+    const fresh = createRoundup({ seed: 6, cookie: "never" });
+    const below = fresh.deer.filter((deer) => deer.y > VIEW_HEIGHT);
+    expect(below).toHaveLength(1);
+    expect(below[0].y).toBeLessThan(fresh.level.yard.bottom);
   });
 
   it("is herded level after level by the autopilot, on every seed tried", () => {
@@ -300,8 +330,18 @@ describe("Reindeer Roundup levels", () => {
         medals[state.medal!]++;
       }
     }
-    expect(medals.gold).toBeGreaterThanOrEqual(12);
-    expect(medals.bronze).toBeLessThanOrEqual(1);
+    expect(medals.gold).toBeGreaterThanOrEqual(13);
+    expect(medals.bronze).toBe(0);
+    // And where there is a stream to get the herd across, and a wind, there is time for those too.
+    const wet = { gold: 0, silver: 0, bronze: 0 };
+    for (let seed = 1; seed <= 6; seed++) {
+      const state = createRoundup({ seed, level: 6, cookie: "never", hearts: 99 });
+      play(state, (run) => herd(run, { bell: true }), isOver, 400);
+      expect(state.mode, `seed ${seed} level 6`).toBe("cleared");
+      wet[state.medal!]++;
+    }
+    expect(wet.gold).toBeGreaterThanOrEqual(4);
+    expect(wet.bronze).toBeLessThanOrEqual(1);
 
     const mean = (number: number, time: "gold" | "silver") =>
       Array.from({ length: 20 }, (_, seed) => makeLevel(seed, number).par[time]).reduce((sum, par) => sum + par) / 20;
@@ -331,18 +371,25 @@ describe("Reindeer Roundup levels", () => {
   });
 
   it("scrolls the screen about a yard after Santa, both ways, and back up to the stable once it is full", () => {
-    const state = createRoundup({ seed: 3, cookie: "never" });
-    expect(state.camera).toEqual({ x: 0, y: 0 });
+    const state = createRoundup({ seed: 3, level: 3, cookie: "never" });
+    // Nothing in the way of a straight walk.
+    Object.assign(state.level, { rocks: [], patches: [], props: [] });
+    const middle = state.level.width / 2 - VIEW_WIDTH / 2;
+    expect(state.camera).toEqual({ x: middle, y: 0 });
     for (let step = 0; step < 6 * SECOND; step++) stepRoundup(state, { x: 0, y: 1, bell: false });
     const lowest = state.level.yard.bottom + 7 - VIEW_HEIGHT;
     expect(lowest).toBeGreaterThan(40);
-    expect(state.camera).toEqual({ x: 0, y: lowest });
+    expect(state.camera).toEqual({ x: middle, y: lowest });
 
     // And across: the yard is wider than the screen, and the screen stops at its far fence.
     for (let step = 0; step < 6 * SECOND; step++) stepRoundup(state, { x: 1, y: 0, bell: false });
     const furthest = state.level.width - VIEW_WIDTH;
     expect(furthest).toBeGreaterThan(40);
     expect(state.camera).toEqual({ x: furthest, y: lowest });
+    // And back the other way, to its near one.
+    for (let step = 0; step < 8 * SECOND; step++) stepRoundup(state, { x: -1, y: 0, bell: false });
+    expect(state.camera).toEqual({ x: 0, y: lowest });
+    for (let step = 0; step < 8 * SECOND; step++) stepRoundup(state, { x: 1, y: 0, bell: false });
     // Santa is on screen wherever he stands.
     expect(state.santa.x).toBeGreaterThan(state.level.yard.right - 1);
     expect(state.santa.x - state.camera.x).toBeLessThan(VIEW_WIDTH);
@@ -351,7 +398,7 @@ describe("Reindeer Roundup levels", () => {
     // Half way back, he is in the middle of it.
     Object.assign(state.santa, { x: state.level.width / 2, y: 100 });
     for (let step = 0; step < 3 * SECOND; step++) stepRoundup(state);
-    expect(state.camera.x).toBe(state.level.width / 2 - VIEW_WIDTH / 2);
+    expect(state.camera.x).toBe(middle);
 
     play(state, (run) => herd(run), isOver);
     for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
@@ -806,7 +853,7 @@ describe("Reindeer Roundup ground and weather", () => {
   it("has a drift from the first yard, brings in ice in the third and wind in the sixth, and mixes them later", () => {
     const kinds = (seed: number, number: number) => new Set(makeLevel(seed, number).patches.map(({ kind }) => kind));
     for (let seed = 1; seed <= 20; seed++) {
-      expect(makeLevel(seed, 1).patches.map(({ kind }) => kind)).toEqual(["drift"]);
+      expect(kinds(seed, 1)).toEqual(new Set(["drift"]));
       expect(kinds(seed, 2)).toEqual(new Set(["drift"]));
       expect(kinds(seed, 3)).toEqual(new Set(["ice"]));
       expect(kinds(seed, 4)).toEqual(new Set(["ice"]));
@@ -825,6 +872,47 @@ describe("Reindeer Roundup ground and weather", () => {
     const late = Array.from({ length: 30 }, (_, seed) => makeLevel(seed, 12));
     expect(late.some((level) => level.wind !== 0)).toBe(true);
     expect(late.some((level) => level.patches.some(({ kind }) => kind === "ice"))).toBe(true);
+  });
+
+  it("heaps its drifts up differently every time: a mound alone, or a few run together, small or big", () => {
+    /** The drifts of a yard: mounds that touch are one drift. */
+    const driftsOf = (seed: number, number: number) => {
+      const mounds = makeLevel(seed, number).patches.filter(({ kind }) => kind === "drift");
+      const drifts: (typeof mounds)[] = [];
+      for (const mound of mounds) {
+        const touching = drifts.find((drift) =>
+          drift.some((other) => Math.abs(other.x - mound.x) < other.rx + mound.rx && Math.abs(other.y - mound.y) < 20),
+        );
+        if (touching != null) touching.push(mound);
+        else drifts.push([mound]);
+      }
+      return drifts;
+    };
+    const drifts = Array.from({ length: 30 }, (_, seed) => driftsOf(seed, 2)).flat();
+    const counts = new Set(drifts.map((drift) => drift.length));
+    expect(counts.has(1)).toBe(true);
+    expect(counts.has(2)).toBe(true);
+    expect([...counts].some((count) => count >= 3)).toBe(true);
+    // From a heap a deer could step over to a bank across a third of the screen.
+    const widths = drifts.map((drift) => {
+      const left = Math.min(...drift.map((mound) => mound.x - mound.rx));
+      return Math.max(...drift.map((mound) => mound.x + mound.rx)) - left;
+    });
+    expect(Math.min(...widths)).toBeLessThan(26);
+    expect(Math.max(...widths)).toBeGreaterThan(55);
+    expect(new Set(drifts.map((drift) => drift.map(({ rx, ry }) => `${rx}x${ry}`).join())).size).toBeGreaterThan(
+      drifts.length * 0.8,
+    );
+    // Every mound of one is wider than it is tall, and none is a speck.
+    for (const mound of drifts.flat()) {
+      expect(mound.rx).toBeGreaterThan(mound.ry);
+      expect(mound.rx).toBeGreaterThanOrEqual(6);
+      expect(mound.ry).toBeGreaterThanOrEqual(4);
+    }
+    // The first yard's is a big mound with two small ones run into it, the same for everyone.
+    expect(driftsOf(1, 1)).toHaveLength(1);
+    expect(driftsOf(1, 1)[0]).toHaveLength(3);
+    expect(driftsOf(1, 1)).toEqual(driftsOf(9, 1));
   });
 
   it("lets nobody stop or turn on ice: Santa slides on when the pad is let go", () => {
@@ -953,7 +1041,7 @@ describe("Reindeer Roundup rocks and streams", () => {
       for (const number of [4, 6]) {
         const level = makeLevel(seed, number);
         expect(level.rocks).toHaveLength(0);
-        expect(level.water).toHaveLength(1);
+        expect(level.water.length).toBeGreaterThanOrEqual(1);
         expect(level.bridges.length).toBeGreaterThanOrEqual(1);
       }
 
@@ -976,22 +1064,72 @@ describe("Reindeer Roundup rocks and streams", () => {
           for (let y = level.yard.top; y < 86; y += 4) expect(isBlocked(level, pen.x, y), where).toBe(false);
         }
         for (const bridge of level.bridges) {
-          const [water] = level.water;
-          expect(bridge.top).toBeLessThan(water.top);
-          expect(bridge.bottom).toBeGreaterThan(water.bottom);
-          expect(bridge.left).toBeGreaterThan(water.left);
-          expect(bridge.right).toBeLessThan(water.right);
+          // The water under a bridge: it lies right across all of it, inside the yard.
+          const under = level.water.filter((slice) => slice.right > bridge.left && slice.left < bridge.right);
+          expect(under.length, where).toBeGreaterThanOrEqual(1);
+          for (const slice of under) {
+            expect(bridge.top).toBeLessThan(slice.top);
+            expect(bridge.bottom).toBeGreaterThan(slice.bottom);
+          }
+          expect(bridge.left).toBeGreaterThan(level.yard.left);
+          expect(bridge.right).toBeLessThan(level.yard.right);
           const middle = (bridge.left + bridge.right) / 2;
-          expect(isBlocked(level, middle, (water.top + water.bottom) / 2)).toBe(false);
-          expect(isBlocked(level, bridge.left - 4, (water.top + water.bottom) / 2)).toBe(true);
+          const stream = under[Math.floor(under.length / 2)];
+          expect(isBlocked(level, middle, (stream.top + stream.bottom) / 2), where).toBe(false);
+          // And there is water either side of it: a bridge goes over the stream, not off the end of it.
+          for (const x of [bridge.left - 4, bridge.right + 4]) {
+            const beside = level.water.find((slice) => x >= slice.left && x <= slice.right);
+            expect(beside, where).toBeDefined();
+            expect(isBlocked(level, x, (beside!.top + beside!.bottom) / 2), where).toBe(true);
+          }
         }
       }
     }
     expect([...shapes].sort()).toEqual(["ledge", "spine"]);
-    // A long stream has a second bridge.
-    const late = Array.from({ length: 40 }, (_, seed) => makeLevel(seed, 6));
-    expect(late.some((level) => level.bridges.length === 2)).toBe(true);
-    expect(late.some((level) => level.bridges.length === 1)).toBe(true);
+  });
+
+  it("never stops a stream short in open snow: it runs through the yard, or out under the bottom, or into a pond", () => {
+    /** How a stream runs, from where its water is. */
+    const shapeOf = (level: ReturnType<typeof makeLevel>) => {
+      const { water, yard } = level;
+      const deepest = Math.max(...water.map((slice) => slice.bottom - slice.top));
+      const atLeft = water[0].left <= yard.left;
+      const atRight = water.at(-1)!.right >= yard.right;
+      if (atLeft && atRight) {
+        const middles = water.map((slice) => (slice.top + slice.bottom) / 2);
+        const ends = Math.abs(middles[0] - middles.at(-1)!);
+        const sag = Math.max(...middles.map((middle) => Math.abs(middle - middles[0])));
+        return water.length === 1 ? "straight" : ends > 12 ? "slant" : sag > 6 ? "bow" : "straight";
+      }
+      // One side only: the other end of it is under the bottom fence, or a pond.
+      expect(atLeft || atRight).toBe(true);
+      if (Math.max(...water.map((slice) => slice.bottom)) >= yard.bottom) return "bend";
+      expect(deepest).toBeGreaterThanOrEqual(20);
+      return "pond";
+    };
+    const shapes = new Map<string, number[]>();
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const number of [4, 6]) {
+        const level = makeLevel(seed, number);
+        const { water } = level;
+        // One body of water, left to right: each column of it meets the next.
+        for (let index = 1; index < water.length; index++) {
+          expect(water[index].left).toBe(water[index - 1].right);
+          expect(water[index].top).toBeLessThan(water[index - 1].bottom);
+          expect(water[index].bottom).toBeGreaterThan(water[index - 1].top);
+        }
+        // It keeps clear of the lane under every gate.
+        for (const slice of water) expect(slice.top).toBeGreaterThan(88);
+        const shape = shapeOf(level);
+        // The first stream a run meets ends in a pond, so there is a way round it as well as over it.
+        if (number === 4) expect(shape, `seed ${seed}`).toBe("pond");
+        else shapes.set(shape, [...(shapes.get(shape) ?? []), level.bridges.length]);
+        // A pond or a bend has one bridge; a stream that cuts the yard in two has more.
+        if (shape === "pond") expect(level.bridges).toHaveLength(1);
+        else if (shape !== "bend") expect(level.bridges.length, `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+    expect([...shapes.keys()].sort()).toEqual(["bend", "bow", "pond", "slant", "straight"]);
   });
 
   it("stops Santa at a rock face, and lets him walk round the end of it", () => {
@@ -1566,6 +1704,8 @@ describe("Reindeer Roundup stables", () => {
   /** A yard with two stables, Santa out of everyone's way, and the herd out of the gates'. */
   const twoStables = () => {
     const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "never" });
+    // Open ground, so that everyone stays where they are put.
+    Object.assign(state.level, { rocks: [], patches: [], props: [] });
     Object.assign(state.santa, { x: 160, y: state.level.yard.bottom });
     state.deer.forEach((deer, index) => Object.assign(deer, { x: 130 + index * 14, y: 110, idle: 99 }));
     return state;
@@ -1576,37 +1716,77 @@ describe("Reindeer Roundup stables", () => {
     stepRoundup(state);
   };
 
-  it("has one stable that holds the herd at first, then two, far apart, that each hold a little over half", () => {
+  it("has one stable in the middle that holds the herd at first, then a second out to one side, then a third", () => {
     for (let seed = 1; seed <= 20; seed++) {
       for (let number = 1; number <= 14; number++) {
         const level = makeLevel(seed, number);
         const count = herdSize(number);
         const rooms = level.pens.map((pen) => pen.room);
-        if (number < TWO_STABLES_FROM) expect(rooms).toEqual([count]);
-        else {
-          expect(level.pens.map((pen) => pen.x)).toEqual([GATE_MOUTH.x, level.width - GATE_MOUTH.x]);
-          // Neither holds the herd; between them there is a stall or two to spare.
-          expect(rooms[0]).toBeLessThan(count);
-          expect(rooms[1]).toBe(rooms[0]);
-          expect(rooms[0] * 2).toBeGreaterThan(count);
-          expect(rooms[0] * 2).toBeLessThanOrEqual(count + 2);
-          expect(rooms[0]).toBeLessThanOrEqual(STALLS.length);
-          // Too far apart to be on the screen together.
-          expect(level.pens[1].x - level.pens[0].x).toBeGreaterThanOrEqual(VIEW_WIDTH);
-        }
-        expect(level.pens.every((pen) => !pen.full)).toBe(true);
+        const stables = number >= THREE_STABLES_FROM ? 3 : number >= TWO_STABLES_FROM ? 2 : 1;
+        expect(level.pens).toHaveLength(stables);
+        // The first is always in the middle of the top fence, where Santa starts.
+        expect(level.pens[0].x).toBe(level.width / 2);
         expect(level.santa.x).toBe(level.pens[0].x);
+        expect(level.pens.every((pen) => !pen.full)).toBe(true);
+        if (stables === 1) {
+          expect(rooms).toEqual([count]);
+          continue;
+        }
+        // None holds the herd, nor do all but one of them; between them all there is a stall or two to spare.
+        expect(new Set(rooms).size).toBe(1);
+        expect(rooms[0] * (stables - 1)).toBeLessThan(count);
+        expect(rooms[0] * stables).toBeGreaterThan(count);
+        expect(rooms[0] * stables).toBeLessThanOrEqual(count + stables);
+        expect(rooms[0]).toBeLessThanOrEqual(STALLS.length);
+        // The others are well out to the side, clear of the first and of the world's edge.
+        for (const pen of level.pens.slice(1)) {
+          expect(Math.abs(pen.x - level.pens[0].x)).toBeGreaterThanOrEqual(100);
+          expect(pen.x).toBeGreaterThanOrEqual(48);
+          expect(pen.x).toBeLessThanOrEqual(level.width - 48);
+        }
+        // With three, there is one either side.
+        if (stables === 3) expect(level.pens[1].x).toBeLessThan(level.pens[0].x);
+        if (stables === 3) expect(level.pens[2].x).toBeGreaterThan(level.pens[0].x);
       }
     }
-    // The first yard's stable never moves. Later ones are at either end of the fence, or in the middle.
+    // The first yard's stable is where it always was. A second stable may be on either side of the first.
     expect(makeLevel(3, 1).pens[0].x).toBe(GATE_MOUTH.x);
-    expect(new Set(Array.from({ length: 30 }, (_, seed) => makeLevel(seed, 3).pens[0].x)).size).toBe(3);
+    const sides = Array.from({ length: 30 }, (_, seed) => makeLevel(seed, TWO_STABLES_FROM).pens);
+    expect(new Set(sides.map(([first, second]) => Math.sign(second.x - first.x)))).toEqual(new Set([-1, 1]));
   });
 
   it("says there are two stables, and how many each holds, the first time a run meets them", () => {
     const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "never" });
     expect(state.toasts.map((toast) => toast.text)).toContain("TWO STABLES! EACH HOLDS 3");
     for (const toast of state.toasts) expect(textWidth(toast.text)).toBeLessThan(SCREEN_WIDTH - 8);
+
+    // And three, when they come.
+    const later = createRoundup({ seed: 2, level: THREE_STABLES_FROM, cookie: "never" });
+    expect(later.level.pens).toHaveLength(3);
+    expect(later.toasts.map((toast) => toast.text)).toContain("THREE STABLES! EACH HOLDS 3");
+    for (const toast of later.toasts) expect(textWidth(toast.text)).toBeLessThan(SCREEN_WIDTH - 8);
+  });
+
+  it("sends a deer turned away at a full stable to another, when there are three", () => {
+    const state = createRoundup({ seed: 2, level: THREE_STABLES_FROM, cookie: "never" });
+    Object.assign(state.level, { rocks: [], patches: [], props: [], water: [], bridges: [] });
+    Object.assign(state.santa, { x: 200, y: state.level.yard.bottom });
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: 150 + index * 14, y: 120, idle: 99 }));
+    const [first, left, right] = state.level.pens;
+    const [a, b, c, late, ...rest] = state.deer;
+    for (const deer of [a, b, c]) walkIn(state, deer, first.x);
+    expect(first.full).toBe(true);
+    Object.assign(late, { x: first.x, y: STABLE.bottom + 6 });
+    stepRoundup(state);
+    const said = state.toasts.map((toast) => toast.text);
+    expect(said).toContain("THAT STABLE IS FULL! TRY ANOTHER");
+    for (const text of said) expect(textWidth(text)).toBeLessThan(SCREEN_WIDTH - 8);
+    // Either of the others will have it.
+    walkIn(state, late, left.x);
+    expect([late.mode, late.pen]).toEqual(["penned", 1]);
+    for (const deer of rest) walkIn(state, deer, right.x);
+    expect(state.mode).toBe("cleared");
+    expect(state.level.pens.map((pen) => pen.full)).toEqual([true, false, true]);
   });
 
   it("shuts a stable's gate when it is full, turns away a deer on its way in, and says so once", () => {
@@ -1669,16 +1849,18 @@ describe("Reindeer Roundup stables", () => {
     expect(state.gates[0]).toBe(0);
   });
 
-  it("is filled one after the other by the autopilot, which walks the rest of the herd across to the second", () => {
-    for (let seed = 1; seed <= 4; seed++) {
-      const state = createRoundup({ seed, level: TWO_STABLES_FROM, cookie: "never", hearts: 99 });
-      play(state, (run) => herd(run, { bell: true }), isOver, 400);
-      expect(state.mode, `seed ${seed}`).toBe("cleared");
-      const inEach = state.level.pens.map((_, index) => state.deer.filter((deer) => deer.pen === index).length);
-      expect(inEach[0] + inEach[1]).toBe(state.deer.length);
-      for (const [index, count] of inEach.entries()) {
-        expect(count).toBeGreaterThan(0);
-        expect(count).toBeLessThanOrEqual(state.level.pens[index].room);
+  it("is filled one after the other by the autopilot, which walks the rest of the herd across to the next", () => {
+    for (const number of [TWO_STABLES_FROM, THREE_STABLES_FROM]) {
+      for (let seed = 1; seed <= 3; seed++) {
+        const state = createRoundup({ seed, level: number, cookie: "never", hearts: 99 });
+        play(state, (run) => herd(run, { bell: true }), isOver, 400);
+        expect(state.mode, `seed ${seed} level ${number}`).toBe("cleared");
+        const inEach = state.level.pens.map((_, index) => state.deer.filter((deer) => deer.pen === index).length);
+        expect(inEach.reduce((sum, count) => sum + count)).toBe(state.deer.length);
+        for (const [index, count] of inEach.entries()) {
+          expect(count).toBeGreaterThan(0);
+          expect(count).toBeLessThanOrEqual(state.level.pens[index].room);
+        }
       }
     }
   });
@@ -1707,18 +1889,28 @@ describe("Reindeer Roundup stables", () => {
 
 describe("Reindeer Roundup picture", () => {
   it("points at loose deer and open gates the screen has scrolled away from, whichever way they are", () => {
-    const state = createRoundup({ seed: 2, level: TWO_STABLES_FROM, cookie: "never" });
-    const [first, second] = state.level.pens;
+    const state = createRoundup({ seed: 2, level: THREE_STABLES_FROM, cookie: "never" });
+    const [first, left, right] = state.level.pens;
     const screen = createScreen();
-    /** Whether a colour shows anywhere in a strip down one edge of the picture, below the top line of news. */
-    const atEdge = (side: "left" | "right", shade: number) => {
+    /** How much of a colour shows in a strip down one edge of the picture, below the top line of news. */
+    const count = (side: "left" | "right", shade: number) => {
       state.toasts = [];
       drawRoundup(screen, state);
       const from = side === "left" ? 0 : SCREEN_WIDTH - 7;
+      let found = 0;
       for (let y = 11; y < VIEW_HEIGHT; y++) {
-        for (let x = from; x < from + 7; x++) if (screen.pixels[y * SCREEN_WIDTH + x] === shade) return true;
+        for (let x = from; x < from + 7; x++) if (screen.pixels[y * SCREEN_WIDTH + x] === shade) found++;
       }
-      return false;
+      return found;
+    };
+    /** Whether a pointer in that colour is at that edge: more of the colour than the yard has there without them. */
+    const atEdge = (side: "left" | "right", shade: number) => {
+      const pointed = count(side, shade);
+      // Only a run in play has pointers.
+      state.mode = "cleared";
+      const plain = count(side, shade);
+      state.mode = "play";
+      return pointed > plain;
     };
     const top = (shade: number) => {
       state.toasts = [];
@@ -1726,28 +1918,30 @@ describe("Reindeer Roundup picture", () => {
       return [...screen.pixels.slice(SCREEN_WIDTH * 2, SCREEN_WIDTH * 7)].includes(shade);
     };
 
-    // Santa at the first stable: the herd and the second gate are all off to the right.
+    // At the left-hand end of the yard: the herd and two of the gates are all off to the right.
     state.camera = { x: 0, y: 0 };
-    state.deer.forEach((deer, index) => Object.assign(deer, { x: second.x + index * 12 - 20, y: 70 }));
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: right.x + index * 9 - 30, y: 70 }));
     expect(atEdge("right", RED)).toBe(true);
     expect(atEdge("right", GOLD)).toBe(true);
     expect(atEdge("left", RED)).toBe(false);
 
-    // From the second stable, looking back: the herd is off to the left now, and so is the first gate.
+    // From the right-hand end, looking back: the herd is off to the left now, and so are the other gates.
     state.camera = { x: state.level.width - VIEW_WIDTH, y: 0 };
-    state.deer.forEach((deer, index) => Object.assign(deer, { x: first.x + index * 12 - 20, y: 70 }));
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: left.x + index * 9 - 30, y: 70 }));
     expect(atEdge("left", RED)).toBe(true);
     expect(atEdge("left", GOLD)).toBe(true);
     expect(atEdge("right", RED)).toBe(false);
 
     // A full stable is nowhere to go: no arrow for it.
     first.full = true;
+    left.full = true;
     expect(atEdge("left", GOLD)).toBe(false);
     first.full = false;
+    left.full = false;
 
-    // Down the yard, both gates are above; the nearer one is straight up, the other off to the side.
+    // Down the yard, the gates are above; the nearest is straight up, the others off to the side.
     state.camera = { x: 0, y: 60 };
-    state.deer.forEach((deer, index) => Object.assign(deer, { x: 30 + index * 20, y: 130 }));
+    state.deer.forEach((deer, index) => Object.assign(deer, { x: 20 + index * 18, y: 130 }));
     expect(top(GOLD)).toBe(true);
     expect(atEdge("right", GOLD)).toBe(true);
     expect(atEdge("right", RED)).toBe(false);
@@ -1813,5 +2007,34 @@ describe("Reindeer Roundup picture", () => {
     const gateRows = SCREEN_WIDTH * (GATE_MOUTH.y + 10);
     expect([...withPanel.pixels.slice(0, gateRows)]).toEqual([...without.pixels.slice(0, gateRows)]);
     expect([...withPanel.pixels]).not.toEqual([...without.pixels]);
+  });
+
+  it("parks Santa's sleigh beside the first stable, and stacks presents beside the others", () => {
+    const screen = createScreen();
+    /** Whether any red shows above the top fence between two places along it, with the screen's corner at `left`. */
+    const redBetween = (state: Roundup, from: number, to: number) => {
+      state.toasts = [];
+      state.camera = { x: clamp(from - 40, 0, state.level.width - VIEW_WIDTH), y: 0 };
+      drawRoundup(screen, state);
+      for (let y = 14; y < 34; y++) {
+        for (let x = from; x < to; x++) {
+          if (screen.pixels[y * SCREEN_WIDTH + x - state.camera.x] === RED) return true;
+        }
+      }
+      return false;
+    };
+    const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+    for (const number of [1, 3, TWO_STABLES_FROM, THREE_STABLES_FROM]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const state = createRoundup({ seed, level: number, cookie: "never" });
+        const [first, ...others] = state.level.pens;
+        // Something red stands just past one wall or the other of every stable: the sleigh, or a present.
+        for (const pen of [first, ...others]) {
+          const beside =
+            redBetween(state, pen.x + 46, pen.x + 46 + 26) || redBetween(state, pen.x - 46 - 26, pen.x - 46);
+          expect(beside, `seed ${seed} level ${number} stable at ${pen.x}`).toBe(true);
+        }
+      }
+    }
   });
 });

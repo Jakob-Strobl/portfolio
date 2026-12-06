@@ -306,6 +306,70 @@ export const TREE = sprite([
   ".....kkkkkk.....",
 ]);
 
+/** The same pine before anyone has dressed it: no star, no baubles. A string of lights goes on it in play. */
+export const TREE_BARE = sprite([
+  ".......kk.......",
+  "......kddk......",
+  ".....kwwddk.....",
+  "....kwdddddk....",
+  "...kwddddddkk...",
+  "....kddddddk....",
+  "...kwwddddddk...",
+  "..kwwddddddddk..",
+  ".kwddddddddddk..",
+  "..kkddddddddkk..",
+  "..kwwddddddddk..",
+  ".kwwdddddddddkk.",
+  "kwddddddddddddkk",
+  ".kkkddddddddkkk.",
+  "....kkkbkkkk....",
+  "......kbbk......",
+  "......kbbk......",
+  ".....kkkkkk.....",
+]);
+/** Where the bulbs of a string of lights sit on a tree, from its top left corner. */
+export const TREE_BULBS = [
+  [7, 3],
+  [5, 5],
+  [9, 6],
+  [4, 8],
+  [8, 8],
+  [11, 9],
+  [5, 11],
+  [9, 11],
+  [3, 12],
+  [12, 12],
+] as const;
+
+/** Santa's sleigh, parked by the first stable with a sack in the back. */
+export const SLEIGH = sprite([
+  "...............kkkk.....",
+  "..............kbbbbk....",
+  "...kk........kbbubbbk...",
+  "..krrk.......kbubbbbk...",
+  ".krrrk....kkkkkkkkkkkk..",
+  ".krrrkkkkkrrrrrrrrrrrrk.",
+  ".krrrrrrrrrrrrrrrrrrrrk.",
+  ".kmryyyyyyyyyyyyyyyyrmk.",
+  "..kmrrrrrrrrrrrrrrrrmk..",
+  "...kkkkkkkkkkkkkkkkkk...",
+  "y.....k..........k.....y",
+  "yy....k..........k....yy",
+  ".yyyyyyyyyyyyyyyyyyyyyy.",
+]);
+
+/** A wrapped present: a box in one colour, a ribbon and bow in another. */
+function gift(box: string, ribbon: string) {
+  return sprite(
+    ["..RR.RR..", "...RRR...", "kkkkkkkkk", "kBBBRBBBk", "kRRRRRRRk", "kBBBRBBBk", "kBBBRBBBk", "kkkkkkkkk"].map(
+      (row) => row.replaceAll("B", box).replaceAll("R", ribbon),
+    ),
+  );
+}
+/** The one that comes over the fence, and the others in the heap beside a stable. */
+export const PRESENT = gift("r", "y");
+export const PRESENTS = [gift("d", "w"), gift("i", "r"), PRESENT];
+
 export const SNOWMAN = sprite([
   ".....kkkkk......",
   ".....krrrk......",
@@ -343,6 +407,8 @@ export const BELL_ICON = sprite(["..k..", ".kkk.", ".kkk.", "kkkkk", "..k.."]);
 export const DEER_ICON = sprite(["k.k.k.k", ".kk.kk.", "..kkk..", "..kkk..", "...k..."]);
 export const CARROT_ICON = sprite(["...kk", "..kk.", ".kkk.", "kkk..", "kk..."]);
 export const MILK_ICON = sprite([".kkk.", "kkkkk", "kkkkk", "kkkkk", ".kkk."]);
+/** A string of lights: three bulbs on a wire. */
+export const LIGHTS_ICON = sprite(["kkkkk", "k.k.k", "k.k.k", ".....", "....."]);
 export const HEART_ICON = sprite(["kk.kk", "kkkkk", "kkkkk", ".kkk.", "..k.."]);
 
 /** A medal on its ribbon, in each of the three metals. */

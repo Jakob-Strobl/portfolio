@@ -10,12 +10,13 @@
  * a glass of milk in hand gives one back. With none left the run is over. Cookies, carrots and milk all come over the
  * fence: a carrot put down draws the deer to it.
  *
- * Every yard is wider and longer than the screen, which follows Santa about it. They have drifts of deep snow, which
- * slow everyone down; ice, which nobody can turn or stop on; a wind that gusts across and pushes whatever is not
- * nailed down, cookies included; and rock and streams, which have to be gone round, or over by a bridge.
+ * Every yard after the first is wider than the screen, and all are longer; the screen follows Santa about. They have
+ * drifts of deep snow, which slow everyone down; ice, which nobody can turn or stop on; a wind that gusts across and
+ * pushes whatever is not nailed down, cookies included; and rock and streams, which have to be gone round, or over by
+ * a bridge.
  *
- * Later yards have two stables, and neither holds the whole herd: once one is full its gate shuts, and the rest of
- * the herd has to be walked to the other.
+ * Later yards have two stables and then three, and none holds the whole herd. Once one is full its gate shuts, and
+ * the rest of the herd has to be walked to another.
  */
 
 import { featById } from "./feats";
@@ -498,7 +499,8 @@ function enterLevel(state: Roundup, number: number) {
   state.wind = { lull: level.wind === 0 ? Infinity : between(state, 2.5, 4), blowing: 0, strength: 0 };
   // One line about the yard, for the first thing in it this run has not met before, and one about the herd.
   const news: [id: string, there: boolean, text: string][] = [
-    ["stables", level.pens.length > 1, `TWO STABLES! EACH HOLDS ${level.pens[0].room}`],
+    ["stables", level.pens.length === 2, `TWO STABLES! EACH HOLDS ${level.pens[0].room}`],
+    ["three", level.pens.length > 2, `THREE STABLES! EACH HOLDS ${level.pens[0].room}`],
     ["wind", level.wind !== 0, "WIND! IT GUSTS ACROSS THE YARD"],
     ["stream", level.water.length > 0, "A STREAM! OVER THE BRIDGE, OR ROUND"],
     ["rocks", level.rocks.length > 0, "ROCKS! THE HERD GOES ROUND"],
@@ -855,7 +857,10 @@ function pen(state: Roundup, deer: Deer, index: number) {
     for (const other of state.deer) {
       if (other.mode === "free" && other.y < YARD_TOP && penAt(state.level, other.x) === index) turnAway(other, home);
     }
-    if (state.deer.some((other) => other.mode !== "penned")) hint(state, "full", "THAT STABLE IS FULL! TRY THE OTHER");
+    if (state.deer.some((other) => other.mode !== "penned")) {
+      const others = state.level.pens.length > 2 ? "TRY ANOTHER" : "TRY THE OTHER";
+      hint(state, "full", `THAT STABLE IS FULL! ${others}`);
+    }
   }
   if (!deer.scored) {
     const kind = deerKind(deer.kind);

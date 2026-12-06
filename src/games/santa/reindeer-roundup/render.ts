@@ -16,14 +16,18 @@ import {
   MEDAL,
   MILK,
   MILK_ICON,
+  PRESENTS,
   SANTA,
   SANTA_FLAT,
+  SLEIGH,
   SNOW_HEAP,
   SNOWMAN,
   STAR,
   SWEAT,
   TOP_HAT,
   TREE,
+  TREE_BARE,
+  TREE_BULBS,
 } from "../cast";
 import {
   BROWN,
@@ -56,7 +60,17 @@ import {
 } from "../stage";
 
 import { type DeerKind, deerKind, type Temper } from "./kinds";
-import { clamp, type Level, type Patch, type Pen, type Point, type Rect, VIEW_HEIGHT, VIEW_WIDTH } from "./level";
+import {
+  clamp,
+  type Level,
+  type Patch,
+  type Pen,
+  type Point,
+  type Prop,
+  type Rect,
+  VIEW_HEIGHT,
+  VIEW_WIDTH,
+} from "./level";
 import {
   type Bait,
   CARD_SECONDS,
@@ -93,37 +107,76 @@ const STRAW = Array.from({ length: 30 }, (_, index) => ({
   shade: (index % 3 === 0 ? WHITE : BROWN) as Shade,
 }));
 
-/** A sheet of ice with a glint or two across it, or a drift of deep snow heaped a little above the ground. */
-function drawPatch(screen: Screen, patch: Patch) {
-  const icy = patch.kind === "ice";
+/** Each row of a round patch of ground: where it is, and how far it reaches either side of the middle. */
+function eachRow(patch: Patch, visit: (y: number, half: number) => void) {
   for (let dy = -patch.ry; dy <= patch.ry; dy++) {
     const half = Math.round(patch.rx * Math.sqrt(1 - (dy / patch.ry) ** 2));
-    if (half <= 0) continue;
-    const y = patch.y + dy;
-    screen.rect(patch.x - half, y, half * 2, 1, icy ? ICE : WHITE);
-    if (icy) {
-      // A pale rim where the snow laps over it.
-      screen.set(patch.x - half, y, WHITE);
-      screen.set(patch.x + half - 1, y, WHITE);
-    } else if (dy > 0) {
-      // Shaded along its lower edge, so it reads as heaped up.
-      screen.rect(patch.x + half - 3, y, 3, 1, ICE);
-      if (dy > patch.ry - 3) screen.dither(patch.x - half, y, half * 2, 1, ICE);
+    if (half > 0) visit(patch.y + dy, half);
+  }
+}
+
+/** A sheet of ice with a glint or two across it. */
+function drawIce(screen: Screen, patch: Patch) {
+  eachRow(patch, (y, half) => {
+    screen.rect(patch.x - half, y, half * 2, 1, ICE);
+    // A pale rim where the snow laps over it.
+    screen.set(patch.x - half, y, WHITE);
+    screen.set(patch.x + half - 1, y, WHITE);
+  });
+  for (const [dx, dy, length] of [
+    [-0.45, -0.3, 5],
+    [0.1, 0.25, 6],
+    [0.4, -0.45, 3],
+  ]) {
+    for (let step = 0; step < length; step++) {
+      screen.set(patch.x + dx * patch.rx + step, patch.y + dy * patch.ry - step, WHITE);
     }
   }
-  if (icy) {
-    for (const [dx, dy, length] of [
-      [-0.45, -0.3, 5],
-      [0.1, 0.25, 6],
-      [0.4, -0.45, 3],
-    ]) {
-      for (let step = 0; step < length; step++) {
-        screen.set(patch.x + dx * patch.rx + step, patch.y + dy * patch.ry - step, WHITE);
+}
+
+/**
+ * Deep snow, heaped up. A drift is a few mounds run together, so they are drawn as one: the shadow they throw on the
+ * ground first, then all their snow, then what makes each a mound of its own: its shaded flank, the line the wind has
+ * cut under its crest, a twig the snow has not quite buried, and a glint that comes and goes.
+ */
+function drawDrifts(screen: Screen, drifts: readonly Patch[], tick: number) {
+  for (const drift of drifts) {
+    eachRow(drift, (y, half) => screen.rect(drift.x - half + 2, y + 2, half * 2, 1, ICE));
+  }
+  for (const drift of drifts) {
+    eachRow(drift, (y, half) => screen.rect(drift.x - half, y, half * 2, 1, WHITE));
+  }
+  for (const drift of drifts) {
+    const { x, y, rx, ry } = drift;
+    eachRow(drift, (row, half) => {
+      const down = (row - y) / ry;
+      // The flank away from the light: the lower right, deeper toward the foot.
+      if (down > 0.15) {
+        const band = Math.round(half * (0.25 + down * 0.45));
+        screen.dither(x + half - band, row, band, 1, ICE);
+        if (down > 0.7) screen.rect(x + half - Math.round(band / 2), row, Math.round(band / 2), 1, ICE);
       }
+    });
+    // Under the crest, where the wind has scooped it: a curl of shade, longer on a big mound.
+    const crest = Math.max(3, Math.round(rx * 0.55));
+    const lip = y - Math.round(ry * 0.45);
+    screen.rect(x - Math.round(rx * 0.5), lip, crest, 1, ICE);
+    screen.rect(x - Math.round(rx * 0.5) + crest, lip + 1, 2, 1, ICE);
+    if (rx > 12) screen.rect(x - Math.round(rx * 0.15), y + Math.round(ry * 0.1), Math.round(rx * 0.4), 1, ICE);
+    // A big one has swallowed a bush: the tips of it show.
+    if (rx > 15) {
+      const twig = x - Math.round(rx * 0.3) + ((x * 7 + y * 3) % 5);
+      screen.rect(twig, y - ry + 1, 1, 3, UMBER);
+      screen.set(twig - 1, y - ry, UMBER);
+      screen.set(twig + 1, y - ry + 1, UMBER);
     }
-  } else {
-    for (const dx of [-0.5, 0, 0.45]) {
-      screen.rect(patch.x + dx * patch.rx - 2, patch.y - patch.ry * 0.3 + Math.abs(dx) * 6, 4, 1, ICE);
+    // A glint on the crest now and then, each mound in its own time.
+    const beat = Math.floor(tick / 9 + x * 3 + y) % 23;
+    if (beat < 2) {
+      const gx = x - Math.round(rx * 0.25) + (beat === 0 ? 0 : 1);
+      screen.set(gx, lip - 2, ICE);
+      screen.set(gx - 1, lip - 1, ICE);
+      screen.set(gx + 1, lip - 1, ICE);
     }
   }
 }
@@ -141,27 +194,28 @@ function drawWind(screen: Screen, state: Roundup) {
   }
 }
 
-/** A stream: dark water between pale banks, with ripples going by. */
-function drawWater(screen: Screen, water: Rect, tick: number, worldWidth: number) {
-  // It runs in under the fence at one side.
-  const left = Math.max(water.left, 3);
-  const right = Math.min(water.right, worldWidth - 3);
-  const width = right - left;
-  screen.rect(left, water.top - 1, width, 1, WHITE);
-  screen.rect(left, water.top, width, water.bottom - water.top, DARK);
-  screen.rect(left, water.bottom, width, 1, ICE);
-  // Rounded off where it ends out in the yard.
-  for (const end of [left, right - 1]) {
-    if (end <= 3 || end >= worldWidth - 4) continue;
-    screen.rect(end, water.top - 1, 1, 2, SNOW);
-    screen.rect(end, water.bottom - 1, 1, 2, SNOW);
+/**
+ * A stream, and its pond if it has one: dark water between pale banks, with ripples going by. The water comes as the
+ * stretch of each column it covers, so the banks are drawn round all of it before any of it is filled in.
+ */
+function drawWater(screen: Screen, water: readonly Rect[], tick: number, worldWidth: number) {
+  // It runs in under the fence at the side.
+  const columns = water
+    .map((slice) => ({ ...slice, left: Math.max(slice.left, 3), right: Math.min(slice.right, worldWidth - 3) }))
+    .filter((slice) => slice.right > slice.left);
+  for (const { left, right, top, bottom } of columns) {
+    const from = Math.max(left - 1, 3);
+    screen.rect(from, top - 1, Math.min(right + 1, worldWidth - 3) - from, bottom - top + 2, WHITE);
   }
-  for (let row = 0; row < 3; row++) {
-    const y = water.top + 2 + row * 3;
-    if (y >= water.bottom - 1) break;
-    const drift = Math.floor(tick / (5 + row)) + row * 9;
-    for (let x = left + 2 + ((drift + row * 5) % 14); x < right - 5; x += 14) {
-      screen.rect(x, y, 3 + (row % 2), 1, row === 1 ? WHITE : ICE);
+  // The near bank is in shade.
+  for (const { left, right, bottom } of columns) screen.rect(left, bottom, right - left, 1, ICE);
+  for (const { left, right, top, bottom } of columns) screen.rect(left, top, right - left, bottom - top, DARK);
+  for (const { left, right, top, bottom } of columns) {
+    for (let y = top + 2, row = 0; y < bottom - 1; y += 3, row++) {
+      const drift = Math.floor(tick / (5 + (row % 3))) + row * 9;
+      for (let x = left; x < right; x++) {
+        if ((x + drift + row * 5) % 14 < 3 + (row % 2)) screen.set(x, y, row % 3 === 1 ? WHITE : ICE);
+      }
     }
   }
 }
@@ -234,6 +288,7 @@ function drawGround(screen: Screen, level: Level, tick = 0) {
     screen.rect(left, 0, 3, 36, UMBER);
     screen.rect(left + 81, 0, 3, 36, UMBER);
   }
+  drawParked(screen, level);
 
   // The yard's other three sides.
   const right = level.width - 3;
@@ -243,10 +298,74 @@ function drawGround(screen: Screen, level: Level, tick = 0) {
     screen.rect(1, y, 3, 2, UMBER);
     screen.rect(right - 1, y, 3, 2, UMBER);
   }
-  drawRail(screen, 0, level.width, end);
-  for (const patch of level.patches) drawPatch(screen, patch);
-  for (const water of level.water) drawWater(screen, water, tick, level.width);
+  for (const patch of level.patches) if (patch.kind === "ice") drawIce(screen, patch);
+  drawDrifts(
+    screen,
+    level.patches.filter(({ kind }) => kind === "drift"),
+    tick,
+  );
+  drawWater(screen, level.water, tick, level.width);
   for (const bridge of level.bridges) drawBridge(screen, bridge);
+  // The bottom fence last: a stream that leaves the yard runs out under it.
+  drawRail(screen, 0, level.width, end);
+}
+
+/** What stands beside the stables, outside the fence: Santa's sleigh by the first, a heap of presents by any other. */
+function drawParked(screen: Screen, level: Level) {
+  const [first, ...others] = level.pens;
+  // The sleigh goes on the side away from a second stable, if there is only the one.
+  const sleighLeft = others.length === 1 && others[0].x > first.x;
+  screen.draw(SLEIGH, sleighLeft ? first.x - 46 - SLEIGH.width : first.x + 46, 21, { flip: sleighLeft });
+  for (const pen of others) {
+    const outward = pen.x < first.x ? -1 : 1;
+    // The heap goes on the stable's far side if there is room there before the world's edge, or else its near side.
+    const room = outward < 0 ? pen.x - 42 : level.width - (pen.x + 42);
+    const left = (room >= 30 ? outward : -outward) < 0 ? pen.x - 46 - 20 : pen.x + 46;
+    screen.draw(PRESENTS[0], left, 26);
+    screen.draw(PRESENTS[1], left + 11, 26);
+    screen.draw(PRESENTS[2], left + 5, 19);
+  }
+}
+
+/** A tree in its season's best, or the bare one: plain, until it has a string of lights on it, which twinkle. */
+function drawProp(screen: Screen, prop: Prop, tick: number) {
+  drawShadow(screen, prop.x, prop.y, 12);
+  if (prop.kind === "snowman") return drawBody(screen, SNOWMAN, prop.x, prop.y + 1);
+  drawBody(screen, prop.bare ? TREE_BARE : TREE, prop.x, prop.y + 1);
+  if (!prop.lit) return;
+  const left = prop.x - TREE_BARE.width / 2;
+  const top = prop.y + 2 - TREE_BARE.height;
+  const colours: Shade[] = [RED, GOLD, ICE, WHITE];
+  TREE_BULBS.forEach(([dx, dy], index) => {
+    // Each bulb changes colour in turn, and blinks off for a moment as it does.
+    const beat = Math.floor(tick / 14 + index * 0.7);
+    if ((tick + index * 9) % 56 < 4) return;
+    screen.set(left + dx, top + dy, colours[(beat + index) % colours.length]);
+  });
+  // And a star on top, at last.
+  screen.rect(left + 7, top - 1, 2, 2, Math.floor(tick / 20) % 4 === 0 ? WHITE : GOLD);
+  // It glints, here and there about it, as nothing else in the yard does.
+  const glints = [
+    [-4, 3],
+    [TREE_BARE.width + 2, 6],
+    [-2, 12],
+    [TREE_BARE.width + 1, 14],
+    [3, -3],
+  ];
+  const [dx, dy] = glints[Math.floor(tick / 18) % glints.length];
+  if (tick % 18 < 10) {
+    screen.set(left + dx, top + dy, GOLD);
+    if (tick % 18 < 5) {
+      for (const [x, y] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        screen.set(left + dx + x, top + dy + y, WHITE);
+      }
+    }
+  }
 }
 
 /** How many of its stalls a stable has filled, on a board over its door: only where there is more than one stable. */
@@ -596,13 +715,7 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
       y: rock.bottom - rock.top > rock.right - rock.left ? rock.top : rock.bottom + 2,
       draw: () => drawRock(screen, rock),
     })),
-    ...state.level.props.map((prop) => ({
-      y: prop.y,
-      draw: () => {
-        drawShadow(screen, prop.x, prop.y, 12);
-        drawBody(screen, prop.kind === "tree" ? TREE : SNOWMAN, prop.x, prop.y + 1);
-      },
-    })),
+    ...state.level.props.map((prop) => ({ y: prop.y, draw: () => drawProp(screen, prop, state.tick) })),
   ];
   // What is left of a snowman lies a little behind its hat.
   for (const heap of state.heaps)
