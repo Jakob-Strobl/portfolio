@@ -197,10 +197,13 @@ describe("Santa handheld", () => {
     const storage = memoryStorage();
     const game = handheld({ storage, playtest: new URLSearchParams("cookie=never") });
     const { inputs } = clearingInputs({ seed: 3, cookie: "never" });
-    game.restart();
     // Mid-run the second button is the mission's own.
-    game.step({ x: 0, y: 0, action: false, second: true });
-    expect(game.phase()).toBe("run");
+    const other = handheld();
+    other.restart();
+    other.step({ x: 0, y: 0, action: false, second: true });
+    expect(other.phase()).toBe("run");
+
+    game.restart();
     for (const input of inputs) game.step(input);
     for (let step = 0; step < 60; step++) game.step(IDLE);
 

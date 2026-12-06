@@ -74,6 +74,10 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
     seconds: index === 5 ? 0.5 : 0.15,
     wave: "triangle",
   })),
+  gust: [
+    { pitch: "noise", at: 0, seconds: 0.9, volume: 0.25 },
+    { pitch: 233, slideTo: 311, at: 0, seconds: 0.9, volume: 0.3, wave: "sine" },
+  ],
   swap: [{ pitch: 880, at: 0, seconds: 0.04, volume: 0.5 }],
   toss: [{ pitch: 932, slideTo: 440, at: 0, seconds: 0.5, volume: 0.5, wave: "triangle" }],
   pickup: [

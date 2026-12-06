@@ -1,7 +1,14 @@
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { drawRoundup } from "../../src/games/santa/reindeer-roundup/render";
 import { DEER_KINDS, deerKind, NAMED_KINDS, pickHerd, PLAIN_KIND } from "../../src/games/santa/reindeer-roundup/kinds";
-import { herdSize, inYard, makeLevel, MAX_HERD, VIEW_HEIGHT } from "../../src/games/santa/reindeer-roundup/level";
+import {
+  herdSize,
+  inYard,
+  makeLevel,
+  MAX_HERD,
+  surfaceAt,
+  VIEW_HEIGHT,
+} from "../../src/games/santa/reindeer-roundup/level";
 import {
   CARD_SECONDS,
   carrotSpot,
@@ -671,6 +678,134 @@ describe("Reindeer Roundup kinds", () => {
     expect(names(events)).toContain("munch");
     expect(state.eaten).toBe(0);
     expect(state.hearts).toBe(3);
+  });
+});
+
+/** A level-one run with one patch of ground laid across the middle of the yard. */
+function withPatch(kind: "ice" | "drift", seed = 4) {
+  const state = createRoundup({ seed, cookie: "never" });
+  state.level.patches = [{ kind, x: 80, y: 100, rx: 30, ry: 16 }];
+  state.deer.forEach((deer, index) =>
+    Object.assign(deer, { x: 14 + index * 14, y: 146, idle: 99, wanderX: 0, wanderY: 0 }),
+  );
+  Object.assign(state.santa, { x: 80, y: 100 });
+  return state;
+}
+
+describe("Reindeer Roundup ground and weather", () => {
+  it("brings in drifts, then ice, then wind, one level at a time, and mixes them later", () => {
+    const kinds = (seed: number, number: number) => new Set(makeLevel(seed, number).patches.map(({ kind }) => kind));
+    for (let seed = 1; seed <= 20; seed++) {
+      expect(makeLevel(seed, 1)).toMatchObject({ patches: [], wind: 0 });
+      expect(kinds(seed, 2)).toEqual(new Set(["drift"]));
+      expect(kinds(seed, 3)).toEqual(new Set(["ice"]));
+      expect(makeLevel(seed, 3).wind).toBe(0);
+      expect(Math.abs(makeLevel(seed, 6).wind)).toBe(1);
+      for (const number of [2, 4, 7, 11, 16]) {
+        const level = makeLevel(seed, number);
+        for (const patch of level.patches) {
+          expect(inYard(level, patch.x, patch.y)).toBe(true);
+          expect(surfaceAt(level, patch.x, patch.y)).toBe(patch.kind);
+          // Never across the gate's mouth.
+          expect(surfaceAt(level, GATE_MOUTH.x, GATE_MOUTH.y)).toBe("snow");
+        }
+      }
+    }
+    const late = Array.from({ length: 30 }, (_, seed) => makeLevel(seed, 12));
+    expect(late.some((level) => level.wind !== 0)).toBe(true);
+    expect(late.some((level) => level.patches.some(({ kind }) => kind === "ice"))).toBe(true);
+  });
+
+  it("lets nobody stop or turn on ice: Santa slides on when the pad is let go", () => {
+    const slideAfter = (state: Roundup) => {
+      for (let step = 0; step < SECOND; step++) stepRoundup(state, { x: 1, y: 0, bell: false });
+      const x = state.santa.x;
+      for (let step = 0; step < SECOND / 2; step++) stepRoundup(state);
+      return state.santa.x - x;
+    };
+    const onSnow = createRoundup({ seed: 4, cookie: "never" });
+    Object.assign(onSnow.santa, { x: 60, y: 100 });
+    expect(slideAfter(onSnow)).toBe(0);
+
+    const onIce = withPatch("ice");
+    Object.assign(onIce.santa, { x: 60, y: 100 });
+    expect(slideAfter(onIce)).toBeGreaterThan(4);
+    // And he is slow to get going on it.
+    const start = withPatch("ice");
+    for (let step = 0; step < SECOND / 2; step++) stepRoundup(start, { x: 1, y: 0, bell: false });
+    expect(start.santa.x - 80).toBeLessThan((TUNING.santaSpeed / 2) * 0.6);
+  });
+
+  it("slides Santa off the ice and into a cookie he was steering round", () => {
+    const state = withPatch("ice");
+    Object.assign(state.santa, { x: 58, y: 100 });
+    for (let step = 0; step < SECOND; step++) stepRoundup(state, { x: 1, y: 0, bell: false });
+    throwCookie(state);
+    const [cookie] = state.cookies;
+    Object.assign(cookie, { phase: "rest", x: state.santa.x + TUNING.cookieLure + 6, y: 100, z: 0 });
+
+    // The pad is let go well short of it. On snow that would be that.
+    play(state, still, (run) => findSnack(run) != null, 2);
+    expect(findSnack(state)).toBe(cookie);
+  });
+
+  it("halves the going in a drift, for Santa and for a deer he is walking", () => {
+    const walked = (state: Roundup) => {
+      Object.assign(state.santa, { x: 60, y: 100 });
+      for (let step = 0; step < SECOND / 2; step++) stepRoundup(state, { x: 1, y: 0, bell: false });
+      return state.santa.x - 60;
+    };
+    const snow = walked(createRoundup({ seed: 4, cookie: "never" }));
+    const drift = walked(withPatch("drift"));
+    expect(drift).toBeCloseTo(snow * TUNING.driftPace, 0);
+
+    const pushed = (state: Roundup) => {
+      const [deer] = state.deer;
+      Object.assign(deer, { x: 80, y: 100 });
+      Object.assign(state.santa, { x: 68, y: 100 });
+      for (let step = 0; step < SECOND / 2; step++) stepRoundup(state);
+      return deer.x - 80;
+    };
+    expect(pushed(withPatch("drift"))).toBeLessThan(pushed(createRoundup({ seed: 4, cookie: "never" })) * 0.7);
+  });
+
+  it("gusts across the yard after a warning, pushing Santa, the deer and the cookies, then dies away", () => {
+    const state = createRoundup({ seed: 4, cookie: "never", level: 6 });
+    const { wind } = state.level;
+    expect(Math.abs(wind)).toBe(1);
+    state.level.patches = [];
+    state.level.props = [];
+    Object.assign(state.santa, { x: 80, y: 100 });
+    const [deer] = state.deer;
+    state.deer.forEach((other, index) =>
+      Object.assign(other, { x: 80, y: 130 + index * 14, kind: "plain", idle: 99, wanderX: 0, wanderY: 0 }),
+    );
+    throwCookie(state);
+    const [cookie] = state.cookies;
+    Object.assign(cookie, { phase: "rest", x: 80, y: 60, z: 0 });
+
+    // Still air first, and a warning before the first gust.
+    const events = play(state, still, (run) => run.wind.strength > 0, 10);
+    expect(names(events)).toContain("gust");
+    const warned = events.find(({ event }) => event === "gust")!.step;
+    expect((events.length > 0 ? state.tick - 1 - warned : 0) / SECOND).toBeCloseTo(TUNING.gustWarning, 1);
+    expect(state.santa.x).toBeCloseTo(80, 1);
+    expect(cookie.x).toBeCloseTo(80, 1);
+
+    play(state, still, (run) => run.wind.blowing <= 0, 5);
+    expect(state.wind.strength).toBe(0);
+    // Everything has gone the wind's way: Santa furthest, then the deer, then the cookie.
+    const blown = (x: number) => (x - 80) * wind;
+    expect(blown(state.santa.x)).toBeGreaterThan(25);
+    expect(blown(deer.x)).toBeGreaterThan(15);
+    expect(blown(cookie.x)).toBeGreaterThan(10);
+    expect(blown(state.santa.x)).toBeGreaterThan(blown(deer.x));
+    expect(blown(deer.x)).toBeGreaterThan(blown(cookie.x));
+
+    // Then a lull, in which nothing is pushed.
+    const x = state.santa.x;
+    for (let step = 0; step < 2 * SECOND; step++) stepRoundup(state);
+    expect(state.santa.x).toBe(x);
   });
 });
 

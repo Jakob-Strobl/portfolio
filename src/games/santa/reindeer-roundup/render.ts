@@ -27,6 +27,7 @@ import {
   BROWN,
   DARK,
   GOLD,
+  ICE,
   INK,
   MAROON,
   RED,
@@ -52,7 +53,7 @@ import {
 } from "../stage";
 
 import { type DeerKind, deerKind, type Temper } from "./kinds";
-import { type Level, VIEW_HEIGHT } from "./level";
+import { type Level, type Patch, VIEW_HEIGHT } from "./level";
 import {
   type Bait,
   CARD_SECONDS,
@@ -86,6 +87,54 @@ const STRAW = Array.from({ length: 30 }, (_, index) => ({
   shade: (index % 3 === 0 ? WHITE : BROWN) as Shade,
 }));
 
+/** A sheet of ice with a glint or two across it, or a drift of deep snow heaped a little above the ground. */
+function drawPatch(screen: Screen, patch: Patch) {
+  const icy = patch.kind === "ice";
+  for (let dy = -patch.ry; dy <= patch.ry; dy++) {
+    const half = Math.round(patch.rx * Math.sqrt(1 - (dy / patch.ry) ** 2));
+    if (half <= 0) continue;
+    const y = patch.y + dy;
+    screen.rect(patch.x - half, y, half * 2, 1, icy ? ICE : WHITE);
+    if (icy) {
+      // A pale rim where the snow laps over it.
+      screen.set(patch.x - half, y, WHITE);
+      screen.set(patch.x + half - 1, y, WHITE);
+    } else if (dy > 0) {
+      // Shaded along its lower edge, so it reads as heaped up.
+      screen.rect(patch.x + half - 3, y, 3, 1, ICE);
+      if (dy > patch.ry - 3) screen.dither(patch.x - half, y, half * 2, 1, ICE);
+    }
+  }
+  if (icy) {
+    for (const [dx, dy, length] of [
+      [-0.45, -0.3, 5],
+      [0.1, 0.25, 6],
+      [0.4, -0.45, 3],
+    ]) {
+      for (let step = 0; step < length; step++) {
+        screen.set(patch.x + dx * patch.rx + step, patch.y + dy * patch.ry - step, WHITE);
+      }
+    }
+  } else {
+    for (const dx of [-0.5, 0, 0.45]) {
+      screen.rect(patch.x + dx * patch.rx - 2, patch.y - patch.ry * 0.3 + Math.abs(dx) * 6, 4, 1, ICE);
+    }
+  }
+}
+
+/** Streaks across the screen while the wind gusts, and a few ahead of it as a warning. */
+function drawWind(screen: Screen, state: Roundup) {
+  const { wind } = state;
+  const warning = wind.blowing <= 0 && wind.lull <= TUNING.gustWarning;
+  const count = warning ? 4 : Math.round(wind.strength * 12);
+  for (let streak = 0; streak < count; streak++) {
+    const length = 6 + (streak % 5) * 2;
+    const travel = state.tick * (3 + (streak % 3)) * state.level.wind + streak * 61;
+    const x = ((((travel % 190) + 190) % 190) - 15) | 0;
+    screen.rect(x, (streak * 37 + 13) % (HUD_TOP - 4), length, 1, streak % 3 === 0 ? ICE : WHITE);
+  }
+}
+
 function drawGround(screen: Screen, level: Level) {
   // The yard's bottom fence, a few pixels below where feet can go.
   const end = level.yard.bottom + 3;
@@ -111,6 +160,7 @@ function drawGround(screen: Screen, level: Level) {
     screen.rect(156, y, 3, 2, UMBER);
   }
   drawRail(screen, 0, SCREEN_WIDTH, end);
+  for (const patch of level.patches) drawPatch(screen, patch);
 }
 
 function drawStableFence(screen: Screen, gate: number) {
@@ -400,6 +450,7 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
   screen.shift(0, 0);
 
   drawSnowfall(screen, state.tick);
+  drawWind(screen, state);
   drawMarks(screen, state);
   drawHud(screen, state);
   drawOutcome(screen, state, view);

@@ -9,6 +9,9 @@
  * Santa has three hearts. A cookie eaten costs one, and so does being run down by a startled deer; a cookie eaten with
  * a glass of milk in hand gives one back. With none left the run is over. Cookies, carrots and milk all come over the
  * fence: a carrot put down draws the deer to it.
+ *
+ * Later yards have ice, which nobody can turn or stop on; drifts of deep snow, which slow everyone down; and a wind
+ * that gusts across and pushes whatever is not nailed down, cookies included.
  */
 
 import { deerKind } from "./kinds";
@@ -25,6 +28,7 @@ import {
   STABLE,
   STALLS,
   STEP_SECONDS,
+  surfaceAt,
   VIEW_HEIGHT,
   YARD_TOP,
 } from "./level";
@@ -83,6 +87,20 @@ export const TUNING = {
   /** How long he lies flat, and how long after getting up nothing else can flatten him. */
   flatSeconds: 1,
   safeSeconds: 2,
+  /** How quickly a body's pace comes round to what it wants: on snow at once, on ice hardly at all. */
+  gripSnow: 10,
+  gripIce: 1.5,
+  /** How much of its pace a body keeps in a drift of deep snow. */
+  driftPace: 0.55,
+  /** A gust blows this long, after a warning this long, with a lull between gusts of somewhere in this range. */
+  gustSeconds: 2.6,
+  gustWarning: 0.8,
+  gustLull: [5, 8],
+  /** How fast a gust at full strength carries Santa, a deer, and a cookie on the snow. On ice, more. */
+  gustSanta: 17,
+  gustDeer: 13,
+  gustCookie: 9,
+  gustOnIce: 1.7,
 } as const;
 
 /** How the cookie gag is timed, in seconds. */
@@ -156,6 +174,7 @@ export type RoundupEvent =
   | "heart"
   | "hurt"
   | "trample"
+  | "gust"
   | "cookie"
   | "land"
   | "spot"
@@ -200,6 +219,9 @@ export type Deer = Point & {
 };
 
 export type Santa = Point & {
+  /** His pace. On snow it is whatever the pad says; on ice it has a mind of its own. */
+  vx: number;
+  vy: number;
   facing: Facing;
   stride: number;
   moving: boolean;
@@ -277,6 +299,11 @@ export type Roundup = {
   baits: Bait[];
   /** Where Santa has been flattened into the snow this level. */
   imprints: Point[];
+  /**
+   * The wind, on a level that has any: seconds until the next gust, seconds of it left to blow, and how hard it is
+   * blowing right now from 0 to 1. `lull` at or under the warning time is the warning.
+   */
+  wind: { lull: number; blowing: number; strength: number };
   /** Which hints this run has already given. */
   hinted: string[];
   /** The kind of every deer walked in so far this level, in order. */
@@ -391,6 +418,8 @@ function enterLevel(state: Roundup, number: number) {
     facing: "down",
     stride: 0,
     moving: false,
+    vx: 0,
+    vy: 0,
     bellCooldown: 0,
     pose: "walk",
     aghast: 0,
@@ -405,6 +434,10 @@ function enterLevel(state: Roundup, number: number) {
     deer.quirk = between(state, 0, Math.PI * 2);
     return deer;
   });
+  state.wind = { lull: level.wind === 0 ? Infinity : between(state, 2.5, 4), blowing: 0, strength: 0 };
+  if (level.wind !== 0) hint(state, "wind", "WIND! IT GUSTS ACROSS THE YARD");
+  else if (level.patches.some(({ kind }) => kind === "ice")) hint(state, "ice", "ICE! NOBODY STOPS ON IT");
+  else if (level.patches.length > 0) hint(state, "drift", "DEEP SNOW IS SLOW GOING");
   if (level.herd.includes("red-nose")) hint(state, "red-nose", "RED NOSE! THE OTHERS FOLLOW IT");
   else if (level.herd.includes("gold")) hint(state, "gold", "A GOLDEN REINDEER! IT IS SHY");
   // Drawn even when the answer is fixed, so a seed's herd behaves the same whatever the plan.
@@ -425,6 +458,7 @@ export function createRoundup(options: RoundupOptions): Roundup {
     pickups: [],
     baits: [],
     imprints: [],
+    wind: { lull: Infinity, blowing: 0, strength: 0 },
     hinted: [],
     caught: [],
     run,
@@ -444,6 +478,8 @@ export function createRoundup(options: RoundupOptions): Roundup {
       facing: "down",
       stride: 0,
       moving: false,
+      vx: 0,
+      vy: 0,
       bellCooldown: 0,
       pose: "walk",
       aghast: 0,
@@ -570,9 +606,23 @@ function stepSanta(state: Roundup, input: RoundupInput) {
     y /= push;
   }
   santa.moving = push > 0.15;
+  if (!santa.moving) {
+    x = 0;
+    y = 0;
+  }
+  // On snow he goes where the pad says, at once. On ice his feet come round to it slowly; in a drift he wades.
+  const surface = surfaceAt(state.level, santa.x, santa.y);
+  const pace = TUNING.santaSpeed * (surface === "drift" ? TUNING.driftPace : 1);
+  const grip = surface === "ice" ? 1 - Math.exp(-STEP_SECONDS * TUNING.gripIce) : 1;
+  santa.vx += (x * pace - santa.vx) * grip;
+  santa.vy += (y * pace - santa.vy) * grip;
+  const before = { x: santa.x, y: santa.y };
+  const gust = gustOn(state, santa, TUNING.gustSanta);
+  const blocked = slide(state.level, santa, (santa.vx + gust) * STEP_SECONDS, santa.vy * STEP_SECONDS, inYard);
+  // A fence stops a slide.
+  if (blocked.x) santa.vx = 0;
+  if (blocked.y) santa.vy = 0;
   if (santa.moving) {
-    const before = { x: santa.x, y: santa.y };
-    slide(state.level, santa, x * TUNING.santaSpeed * STEP_SECONDS, y * TUNING.santaSpeed * STEP_SECONDS, inYard);
     santa.stride += distance(before, santa);
     face(santa, x, y);
   }
@@ -589,6 +639,39 @@ function stepSanta(state: Roundup, input: RoundupInput) {
     else state.events.push("bell-wait");
   }
   collect(state);
+}
+
+/** How fast the wind is carrying something at a spot, in pixels a second along the yard: more on ice. */
+function gustOn(state: Roundup, spot: Point, pace: number) {
+  if (state.wind.strength <= 0) return 0;
+  const onIce = surfaceAt(state.level, spot.x, spot.y) === "ice";
+  return state.level.wind * state.wind.strength * pace * (onIce ? TUNING.gustOnIce : 1);
+}
+
+/** The wind's turn: a lull, a moment's warning, a gust that swells and dies away, and round again. */
+function stepWind(state: Roundup) {
+  const { wind } = state;
+  if (state.level.wind === 0) return;
+  if (wind.blowing > 0) {
+    wind.blowing -= STEP_SECONDS;
+    if (wind.blowing <= 0) wind.lull = between(state, TUNING.gustLull[0], TUNING.gustLull[1]);
+  } else {
+    const before = wind.lull;
+    wind.lull -= STEP_SECONDS;
+    if (before > TUNING.gustWarning && wind.lull <= TUNING.gustWarning) state.events.push("gust");
+    if (wind.lull <= 0) wind.blowing = TUNING.gustSeconds;
+  }
+  // It swells over the first half second and dies over the last.
+  const into = TUNING.gustSeconds - wind.blowing;
+  wind.strength = wind.blowing > 0 ? clamp(Math.min(into, wind.blowing) / 0.5, 0, 1) : 0;
+  if (wind.strength <= 0) return;
+
+  // Whatever lies loose on the snow goes with it, as far as the fence.
+  const { yard } = state.level;
+  for (const loose of [...state.cookies, ...state.pickups]) {
+    if (loose.phase !== "rest") continue;
+    loose.x = clamp(loose.x + gustOn(state, loose, TUNING.gustCookie) * STEP_SECONDS, yard.left + 5, yard.right - 5);
+  }
 }
 
 /** Where a carrot put down now would land: a step in front of Santa, if there is ground there. */
@@ -797,13 +880,18 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
     wantX += clamp((GATE.x - deer.x) * 3, -14, 14);
   }
 
-  // Deer don't turn on a sixpence: their pace eases toward what they want. A gliding kind takes far longer about it.
-  const ease = 1 - Math.exp(-STEP_SECONDS * (traits.glide ? 1.6 : 10));
-  deer.vx += (wantX - deer.vx) * ease;
-  deer.vy += (wantY - deer.vy) * ease;
+  // Deer don't turn on a sixpence: their pace eases toward what they want. On ice it takes far longer, and a gliding
+  // kind is on ice wherever it stands. A drift slows whatever it wants.
+  const surface = surfaceAt(state.level, deer.x, deer.y);
+  const grip = surface === "ice" || traits.glide ? TUNING.gripIce : TUNING.gripSnow;
+  const ease = 1 - Math.exp(-STEP_SECONDS * grip);
+  const wade = surface === "drift" ? TUNING.driftPace : 1;
+  deer.vx += (wantX * wade - deer.vx) * ease;
+  deer.vy += (wantY * wade - deer.vy) * ease;
 
   const before = { x: deer.x, y: deer.y };
-  const blocked = slide(state.level, deer, deer.vx * STEP_SECONDS, deer.vy * STEP_SECONDS, deerCanStand);
+  const gust = gustOn(state, deer, TUNING.gustDeer);
+  const blocked = slide(state.level, deer, (deer.vx + gust) * STEP_SECONDS, deer.vy * STEP_SECONDS, deerCanStand);
   if (deer.hurry > 0) {
     // A dashing deer comes off a fence the way a ball does.
     if (blocked.x) deer.hurryX *= -1;
@@ -904,6 +992,8 @@ function trample(state: Roundup) {
   );
   if (runner == null) return;
   santa.flat = TUNING.flatSeconds;
+  santa.vx = 0;
+  santa.vy = 0;
   santa.safe = TUNING.flatSeconds + TUNING.safeSeconds;
   santa.pose = "flat";
   santa.moving = false;
@@ -1073,6 +1163,8 @@ function stepCookies(state: Roundup) {
       if (snack == null && distance(santa, cookie) < TUNING.cookieLure) {
         // He has seen it. The player has lost him.
         snack = cookie;
+        santa.vx = 0;
+        santa.vy = 0;
         next("lure");
         santa.pose = "spot";
         santa.aghast = 0;
@@ -1181,6 +1273,9 @@ function clearLevel(state: Roundup) {
   state.cookies = state.cookies.filter((cookie) => cookie.phase === "rest");
   santa.flat = 0;
   santa.safe = 0;
+  santa.vx = 0;
+  santa.vy = 0;
+  state.wind.strength = 0;
   santa.pose = "cheer";
   santa.facing = "down";
   santa.moving = false;
@@ -1224,6 +1319,7 @@ export function stepRoundup(state: Roundup, input: RoundupInput = NO_INPUT) {
       santa.aghast -= STEP_SECONDS;
       if (santa.aghast <= 0) santa.pose = "walk";
     }
+    stepWind(state);
     stepCookies(state);
     const phase = findSnack(state)?.phase;
     stepDeer(state, phase === "beat" || phase === "belch");

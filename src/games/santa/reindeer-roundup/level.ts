@@ -40,10 +40,19 @@ export const MAX_HERD = STALLS.length;
 /** Something standing in the yard to walk around. */
 export type Prop = Point & { kind: "tree" | "snowman"; radius: number };
 
+/** A round stretch of ground that isn't plain snow: ice to slide on, or a drift to wade through. */
+export type Patch = Point & { kind: "ice" | "drift"; rx: number; ry: number };
+
+/** What a yard may have in it besides trees: the things a level is made harder with. */
+export type Feature = "ice" | "drift" | "wind";
+
 export type Level = {
   number: number;
   yard: Yard;
   props: Prop[];
+  patches: Patch[];
+  /** Which way the wind gusts across the yard, -1 for leftward and 1 for rightward, or 0 on a still night. */
+  wind: -1 | 0 | 1;
   /** The herd, by kind (see `kinds.ts`), and where each of them starts. */
   herd: string[];
   starts: Point[];
@@ -129,6 +138,20 @@ function scatter(
   return spots;
 }
 
+/** The features that can turn up once the levels stop introducing them one at a time. */
+const LATE_FEATURES: readonly Feature[] = ["ice", "drift", "wind"];
+
+/** What a level has in it: the early ones bring in one new thing each, the later ones mix two or three. */
+function featuresFor(random: () => number, number: number): Feature[] {
+  const early: Feature[][] = [[], ["drift"], ["ice"], ["ice", "drift"], ["drift"], ["wind"]];
+  if (number <= early.length) return early[number - 1];
+  const pool = [...LATE_FEATURES];
+  const picked: Feature[] = [];
+  const count = number >= 10 ? 3 : 2;
+  while (picked.length < count && pool.length > 0) picked.push(...pool.splice(Math.floor(random() * pool.length), 1));
+  return picked;
+}
+
 export function makeLevel(runSeed: number, number: number): Level {
   const random = createRng(mixSeed(runSeed, number));
   const yard = yardFor(number);
@@ -136,8 +159,10 @@ export function makeLevel(runSeed: number, number: number): Level {
   const count = herdSize(number);
   const inner: Yard = { left: yard.left + 12, right: yard.right - 12, top: yard.top + 22, bottom: yard.bottom - 8 };
 
+  const features = featuresFor(random, number);
   let props: Prop[];
   let starts: Point[];
+  const patches: Patch[] = [];
   if (number === 1) {
     // The first yard is always the same shape: a tree, a snowman, and three deer down the far end.
     props = [
@@ -158,6 +183,22 @@ export function makeLevel(runSeed: number, number: number): Level {
       y: Math.round(spot.y),
       radius: 6,
     }));
+    for (const kind of ["ice", "drift"] as const) {
+      if (!features.includes(kind)) continue;
+      // One or two of each, clear of the trees and of the gate's mouth.
+      const spots = scatter(random, 1 + Math.floor(random() * 2), inner, 24, props, (spot) => {
+        return distance(spot, GATE_MOUTH) > 34 && patches.every((other) => distance(other, spot) > 46);
+      });
+      for (const spot of spots) {
+        patches.push({
+          kind,
+          x: Math.round(spot.x),
+          y: Math.round(spot.y),
+          rx: Math.round(kind === "ice" ? 18 + random() * 10 : 14 + random() * 9),
+          ry: Math.round(kind === "ice" ? 10 + random() * 6 : 8 + random() * 5),
+        });
+      }
+    }
     // The herd starts in the far half of the yard.
     const far: Yard = { ...inner, top: (yard.top + yard.bottom) / 2 + 6 };
     starts = scatter(random, count, far, 17, props);
@@ -170,12 +211,24 @@ export function makeLevel(runSeed: number, number: number): Level {
     number,
     yard,
     props,
+    patches,
+    wind: features.includes("wind") ? (random() < 0.5 ? -1 : 1) : 0,
     herd: pickHerd(random, number, count),
     starts,
     santa,
     // Gold takes a brisk, tidy roundup; silver leaves room for a deer or two to get away once.
     par: { gold: Math.round(count * 5 + length / 22), silver: Math.round(6 + count * 8 + length / 11) },
   };
+}
+
+/** What is underfoot at a spot. */
+export function surfaceAt(level: Level, x: number, y: number): "snow" | "ice" | "drift" {
+  for (const patch of level.patches) {
+    const dx = (x - patch.x) / patch.rx;
+    const dy = (y - patch.y) / patch.ry;
+    if (dx * dx + dy * dy <= 1) return patch.kind;
+  }
+  return "snow";
 }
 
 export function inYard(level: Level, x: number, y: number) {
