@@ -99,7 +99,10 @@ export type Level = {
   herd: string[];
   starts: Point[];
   santa: Point;
-  /** The times to beat, in seconds, for a gold and a silver medal. Any finish earns bronze. */
+  /**
+   * The times to beat, in seconds, for a gold and a silver medal: they go by how far this yard's herd has to be
+   * walked. Any finish earns bronze.
+   */
   par: { gold: number; silver: number };
 };
 
@@ -361,7 +364,12 @@ export function makeLevel(runSeed: number, number: number): Level {
     while (starts.length < count) starts.push({ x: 24 + starts.length * 16, y: yard.bottom - 4 });
   }
 
-  const length = yard.bottom - yard.top;
+  const windy = features.includes("wind");
+  // How far the herd has to be walked: from where each deer starts to the nearest gate, as the crow flies. A patient
+  // herder, the autopilot, takes about a second for every twelve pixels of that, and longer for what is in the way:
+  // a little for each rock, a lot for a stream. Measured over a few hundred yards.
+  const walk = starts.reduce((sum, spot) => sum + Math.min(...pens.map((pen) => distance(spot, gateMouth(pen)))), 0);
+  const patient = walk * 0.085 + rocks.length * 2 + water.length * 15 + (windy ? 4 : 0);
   return {
     number,
     width,
@@ -372,15 +380,13 @@ export function makeLevel(runSeed: number, number: number): Level {
     water,
     bridges,
     patches,
-    wind: features.includes("wind") ? (random() < 0.5 ? -1 : 1) : 0,
+    wind: windy ? (random() < 0.5 ? -1 : 1) : 0,
     herd: pickHerd(random, number, count),
     starts,
     santa,
-    // Gold takes a brisk, tidy roundup; silver leaves room for a deer or two to get away once.
-    par: {
-      gold: Math.round(count * 5 + length / 22 + walls.length * 4),
-      silver: Math.round(6 + count * 8 + length / 11 + walls.length * 7),
-    },
+    // Gold is a little slower than the patient herder: a tidy roundup, one deer at a time. Silver is nearly twice
+    // as long, which leaves room for deer to get away and be fetched again.
+    par: { gold: Math.round(patient * 1.1), silver: Math.round(patient * 1.9) },
   };
 }
 

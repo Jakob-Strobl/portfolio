@@ -289,6 +289,47 @@ describe("Reindeer Roundup levels", () => {
     }
   });
 
+  it("times the medals by how far the herd has to be walked, so that a patient herder earns gold more often than not", () => {
+    const medals = { gold: 0, silver: 0, bronze: 0 };
+    for (let seed = 1; seed <= 6; seed++) {
+      for (const number of [1, 2, 3]) {
+        // The autopilot is patient rather than quick: one deer at a time, and round the long way.
+        const state = createRoundup({ seed, level: number, cookie: "never", hearts: 99 });
+        play(state, (run) => herd(run, { bell: true }), isOver, 200);
+        expect(state.mode, `seed ${seed} level ${number}`).toBe("cleared");
+        medals[state.medal!]++;
+      }
+    }
+    expect(medals.gold).toBeGreaterThanOrEqual(12);
+    expect(medals.bronze).toBeLessThanOrEqual(1);
+
+    const mean = (number: number, time: "gold" | "silver") =>
+      Array.from({ length: 20 }, (_, seed) => makeLevel(seed, number).par[time]).reduce((sum, par) => sum + par) / 20;
+    // The first yard gives half a minute for gold and most of a minute for silver, and later yards more.
+    expect(mean(1, "gold")).toBeGreaterThan(28);
+    expect(mean(1, "silver")).toBeGreaterThan(50);
+    for (const number of [2, 5, 8, 11]) expect(mean(number, "gold")).toBeGreaterThan(mean(number - 1, "gold"));
+    // Silver is always most of twice the gold time.
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const number of [1, 4, 9]) {
+        const { gold, silver } = makeLevel(seed, number).par;
+        expect(silver / gold).toBeGreaterThan(1.65);
+      }
+    }
+
+    // In the first yard nothing is in the way, so the times go by the walk alone: the further off the herd starts,
+    // the longer it is given.
+    const yards = Array.from({ length: 30 }, (_, seed) => makeLevel(seed, 1));
+    const walk = (level: (typeof yards)[number]) =>
+      level.starts.reduce((sum, spot) => sum + Math.hypot(spot.x - GATE_MOUTH.x, spot.y - GATE_MOUTH.y), 0);
+    yards.sort((a, b) => walk(a) - walk(b));
+    expect(walk(yards[29])).toBeGreaterThan(walk(yards[0]) + 10);
+    for (let index = 1; index < yards.length; index++) {
+      expect(yards[index].par.gold).toBeGreaterThanOrEqual(yards[index - 1].par.gold);
+    }
+    expect(yards[29].par.gold).toBeGreaterThan(yards[0].par.gold);
+  });
+
   it("scrolls the screen about a yard after Santa, both ways, and back up to the stable once it is full", () => {
     const state = createRoundup({ seed: 3, cookie: "never" });
     expect(state.camera).toEqual({ x: 0, y: 0 });
