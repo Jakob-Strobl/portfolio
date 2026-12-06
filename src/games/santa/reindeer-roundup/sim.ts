@@ -27,6 +27,7 @@ import {
   type Level,
   makeLevel,
   type Point,
+  type Prop,
   STABLE,
   STALLS,
   STEP_SECONDS,
@@ -98,6 +99,14 @@ export const TUNING = {
   gustSeconds: 2.6,
   gustWarning: 0.8,
   gustLull: [5, 8],
+  /** A deer going at least this fast knocks a snowman over, and stands dazed this long after. */
+  snowmanSpeed: 60,
+  dazedSeconds: 1.4,
+  /** In the snowman's hat, for this long, loose deer within this reach walk after Santa and stop this close. */
+  hatSeconds: 10,
+  hatReach: 84,
+  hatPace: 42,
+  hatGap: 14,
   /** How fast a gust at full strength carries Santa, a deer, and a cookie on the snow. On ice, more. */
   gustSanta: 17,
   gustDeer: 13,
@@ -130,6 +139,7 @@ export const COOKIE_TIMING = {
 export type Medal = "gold" | "silver" | "bronze";
 
 export const SCORING = {
+  snowman: 250,
   medal: { gold: 500, silver: 250, bronze: 100 },
   /** For every whole second under the silver time. */
   second: 10,
@@ -177,6 +187,9 @@ export type RoundupEvent =
   | "hurt"
   | "trample"
   | "gust"
+  | "crash"
+  | "hat"
+  | "hat-off"
   | "cookie"
   | "land"
   | "spot"
@@ -188,6 +201,8 @@ export type RoundupEvent =
 export type Deer = Point & {
   /** Which kind of deer it is: see `kinds.ts`. */
   kind: string;
+  /** Seconds left of seeing stars, after running into a snowman. */
+  dazed: number;
   /** Somewhere in its own stride, so two deer of a weaving kind don't weave in step. */
   quirk: number;
   vx: number;
@@ -249,7 +264,7 @@ type Toss = Point & {
 };
 
 /** A carrot or a glass of milk for Santa to pick up. */
-export type Pickup = Toss & { kind: "carrot" | "milk"; phase: "sail" | "rest" };
+export type Pickup = Toss & { kind: "carrot" | "milk" | "hat"; phase: "sail" | "rest" };
 
 /** A carrot Santa has put down, and how many seconds of eating are left in it. */
 export type Bait = Point & { left: number };
@@ -306,6 +321,13 @@ export type Roundup = {
    * blowing right now from 0 to 1. `lull` at or under the warning time is the warning.
    */
   wind: { lull: number; blowing: number; strength: number };
+  /** Seconds left of wearing the snowman's hat. */
+  hat: number;
+  /** How many snowmen this run has seen knocked over. */
+  bowled: number;
+  /** Where a snowman stood before a deer ran into it, and the snow still flying from it. */
+  heaps: Point[];
+  puffs: (Point & { age: number })[];
   /** Which hints this run has already given. */
   hinted: string[];
   /** The kind of every deer walked in so far this level, in order. */
@@ -365,6 +387,7 @@ function between(state: Roundup, low: number, high: number) {
 function makeDeer(x: number, y: number, kind = "plain"): Deer {
   return {
     kind,
+    dazed: 0,
     quirk: 0,
     x,
     y,
@@ -415,6 +438,9 @@ function enterLevel(state: Roundup, number: number) {
   state.baits = [];
   state.imprints = [];
   state.caught = [];
+  state.hat = 0;
+  state.heaps = [];
+  state.puffs = [];
   state.santa = {
     ...level.santa,
     facing: "down",
@@ -463,6 +489,10 @@ export function createRoundup(options: RoundupOptions): Roundup {
     baits: [],
     imprints: [],
     wind: { lull: Infinity, blowing: 0, strength: 0 },
+    hat: 0,
+    bowled: 0,
+    heaps: [],
+    puffs: [],
     hinted: [],
     caught: [],
     run,
@@ -715,6 +745,12 @@ function collect(state: Roundup) {
   const { santa, pocket } = state;
   state.pickups = state.pickups.filter((pickup) => {
     if (pickup.phase !== "rest" || distance(pickup, santa) > TUNING.pickupReach) return true;
+    if (pickup.kind === "hat") {
+      state.hat = TUNING.hatSeconds;
+      toast(state, "THE SNOWMAN'S HAT! THE HERD FOLLOWS");
+      state.events.push("hat");
+      return false;
+    }
     if (pickup.kind === "milk") {
       if (pocket.milk) return true;
       pocket.milk = true;
@@ -814,7 +850,46 @@ function findBait(state: Roundup, deer: Deer) {
   return bait;
 }
 
+/** A dashing deer has run into the snowman: down it goes, the deer sees stars, and its hat is left on the snow. */
+function bowlOver(state: Roundup, snowman: Prop, deer: Deer) {
+  // A new list, so anything that has worked the yard out from the old one knows to look again.
+  state.level.props = state.level.props.filter((prop) => prop !== snowman);
+  state.heaps.push({ x: snowman.x, y: snowman.y });
+  for (let puff = 0; puff < 9; puff++) {
+    state.puffs.push({ x: snowman.x + between(state, -7, 7), y: snowman.y - between(state, 0, 12), age: -puff * 0.02 });
+  }
+  const spot = { x: snowman.x, y: snowman.y };
+  state.pickups.push({ kind: "hat", phase: "rest", ...spot, t: 0, z: 0, from: spot, to: spot });
+  deer.hurry = 0;
+  deer.vx = 0;
+  deer.vy = 0;
+  deer.dazed = TUNING.dazedSeconds;
+  state.bowled++;
+  state.score += SCORING.snowman;
+  toast(state, `SNOWMAN DOWN! +${SCORING.snowman}`);
+  state.events.push("crash");
+}
+
+/** Knocks the yard's snowman over as if the nearest loose deer had run into it. For the playtest keys. */
+export function knockSnowman(state: Roundup) {
+  const snowman = state.level.props.find((prop) => prop.kind === "snowman");
+  const loose = state.deer.filter((deer) => deer.mode === "free");
+  if (state.mode !== "play" || snowman == null || loose.length === 0) return;
+  bowlOver(
+    state,
+    snowman,
+    loose.reduce((nearest, deer) => (distance(deer, snowman) < distance(nearest, snowman) ? deer : nearest)),
+  );
+}
+
 function stepFreeDeer(state: Roundup, deer: Deer) {
+  if (deer.dazed > 0) {
+    // Seeing stars: it stands where it stopped.
+    deer.dazed -= STEP_SECONDS;
+    deer.vx = 0;
+    deer.vy = 0;
+    return;
+  }
   const { santa } = state;
   let wantX = 0;
   let wantY = 0;
@@ -851,6 +926,15 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
       deer.eating = true;
       state.events.push("munch");
     }
+  } else if (state.hat > 0 && distance(deer, santa) < TUNING.hatReach) {
+    // In the snowman's hat he is no one to run from: the herd walks after him, and in at the gate if he leads it there.
+    const gap = distance(deer, santa);
+    const home = distance(deer, GATE_MOUTH) < 36;
+    const to = home ? { x: GATE.x, y: STABLE.bottom - 2 } : santa;
+    const far = distance(deer, to);
+    const pace = home ? TUNING.hatPace : TUNING.hatPace * clamp((gap - TUNING.hatGap) / 8, 0, 1);
+    wantX = far > 0.01 ? ((to.x - deer.x) / far) * pace : 0;
+    wantY = far > 0.01 ? ((to.y - deer.y) / far) * pace : 0;
   } else {
     const gap = distance(deer, santa);
     const reach = fearRadius(deer);
@@ -910,6 +994,14 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
     // A dashing deer comes off a fence the way a ball does.
     if (blocked.x) deer.hurryX *= -1;
     if (blocked.y) deer.hurryY *= -1;
+    // And goes straight through a snowman, if it is running at it and not just past.
+    const snowman = state.level.props.find(
+      (prop) =>
+        prop.kind === "snowman" &&
+        distance(prop, deer) < prop.radius + 5.5 &&
+        (prop.x - deer.x) * deer.vx + (prop.y - deer.y) * deer.vy > 0,
+    );
+    if (snowman != null && Math.hypot(deer.vx, deer.vy) >= TUNING.snowmanSpeed) bowlOver(state, snowman, deer);
   }
   const moved = distance(before, deer);
   deer.stride += moved;
@@ -1317,6 +1409,8 @@ export function stepRoundup(state: Roundup, input: RoundupInput = NO_INPUT) {
   state.tick++;
   for (const ring of state.rings) ring.age += STEP_SECONDS;
   state.rings = state.rings.filter((ring) => ring.age < 0.6);
+  for (const puff of state.puffs) puff.age += STEP_SECONDS;
+  state.puffs = state.puffs.filter((puff) => puff.age < 0.7);
   if (state.toasts.length > 0 && (state.toasts[0].age += STEP_SECONDS) >= TOAST_SECONDS) state.toasts.shift();
 
   if (state.mode === "play") {
@@ -1336,6 +1430,10 @@ export function stepRoundup(state: Roundup, input: RoundupInput = NO_INPUT) {
       santa.bellCooldown = Math.max(0, santa.bellCooldown - STEP_SECONDS);
     }
     santa.burp = Math.max(0, santa.burp - STEP_SECONDS);
+    if (state.hat > 0 && (state.hat -= STEP_SECONDS) <= 0) {
+      state.hat = 0;
+      state.events.push("hat-off");
+    }
     if (santa.pose === "aghast" || santa.pose === "content") {
       santa.aghast -= STEP_SECONDS;
       if (santa.aghast <= 0) santa.pose = "walk";

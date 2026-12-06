@@ -324,6 +324,17 @@ export const SNOWMAN = sprite([
   "....kkkkkkk.....",
 ]);
 
+/** The snowman's hat, and what is left of the snowman once a deer has been through it. */
+export const TOP_HAT = sprite(["..kkkkkk..", "..kkkkkk..", "..krrrrk..", "kkkkkkkkkk"]);
+export const SNOW_HEAP = sprite([
+  "......ww........",
+  "...wwwwwwk.yy...",
+  "..wwwwwwwwwi....",
+  ".wwkwwwwwwwii...",
+  "kwwwwwwkwwwiik..",
+  ".kkkkkkkkkkkk...",
+]);
+
 /** A startled "!" in a bubble, and the sweat of a man who has just lost his reindeer. */
 export const ALARM = sprite([".kkk.", "kwrwk", "kwrwk", "kwrwk", "kwwwk", "kwrwk", ".kkk."]);
 export const SWEAT = sprite([".k.", ".k.", "kik", "kik", ".k."]);

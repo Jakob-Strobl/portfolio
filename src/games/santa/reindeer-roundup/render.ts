@@ -18,9 +18,11 @@ import {
   MILK_ICON,
   SANTA,
   SANTA_FLAT,
+  SNOW_HEAP,
   SNOWMAN,
   STAR,
   SWEAT,
+  TOP_HAT,
   TREE,
 } from "../cast";
 import {
@@ -283,6 +285,12 @@ function drawDeer(screen: Screen, deer: Deer, tick: number) {
     const glint = Math.floor(tick / 7 + deer.quirk * 5) % 11;
     if (glint < 3) screen.set(deer.x - 5 + glint * 4, deer.y - 9 - glint, WHITE);
   }
+  if (deer.dazed > 0) {
+    for (let star = 0; star < 3; star++) {
+      const turn = tick / 8 + (star * Math.PI * 2) / 3;
+      screen.draw(STAR, deer.x - 1 + Math.cos(turn) * 7, deer.y - 19 + Math.sin(turn) * 2.5);
+    }
+  }
   if (deer.alarm > 0) screen.draw(ALARM, deer.x - 2, deer.y - 23);
 }
 
@@ -320,6 +328,10 @@ function drawSanta(screen: Screen, state: Roundup) {
   drawShadow(screen, santa.x, santa.y, 10);
   drawBody(screen, image, santa.x, santa.y, santa.facing === "left" && !facesFront, lift);
 
+  // The snowman's hat, over his own; it flickers as its time runs out.
+  if (state.hat > 0 && (state.hat > 2 || Math.floor(state.tick / 5) % 2 === 0)) {
+    screen.draw(TOP_HAT, santa.x - 5, santa.y - 17 - lift);
+  }
   if (santa.pose === "spot") screen.draw(ALARM, santa.x - 2, santa.y - 24);
   if (santa.pose === "aghast") screen.draw(SWEAT, santa.x + (santa.facing === "left" ? 5 : -8), santa.y - 16);
   if (santa.pose === "eat" && snack != null && snack.bites < COOKIE.length) {
@@ -340,7 +352,7 @@ function drawSanta(screen: Screen, state: Roundup) {
 
 /** A carrot or a glass of milk, in the air or waiting on the snow with a glint on it. */
 function drawPickup(screen: Screen, pickup: Pickup, tick: number) {
-  const image = pickup.kind === "carrot" ? CARROT : MILK;
+  const image = pickup.kind === "carrot" ? CARROT : pickup.kind === "milk" ? MILK : TOP_HAT;
   const width = pickup.z > 12 ? 3 : 5;
   screen.rect(pickup.x - Math.floor(width / 2), pickup.y + 1, width, 1, UMBER);
   screen.draw(image, pickup.x - image.width / 2, pickup.y - image.height + 1 - pickup.z);
@@ -375,6 +387,18 @@ function drawCookie(screen: Screen, cookie: Cookie) {
 }
 
 function drawRings(screen: Screen, state: Roundup) {
+  // Snow flying from a snowman that has just been knocked over.
+  for (const puff of state.puffs) {
+    if (puff.age < 0) continue;
+    const size = puff.age < 0.3 ? 2 : 1;
+    screen.rect(
+      puff.x + (puff.x - 80 > 0 ? 1 : -1) * puff.age * 4,
+      puff.y - puff.age * 18 + puff.age * puff.age * 30,
+      size,
+      size,
+      WHITE,
+    );
+  }
   for (const ring of state.rings) {
     const spread = 1 - (1 - Math.min(1, ring.age / 0.45)) ** 2;
     const radius = TUNING.bellRadius * spread;
@@ -496,6 +520,9 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
       },
     })),
   ];
+  // What is left of a snowman lies a little behind its hat.
+  for (const heap of state.heaps)
+    scene.push({ y: heap.y - 1, draw: () => screen.draw(SNOW_HEAP, heap.x - 8, heap.y - 4) });
   for (const cookie of state.cookies) scene.push({ y: cookie.y + 0.5, draw: () => drawCookie(screen, cookie) });
   for (const pickup of state.pickups) {
     scene.push({ y: pickup.y + 0.5, draw: () => drawPickup(screen, pickup, state.tick) });

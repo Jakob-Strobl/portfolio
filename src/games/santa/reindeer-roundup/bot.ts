@@ -333,6 +333,8 @@ export function herd(
     }
     target = swing(turn);
   } else TURNS.delete(state);
+  // In the snowman's hat there is nothing to get behind: he leads whoever is following up to the gate.
+  if (state.hat > 0) target = { x: GATE.x, y: yard.top + 5 };
   const move = toward(santa, walled ? wayRound(state, target) : target);
   // Round any cookie lying near his path: the closer it is, the harder he leans away from it.
   for (const cookie of state.cookies) {

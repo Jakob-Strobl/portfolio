@@ -12,6 +12,7 @@ import {
   type RoundupOptions,
   stepRoundup,
   throwCookie,
+  knockSnowman,
   throwPickup,
   TUNING,
 } from "./sim";
@@ -74,6 +75,19 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
     seconds: index === 5 ? 0.5 : 0.15,
     wave: "triangle",
   })),
+  crash: [
+    { pitch: "noise", at: 0, seconds: 0.22, volume: 0.5 },
+    { pitch: 196, slideTo: 82, at: 0, seconds: 0.25, volume: 0.5, wave: "triangle" },
+    { pitch: 523, at: 0.26, seconds: 0.07, volume: 0.3 },
+    { pitch: 659, at: 0.36, seconds: 0.07, volume: 0.3 },
+  ],
+  hat: [
+    { pitch: 392, at: 0, seconds: 0.08 },
+    { pitch: 523, at: 0.09, seconds: 0.08 },
+    { pitch: 659, at: 0.18, seconds: 0.08 },
+    { pitch: 784, at: 0.27, seconds: 0.2 },
+  ],
+  "hat-off": [{ pitch: 392, slideTo: 262, at: 0, seconds: 0.2, volume: 0.35 }],
   gust: [
     { pitch: "noise", at: 0, seconds: 0.9, volume: 0.25 },
     { pitch: 233, slideTo: 311, at: 0, seconds: 0.9, volume: 0.3, wave: "sine" },
@@ -236,6 +250,8 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
           KeyC: () => throwCookie(state, true),
           Digit1: () => throwPickup(state, "carrot", true),
           Digit2: () => throwPickup(state, "milk", true),
+          // 3 knocks the snowman over, as a dashing deer would.
+          Digit3: () => knockSnowman(state),
           // And 0 walks the whole herd in, to see the next yard.
           Digit0: () => {
             for (const deer of state.deer) if (deer.mode === "free") Object.assign(deer, { x: 80, y: 33, hurry: 0 });

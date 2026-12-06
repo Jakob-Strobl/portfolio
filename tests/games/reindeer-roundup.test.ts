@@ -19,6 +19,7 @@ import {
   createRoundup,
   fearRadius,
   findSnack,
+  knockSnowman,
   GATE_MOUTH,
   NO_INPUT,
   type Roundup,
@@ -962,6 +963,131 @@ describe("Reindeer Roundup rocks and streams", () => {
     stream.level.bridges = [];
     expect(wayLength(stream.level, { x: 40, y: 120 })).toBeGreaterThan(viaBridge + 30);
     expect(wayLength(stream.level, { x: 40, y: 120 })).toBeLessThan(Infinity);
+  });
+});
+
+/** A level-one run with one deer set dashing at the snowman from the left, and Santa well out of the way. */
+function dashAtSnowman(seed = 4) {
+  const state = createRoundup({ seed, cookie: "never" });
+  const snowman = state.level.props.find((prop) => prop.kind === "snowman")!;
+  const [deer, ...others] = state.deer;
+  Object.assign(deer, { x: snowman.x - 40, y: snowman.y, hurry: 0.9, hurryX: 1, hurryY: 0, idle: 99 });
+  others.forEach((other, index) =>
+    Object.assign(other, { x: 20 + index * 16, y: 144, idle: 99, wanderX: 0, wanderY: 0 }),
+  );
+  Object.assign(state.santa, { x: 20, y: 60 });
+  return { state, snowman, deer, others };
+}
+
+describe("Reindeer Roundup snowman", () => {
+  it("is knocked over by a dashing deer, which sees stars, and leaves its hat on the snow", () => {
+    const { state, snowman, deer } = dashAtSnowman();
+    const events = play(state, still, (run) => run.bowled > 0, 2);
+
+    expect(names(events)).toContain("crash");
+    expect(state.level.props.some((prop) => prop.kind === "snowman")).toBe(false);
+    expect(state.heaps).toEqual([{ x: snowman.x, y: snowman.y }]);
+    expect(state.pickups).toMatchObject([{ kind: "hat", phase: "rest", x: snowman.x, y: snowman.y }]);
+    expect(state.score).toBe(SCORING.snowman);
+    expect(state.toasts.at(-1)?.text).toBe(`SNOWMAN DOWN! +${SCORING.snowman}`);
+
+    // The deer stands where it stopped until its head clears.
+    expect(deer.dazed).toBeGreaterThan(1);
+    const stopped = { x: deer.x, y: deer.y };
+    for (let step = 0; step < SECOND; step++) stepRoundup(state);
+    expect(gapTo(deer, stopped)).toBeLessThan(0.5);
+    for (let step = 0; step < SECOND; step++) stepRoundup(state);
+    expect(deer.dazed).toBeLessThanOrEqual(0);
+  });
+
+  it("stands up to a deer that is only being walked past it", () => {
+    const { state, snowman, deer } = dashAtSnowman();
+    Object.assign(deer, { hurry: 0, x: snowman.x - 30 });
+    for (let step = 0; step < 1.2 * SECOND; step++) {
+      // Santa walks it straight at the snowman: it goes round.
+      Object.assign(state.santa, { x: deer.x - 16, y: deer.y });
+      stepRoundup(state);
+    }
+    expect(state.bowled).toBe(0);
+    expect(state.level.props).toContain(snowman);
+    // Up against it, and no nearer than a body can get.
+    expect(deer.x).toBeGreaterThan(snowman.x - 20);
+    expect(gapTo(deer, snowman)).toBeGreaterThanOrEqual(snowman.radius + 3.9);
+  });
+
+  it("puts the hat on Santa, and the herd walks after him instead of away", () => {
+    const { state, others } = dashAtSnowman();
+    play(state, still, (run) => run.bowled > 0, 2);
+    const [hat] = state.pickups;
+    Object.assign(state.santa, { x: hat.x - 4, y: hat.y + 3 });
+    const events = play(state, still, (run) => run.hat > 0, 1);
+    expect(names(events)).toContain("hat");
+    expect(state.pickups).toHaveLength(0);
+    expect(state.hat).toBeCloseTo(TUNING.hatSeconds, 0);
+
+    // A deer he would have sent running comes to him, and stops a step or two short.
+    const [follower] = others;
+    Object.assign(state.santa, { x: 60, y: 110 });
+    Object.assign(follower, { x: 60, y: 140 });
+    for (let step = 0; step < 1.5 * SECOND; step++) stepRoundup(state);
+    expect(gapTo(follower, state.santa)).toBeLessThan(TUNING.hatGap + 6);
+    expect(gapTo(follower, state.santa)).toBeGreaterThan(TUNING.hatGap - 4);
+  });
+
+  it("lets Santa lead the herd in at the gate under the hat, until its time runs out", () => {
+    const { state, others } = dashAtSnowman();
+    play(state, still, (run) => run.bowled > 0, 2);
+    Object.assign(state.santa, { x: state.pickups[0].x, y: state.pickups[0].y + 2 });
+    play(state, still, (run) => run.hat > 0, 1);
+    // The rest of the herd is near enough to see him in it.
+    others.forEach((other, index) => Object.assign(other, { x: 96 + index * 20, y: 118 }));
+
+    const toGate = (run: Roundup) => {
+      const gap = gapTo(run.santa, { x: GATE_MOUTH.x, y: 44 });
+      return gap > 1
+        ? { x: (GATE_MOUTH.x - run.santa.x) / gap, y: (44 - run.santa.y) / gap, bell: false }
+        : { x: 0, y: 0, bell: false };
+    };
+    play(state, toGate, isOver, TUNING.hatSeconds);
+    expect(state.mode).toBe("cleared");
+    expect(state.bells).toBe(0);
+
+    // The next yard has a snowman of its own, and no hat.
+    play(
+      state,
+      (run) => ({ x: 0, y: 0, bell: run.ended > CARD_SECONDS }),
+      (run) => run.mode === "play",
+      3,
+    );
+    expect(state.hat).toBe(0);
+    expect(state.heaps).toHaveLength(0);
+    expect(state.level.props.filter((prop) => prop.kind === "snowman")).toHaveLength(1);
+  });
+
+  it("takes the hat off after its ten seconds, and the deer mind Santa again", () => {
+    const { state, others } = dashAtSnowman();
+    play(state, still, (run) => run.bowled > 0, 2);
+    Object.assign(state.santa, { x: state.pickups[0].x, y: state.pickups[0].y + 2 });
+    play(state, still, (run) => run.hat > 0, 1);
+    Object.assign(state.santa, { x: 20, y: 60 });
+
+    const events = play(state, still, (run) => run.hat === 0, TUNING.hatSeconds + 1);
+    expect(names(events)).toContain("hat-off");
+    const [shy] = others;
+    Object.assign(state.santa, { x: 60, y: 100 });
+    Object.assign(shy, { x: 60, y: 120 });
+    for (let step = 0; step < SECOND; step++) stepRoundup(state);
+    expect(shy.y).toBeGreaterThan(125);
+  });
+
+  it("can be knocked over from the playtest keys", () => {
+    const state = createRoundup({ seed: 4, cookie: "never" });
+    knockSnowman(state);
+    expect(state.bowled).toBe(1);
+    expect(state.pickups).toMatchObject([{ kind: "hat" }]);
+    // Once is all there is to knock over.
+    knockSnowman(state);
+    expect(state.bowled).toBe(1);
   });
 });
 
