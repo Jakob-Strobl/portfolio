@@ -75,7 +75,10 @@ export function penAt(level: Level, x: number) {
  */
 export type Prop = Point & { kind: "tree" | "snowman"; radius: number; bare?: boolean; lit?: boolean };
 
-/** A round stretch of ground that isn't plain snow: ice to slide on, or a drift to wade through. */
+/**
+ * A round stretch of ground that isn't plain snow: ice to slide on, or a drift to wade through. A sheet of ice or a
+ * drift is often a few of them run together.
+ */
 export type Patch = Point & { kind: "ice" | "drift"; rx: number; ry: number };
 
 export type Rect = { left: number; top: number; right: number; bottom: number };
@@ -307,7 +310,7 @@ const STREAM_SHAPES: readonly StreamShape[] = ["pond", "straight", "slant", "bow
  * the other, straight or on a slant or in a bow, or turns and runs out under the bottom fence, or ends in a pond. The
  * first one a run meets ends in a pond, so there is a way round it as well as a bridge over it.
  */
-function layStream(random: () => number, yard: Yard, width: number, number: number) {
+function layStream(random: () => number, yard: Yard, width: number, number: number, icy: boolean) {
   const shape = number <= 4 ? "pond" : STREAM_SHAPES[Math.floor(random() * STREAM_SHAPES.length)];
   const fromLeft = random() < 0.5;
   /** A distance in from the side the stream comes in at. */
@@ -347,6 +350,19 @@ function layStream(random: () => number, yard: Yard, width: number, number: numb
     line = curve(start, { x: (start.x + pond.x) / 2, y: start.y }, pond);
   }
   const water = carve(line, width, pond);
+  // A pond's edge may be frozen: a ring of ice round the water, which the yard's other ice then keeps clear of.
+  const rim: Patch[] =
+    pond != null && (icy || random() < 0.35)
+      ? [
+          {
+            kind: "ice",
+            x: Math.round(pond.x),
+            y: Math.round(pond.y),
+            rx: Math.round(pond.rx + 8),
+            ry: Math.round(pond.ry + 6),
+          },
+        ]
+      : [];
 
   // A bridge goes where the stream is running across the yard, not down it or into its pond: every column under it
   // is no deeper than a stream is wide.
@@ -376,7 +392,7 @@ function layStream(random: () => number, yard: Yard, width: number, number: numb
       bottom: Math.max(...under.map((each) => each.bottom)) + 3,
     };
   });
-  return { water, bridges };
+  return { water, bridges, rim };
 }
 
 /**
@@ -401,6 +417,29 @@ function layDrift(random: () => number, spot: Point, size: number): Patch[] {
     });
   }
   return mounds;
+}
+
+/**
+ * A sheet of ice: one pane, and often a smaller one or two frozen on to it, above or below as well as to the side, so
+ * no two are the same shape. `size` is half the width of the big one, from a puddle to a rink.
+ */
+function layIce(random: () => number, spot: Point, size: number): Patch[] {
+  const rx = Math.round(size);
+  const ry = Math.max(6, Math.round(size * (0.45 + random() * 0.25)));
+  const panes: Patch[] = [{ kind: "ice", x: Math.round(spot.x), y: Math.round(spot.y), rx, ry }];
+  const more = Math.floor(random() * 3) - (size < 14 ? 1 : 0);
+  for (let index = 0; index < more; index++) {
+    const side = index % 2 === 0 ? 1 : -1;
+    const scale = 0.45 + random() * 0.35;
+    panes.push({
+      kind: "ice",
+      x: Math.round(spot.x + side * rx * (0.45 + random() * 0.45)),
+      y: Math.round(spot.y + (random() - 0.5) * ry * 1.5),
+      rx: Math.max(6, Math.round(rx * scale)),
+      ry: Math.max(4, Math.round(ry * scale)),
+    });
+  }
+  return panes;
 }
 
 /**
@@ -445,9 +484,10 @@ export function makeLevel(runSeed: number, number: number): Level {
   const water: Rect[] = [];
   const bridges: Rect[] = [];
   if (features.includes("stream")) {
-    const stream = layStream(random, yard, width, number);
+    const stream = layStream(random, yard, width, number, features.includes("ice"));
     water.push(...stream.water);
     bridges.push(...stream.bridges);
+    patches.push(...stream.rim);
   }
   const rocks = features.includes("rocks") ? layRocks(random, yard, pens, water) : [];
   const walls = [...rocks, ...water];
@@ -491,8 +531,9 @@ export function makeLevel(runSeed: number, number: number): Level {
       // A few of each, clear of the trees and of every gate's mouth, and of each other.
       const wanted = 2 + Math.floor(random() * 2) + (wide ? 1 : 0);
       for (let index = 0; index < wanted; index++) {
-        // A drift may be anything from a heap to a bank; whatever it is, it needs that much room.
-        const size = kind === "ice" ? 18 + random() * 10 : 9 + random() * 17;
+        // A drift may be anything from a heap to a bank, and ice from a puddle to a rink; whatever it is, it needs
+        // that much room.
+        const size = kind === "ice" ? 11 + random() * 19 : 9 + random() * 17;
         const [spot] = scatter(random, 1, inner, 24, props, (at) => {
           return (
             pens.every((pen) => distance(at, gateMouth(pen)) > 34 + (kind === "ice" ? 0 : size)) &&
@@ -501,22 +542,12 @@ export function makeLevel(runSeed: number, number: number): Level {
           );
         });
         if (spot == null) continue;
-        if (kind === "ice") {
-          patches.push({
-            kind,
-            x: Math.round(spot.x),
-            y: Math.round(spot.y),
-            rx: Math.round(size),
-            ry: Math.round(10 + random() * 6),
-          });
-          continue;
-        }
-        // Each mound of it keeps to open ground inside the fence.
-        const mounds = layDrift(random, spot, size).filter((mound, at) => {
-          const inside = mound.x > inner.left && mound.x < inner.right && mound.y > inner.top && mound.y < yard.bottom;
-          return at === 0 || (inside && open(mound, 4));
+        // Each mound or pane of it keeps to open ground inside the fence.
+        const parts = (kind === "ice" ? layIce : layDrift)(random, spot, size).filter((part, at) => {
+          const inside = part.x > inner.left && part.x < inner.right && part.y > inner.top && part.y < yard.bottom;
+          return at === 0 || (inside && open(part, 4));
         });
-        patches.push(...mounds);
+        patches.push(...parts);
       }
     }
     // The herd starts in the far half of the yard.

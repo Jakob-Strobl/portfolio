@@ -119,21 +119,29 @@ function eachRow(patch: Patch, visit: (y: number, half: number) => void) {
   }
 }
 
-/** A sheet of ice with a glint or two across it. */
-function drawIce(screen: Screen, patch: Patch) {
-  eachRow(patch, (y, half) => {
-    screen.rect(patch.x - half, y, half * 2, 1, ICE);
-    // A pale rim where the snow laps over it.
-    screen.set(patch.x - half, y, WHITE);
-    screen.set(patch.x + half - 1, y, WHITE);
-  });
-  for (const [dx, dy, length] of [
-    [-0.45, -0.3, 5],
-    [0.1, 0.25, 6],
-    [0.4, -0.45, 3],
-  ]) {
-    for (let step = 0; step < length; step++) {
-      screen.set(patch.x + dx * patch.rx + step, patch.y + dy * patch.ry - step, WHITE);
+/**
+ * Ice, with a glint or two across each pane of it. A sheet is a few panes frozen together, so they are drawn as one:
+ * a pale rim where the snow laps over it, round the lot, then all the ice inside.
+ */
+function drawIce(screen: Screen, panes: readonly Patch[]) {
+  for (const pane of panes) eachRow(pane, (y, half) => screen.rect(pane.x - half, y, half * 2, 1, WHITE));
+  for (const pane of panes) {
+    eachRow(pane, (y, half) => {
+      if (half > 1 && Math.abs(y - pane.y) < pane.ry) screen.rect(pane.x - half + 1, y, half * 2 - 2, 1, ICE);
+    });
+  }
+  for (const pane of panes) {
+    // The bigger the pane, the more scratches there is room for.
+    const glints = [
+      [-0.45, -0.3, 5],
+      [0.1, 0.25, 6],
+      [0.4, -0.45, 3],
+    ].slice(0, pane.rx >= 18 ? 3 : pane.rx >= 10 ? 2 : 1);
+    for (const [dx, dy, length] of glints) {
+      const reach = Math.min(length, Math.max(2, Math.round(pane.ry / 2)));
+      for (let step = 0; step < reach; step++) {
+        screen.set(pane.x + dx * pane.rx + step, pane.y + dy * pane.ry - step, WHITE);
+      }
     }
   }
 }
@@ -312,7 +320,10 @@ function drawGround(screen: Screen, level: Level, tick = 0) {
     screen.rect(1, y, 3, 2, UMBER);
     screen.rect(right - 1, y, 3, 2, UMBER);
   }
-  for (const patch of level.patches) if (patch.kind === "ice") drawIce(screen, patch);
+  drawIce(
+    screen,
+    level.patches.filter(({ kind }) => kind === "ice"),
+  );
   drawDrifts(
     screen,
     level.patches.filter(({ kind }) => kind === "drift"),

@@ -864,7 +864,9 @@ describe("Reindeer Roundup ground and weather", () => {
       for (const number of [2, 4, 7, 11, 16]) {
         const level = makeLevel(seed, number);
         for (const patch of level.patches) {
-          expect(inYard(level, patch.x, patch.y)).toBe(true);
+          // In open ground; or, the frozen edge of a pond, round its water.
+          const rim = patch.kind === "ice" && isBlocked(level, patch.x, patch.y);
+          expect(rim || inYard(level, patch.x, patch.y)).toBe(true);
           expect(surfaceAt(level, patch.x, patch.y)).toBe(patch.kind);
           // Never across a gate's mouth.
           for (const pen of level.pens) expect(surfaceAt(level, pen.x, gateMouth(pen).y)).toBe("snow");
@@ -915,6 +917,66 @@ describe("Reindeer Roundup ground and weather", () => {
     expect(driftsOf(1, 1)).toHaveLength(1);
     expect(driftsOf(1, 1)[0]).toHaveLength(3);
     expect(driftsOf(1, 1)).toEqual(driftsOf(9, 1));
+  });
+
+  it("freezes its ice differently every time, a puddle or a rink, and the edge of a pond with it", () => {
+    /** The sheets of ice in a yard: panes that touch are one sheet. A pond's frozen edge is left out. */
+    const sheetsOf = (seed: number, number: number) => {
+      const level = makeLevel(seed, number);
+      const panes = level.patches.filter(({ kind, x, y }) => kind === "ice" && !isBlocked(level, x, y));
+      const sheets: (typeof panes)[] = [];
+      for (const pane of panes) {
+        const touching = sheets.find((sheet) =>
+          sheet.some(
+            (other) =>
+              Math.abs(other.x - pane.x) < other.rx + pane.rx && Math.abs(other.y - pane.y) < other.ry + pane.ry,
+          ),
+        );
+        if (touching != null) touching.push(pane);
+        else sheets.push([pane]);
+      }
+      return sheets;
+    };
+    const sheets = Array.from({ length: 30 }, (_, seed) => sheetsOf(seed, 3)).flat();
+    const counts = new Set(sheets.map((sheet) => sheet.length));
+    expect(counts.has(1)).toBe(true);
+    expect([...counts].some((count) => count >= 2)).toBe(true);
+    const widths = sheets.map((sheet) => {
+      const left = Math.min(...sheet.map((pane) => pane.x - pane.rx));
+      return Math.max(...sheet.map((pane) => pane.x + pane.rx)) - left;
+    });
+    expect(Math.min(...widths)).toBeLessThan(30);
+    expect(Math.max(...widths)).toBeGreaterThan(60);
+    expect(new Set(sheets.map((sheet) => sheet.map(({ rx, ry }) => `${rx}x${ry}`).join())).size).toBeGreaterThan(
+      sheets.length * 0.8,
+    );
+    for (const pane of sheets.flat()) {
+      expect(pane.rx).toBeGreaterThanOrEqual(6);
+      expect(pane.ry).toBeGreaterThanOrEqual(4);
+    }
+
+    // The fourth yard has ice and a pond, and the pond's edge is frozen: a ring of ice round the water.
+    const rims = (level: ReturnType<typeof makeLevel>) =>
+      level.patches.filter(({ kind, x, y }) => kind === "ice" && isBlocked(level, x, y));
+    for (let seed = 1; seed <= 12; seed++) {
+      const level = makeLevel(seed, 4);
+      const [rim] = rims(level);
+      expect(rims(level), `seed ${seed}`).toHaveLength(1);
+      // Water in the middle of it, and ice to stand on all the way round.
+      for (const [dx, dy] of [
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ]) {
+        const edge = { x: rim.x + dx * (rim.rx - 3), y: rim.y + dy * (rim.ry - 3) };
+        expect(surfaceAt(level, edge.x, edge.y), `seed ${seed}`).toBe("ice");
+      }
+    }
+    // In later yards some water has a frozen edge and some has none.
+    const wet = Array.from({ length: 60 }, (_, seed) => makeLevel(seed, 8)).filter((level) => level.water.length > 0);
+    expect(wet.some((level) => rims(level).length === 1)).toBe(true);
+    expect(wet.some((level) => rims(level).length === 0)).toBe(true);
   });
 
   it("lets nobody stop or turn on ice: Santa slides on when the pad is let go", () => {
