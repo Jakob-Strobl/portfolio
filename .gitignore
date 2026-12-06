@@ -32,3 +32,7 @@ scripts/migration-reports
 # System Files
 .DS_Store
 Thumbs.db
+
+# Santa mission record exports and verdicts (docs/deployment.md)
+santa-runs.json
+santa-run-verdicts.sql
