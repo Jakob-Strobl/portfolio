@@ -104,6 +104,9 @@ function standAtGates(state: Roundup, also: Partial<Roundup["deer"][number]> = {
   }
 }
 
+/** Room for a test that plays the best part of an hour of the game: several seconds, on a busy machine. */
+const LONG = 30_000;
+
 describe("Reindeer Roundup herding", () => {
   it("starts with Santa by the gate and three loose deer down the yard", () => {
     const state = createRoundup({ seed: 1 });
@@ -304,22 +307,26 @@ describe("Reindeer Roundup levels", () => {
     expect(below[0].y).toBeLessThan(fresh.level.yard.bottom);
   });
 
-  it("is herded level after level by the autopilot, on every seed tried", () => {
-    for (let seed = 1; seed <= 6; seed++) {
-      // Hearts to spare: this is about the yards, not about a deer running him down on the way.
-      const state = createRoundup({ seed, cookie: "never", hearts: 99 });
-      // Through the rocks of the fourth yard, the stream of the fifth and the wind of the sixth, and two more.
-      play(
-        state,
-        (run) => herd(run, { bell: true, onward: true }),
-        (run) => run.cleared === 8,
-        1200,
-      );
-      expect(state.cleared, `seed ${seed}`).toBe(8);
-      expect(state.level.number).toBe(8);
-      expect(state.deer).toHaveLength(herdSize(8));
-    }
-  });
+  it(
+    "is herded level after level by the autopilot, on every seed tried",
+    () => {
+      for (let seed = 1; seed <= 6; seed++) {
+        // Hearts to spare: this is about the yards, not about a deer running him down on the way.
+        const state = createRoundup({ seed, cookie: "never", hearts: 99 });
+        // Through the rocks of the fourth yard, the stream of the fifth and the wind of the sixth, and two more.
+        play(
+          state,
+          (run) => herd(run, { bell: true, onward: true }),
+          (run) => run.cleared === 8,
+          1200,
+        );
+        expect(state.cleared, `seed ${seed}`).toBe(8);
+        expect(state.level.number).toBe(8);
+        expect(state.deer).toHaveLength(herdSize(8));
+      }
+    },
+    LONG,
+  );
 
   it("times the medals by how far the herd has to be walked, so that a patient herder earns gold more often than not", () => {
     const medals = { gold: 0, silver: 0, bronze: 0 };
@@ -1120,68 +1127,73 @@ function withWall(kind: "rock" | "stream", seed = 4) {
 }
 
 describe("Reindeer Roundup rocks and streams", () => {
-  it("lays rock from the second yard and a stream with a bridge in the fourth, and leaves a way to a gate", () => {
-    const shapes = new Set<string>();
-    for (let seed = 1; seed <= 30; seed++) {
-      expect(makeLevel(seed, 1)).toMatchObject({ rocks: [], water: [] });
-      for (const number of [2, 3, 5]) {
-        const level = makeLevel(seed, number);
-        expect(level.rocks.length, `seed ${seed} level ${number}`).toBeGreaterThanOrEqual(1);
-        expect(level.water).toHaveLength(0);
-        // Ledges lie across the yard, spines run down it.
-        for (const rock of level.rocks) {
-          shapes.add(rock.bottom - rock.top > rock.right - rock.left ? "spine" : "ledge");
+  it(
+    "lays rock from the second yard and a stream with a bridge in the fourth, and leaves a way to a gate",
+    () => {
+      const shapes = new Set<string>();
+      for (let seed = 1; seed <= 30; seed++) {
+        expect(makeLevel(seed, 1)).toMatchObject({ rocks: [], water: [] });
+        for (const number of [2, 3, 5]) {
+          const level = makeLevel(seed, number);
+          expect(level.rocks.length, `seed ${seed} level ${number}`).toBeGreaterThanOrEqual(1);
+          expect(level.water).toHaveLength(0);
+          // Ledges lie across the yard, spines run down it.
+          for (const rock of level.rocks) {
+            shapes.add(rock.bottom - rock.top > rock.right - rock.left ? "spine" : "ledge");
+          }
         }
-      }
-      for (const number of [4, 6]) {
-        const level = makeLevel(seed, number);
-        expect(level.rocks).toHaveLength(0);
-        expect(level.water.length).toBeGreaterThanOrEqual(1);
-        expect(level.bridges.length).toBeGreaterThanOrEqual(1);
-      }
+        for (const number of [4, 6]) {
+          const level = makeLevel(seed, number);
+          expect(level.rocks).toHaveLength(0);
+          expect(level.water.length).toBeGreaterThanOrEqual(1);
+          expect(level.bridges.length).toBeGreaterThanOrEqual(1);
+        }
 
-      for (const number of [2, 3, 4, 5, 6, 7, 9, 12, 15, 20]) {
-        const level = makeLevel(seed, number);
-        const where = `seed ${seed} level ${number}`;
-        // Every deer, every tree, and Santa start on dry ground, and can get to the gate from there.
-        for (const spot of [...level.starts, ...level.props, level.santa]) {
-          expect(inYard(level, spot.x, spot.y), where).toBe(true);
-          expect(wayLength(level, spot), where).toBeLessThan(Infinity);
-        }
-        // So can anything, from anywhere it can stand: no corner of a yard is walled off.
-        for (let y = level.yard.top + 2; y < level.yard.bottom; y += 6) {
-          for (let x = level.yard.left + 2; x < level.yard.right; x += 6) {
-            if (inYard(level, x, y)) expect(wayLength(level, { x, y }), `${where} at ${x},${y}`).toBeLessThan(Infinity);
+        for (const number of [2, 3, 4, 5, 6, 7, 9, 12, 15, 20]) {
+          const level = makeLevel(seed, number);
+          const where = `seed ${seed} level ${number}`;
+          // Every deer, every tree, and Santa start on dry ground, and can get to the gate from there.
+          for (const spot of [...level.starts, ...level.props, level.santa]) {
+            expect(inYard(level, spot.x, spot.y), where).toBe(true);
+            expect(wayLength(level, spot), where).toBeLessThan(Infinity);
           }
-        }
-        // Every gate's lane is clear, and each bridge lies right across the stream.
-        for (const pen of level.pens) {
-          for (let y = level.yard.top; y < 86; y += 4) expect(isBlocked(level, pen.x, y), where).toBe(false);
-        }
-        for (const bridge of level.bridges) {
-          // The water under a bridge: it lies right across all of it, inside the yard.
-          const under = level.water.filter((slice) => slice.right > bridge.left && slice.left < bridge.right);
-          expect(under.length, where).toBeGreaterThanOrEqual(1);
-          for (const slice of under) {
-            expect(bridge.top).toBeLessThan(slice.top);
-            expect(bridge.bottom).toBeGreaterThan(slice.bottom);
+          // So can anything, from anywhere it can stand: no corner of a yard is walled off.
+          for (let y = level.yard.top + 2; y < level.yard.bottom; y += 6) {
+            for (let x = level.yard.left + 2; x < level.yard.right; x += 6) {
+              if (inYard(level, x, y))
+                expect(wayLength(level, { x, y }), `${where} at ${x},${y}`).toBeLessThan(Infinity);
+            }
           }
-          expect(bridge.left).toBeGreaterThan(level.yard.left);
-          expect(bridge.right).toBeLessThan(level.yard.right);
-          const middle = (bridge.left + bridge.right) / 2;
-          const stream = under[Math.floor(under.length / 2)];
-          expect(isBlocked(level, middle, (stream.top + stream.bottom) / 2), where).toBe(false);
-          // And there is water either side of it: a bridge goes over the stream, not off the end of it.
-          for (const x of [bridge.left - 4, bridge.right + 4]) {
-            const beside = level.water.find((slice) => x >= slice.left && x <= slice.right);
-            expect(beside, where).toBeDefined();
-            expect(isBlocked(level, x, (beside!.top + beside!.bottom) / 2), where).toBe(true);
+          // Every gate's lane is clear, and each bridge lies right across the stream.
+          for (const pen of level.pens) {
+            for (let y = level.yard.top; y < 86; y += 4) expect(isBlocked(level, pen.x, y), where).toBe(false);
+          }
+          for (const bridge of level.bridges) {
+            // The water under a bridge: it lies right across all of it, inside the yard.
+            const under = level.water.filter((slice) => slice.right > bridge.left && slice.left < bridge.right);
+            expect(under.length, where).toBeGreaterThanOrEqual(1);
+            for (const slice of under) {
+              expect(bridge.top).toBeLessThan(slice.top);
+              expect(bridge.bottom).toBeGreaterThan(slice.bottom);
+            }
+            expect(bridge.left).toBeGreaterThan(level.yard.left);
+            expect(bridge.right).toBeLessThan(level.yard.right);
+            const middle = (bridge.left + bridge.right) / 2;
+            const stream = under[Math.floor(under.length / 2)];
+            expect(isBlocked(level, middle, (stream.top + stream.bottom) / 2), where).toBe(false);
+            // And there is water either side of it: a bridge goes over the stream, not off the end of it.
+            for (const x of [bridge.left - 4, bridge.right + 4]) {
+              const beside = level.water.find((slice) => x >= slice.left && x <= slice.right);
+              expect(beside, where).toBeDefined();
+              expect(isBlocked(level, x, (beside!.top + beside!.bottom) / 2), where).toBe(true);
+            }
           }
         }
       }
-    }
-    expect([...shapes].sort()).toEqual(["ledge", "spine"]);
-  });
+      expect([...shapes].sort()).toEqual(["ledge", "spine"]);
+    },
+    LONG,
+  );
 
   it("never stops a stream short in open snow: it runs through the yard, or out under the bottom, or into a pond", () => {
     /** How a stream runs, from where its water is. */
