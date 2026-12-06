@@ -47,6 +47,7 @@ jobs:
         env:
           VITE_PUBLIC_POSTHOG_KEY: ${{ secrets.VITE_PUBLIC_POSTHOG_KEY }}
           VITE_PUBLIC_POSTHOG_HOST: ${{ secrets.VITE_PUBLIC_POSTHOG_HOST }}
+          VITE_PUBLIC_ROUNDUP_RUNS: ${{ vars.VITE_PUBLIC_ROUNDUP_RUNS }}
 
       - name: Publish
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4

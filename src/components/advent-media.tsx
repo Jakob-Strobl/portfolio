@@ -1,6 +1,6 @@
 import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import type { Accessor, JSX } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
+import type { JSX } from "solid-js";
 
 import {
   type AdventDay,
@@ -8,8 +8,11 @@ import {
   getYouTubeVideoId,
   VIDEO_PLATFORM_LABELS,
 } from "~/data/advent-of-building";
+import { findSantaMission } from "~/games/santa/missions";
 
 import AdventBackgroundPrompt from "./advent-background-prompt";
+import AdventGame from "./advent-game";
+import { createNearViewport } from "./near-viewport";
 
 type EmbedStatus = "idle" | "loading" | "ready" | "unavailable";
 
@@ -20,30 +23,6 @@ const YOUTUBE_TIMEOUT_MS = 15_000;
 
 const SOURCE_LINK_CLASS =
   "inline-flex min-h-10 items-center gap-1.5 rounded-md text-sm font-medium text-night-200 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-night-300";
-
-/** Becomes true once the element comes near the viewport, then stays true. */
-function createNearViewport(element: Accessor<HTMLElement | undefined>) {
-  const [isNear, setNear] = createSignal(false);
-
-  onMount(() => {
-    const target = element();
-    // Without IntersectionObserver (old browsers, test DOMs) the source links remain the way in.
-    if (target == null || typeof IntersectionObserver === "undefined") return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setNear(true);
-        observer.disconnect();
-      },
-      { rootMargin: EMBED_ROOT_MARGIN },
-    );
-    observer.observe(target);
-    onCleanup(() => observer.disconnect());
-  });
-
-  return isNear;
-}
 
 const UNAVAILABLE_MESSAGES: Record<AdventVideoLink["platform"], string> = {
   youtube: "This Short can’t play here.",
@@ -78,7 +57,7 @@ function EmbedPlaceholder(props: { video: AdventVideoLink; status: EmbedStatus }
 function YouTubeEmbed(props: { video: AdventVideoLink; title: string }) {
   let frame: HTMLDivElement | undefined;
   const videoId = getYouTubeVideoId(props.video.href);
-  const isNear = createNearViewport(() => frame);
+  const isNear = createNearViewport(() => frame, EMBED_ROOT_MARGIN);
   const [status, setStatus] = createSignal<EmbedStatus>(videoId == null ? "unavailable" : "idle");
 
   let player: HTMLIFrameElement | undefined;
@@ -350,6 +329,9 @@ function StillFrame(props: { still: NonNullable<AdventDay["still"]> }) {
  * the card, so the text fills the video's height. On phones they stack as header, words, then a smaller video, so the
  * post's words come first.
  *
+ * A day that is a game gives the game the media's place, and more room: its title runs across the top of the card,
+ * and the game stands beside the words from large screens up. Its Short, once there is one, goes under its words.
+ *
  * `showMedia` holds the video back for a present that hasn't been unwrapped yet; until it shows, the words' column
  * spans the card. `foldWords` wraps the words, so the newest day can fold them in where its present was.
  */
@@ -361,7 +343,8 @@ export default function AdventDayBody(props: {
 }) {
   const youtube = () => props.entry.videos.find((video) => video.platform === "youtube");
   const posts = () => props.entry.videos.filter((video) => video.platform === "x");
-  const hasMedia = () => youtube() != null || props.entry.still != null;
+  const game = () => props.entry.game;
+  const hasMedia = () => youtube() != null || props.entry.still != null || game() != null;
   const showsMedia = () => hasMedia() && props.showMedia !== false;
 
   // The space above the words, and between them, is their own, so it folds away with them.
@@ -370,11 +353,26 @@ export default function AdventDayBody(props: {
       <div style={{ "--i": "2" }} class="advent-reveal">
         <p class="m-0 max-w-prose text-base leading-relaxed text-white/80">{props.entry.summary}</p>
         <AdventBackgroundPrompt day={props.entry.day} />
+        <Show when={findSantaMission(game()?.mission)}>
+          {(mission) => (
+            <ul class="mt-4 max-w-prose list-disc space-y-1 pl-5 text-base leading-relaxed text-white/80 marker:text-xmas-gold/70">
+              <For each={mission().howTo}>{(line) => <li>{line}</li>}</For>
+            </ul>
+          )}
+        </Show>
       </div>
       <Show when={posts().length > 0}>
         <div style={{ "--i": "4" }} class="advent-reveal flex max-w-prose flex-col gap-4 self-start">
           <For each={posts()}>{(video) => <XPostCard video={video} />}</For>
         </div>
+      </Show>
+      {/* The game has the media's place, so the day's Short sits here, small. */}
+      <Show when={game() != null && youtube()}>
+        {(video) => (
+          <div style={{ "--i": "5" }} class="advent-reveal w-full max-w-[13rem]">
+            <YouTubeEmbed video={video()} title={props.entry.title} />
+          </div>
+        )}
       </Show>
     </div>
   );
@@ -384,11 +382,15 @@ export default function AdventDayBody(props: {
       class="grid [grid-template-areas:'header'_'words'_'media']"
       classList={{
         // The video runs from the top of the card, beside the heading and the words under it.
-        "md:grid-rows-[auto_1fr] md:gap-x-10 md:[grid-template-areas:'header_media'_'words_media']": showsMedia(),
+        "md:grid-rows-[auto_1fr] md:gap-x-10 md:[grid-template-areas:'header_media'_'words_media']":
+          showsMedia() && game() == null,
         // With a post beside it, the video gets a full column; with only the summary, a narrower one.
         "md:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,17.5rem)]":
-          showsMedia() && posts().length > 0,
-        "md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]": showsMedia() && posts().length === 0,
+          showsMedia() && game() == null && posts().length > 0,
+        "md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)]": showsMedia() && game() == null && posts().length === 0,
+        // A game needs the width of its screen at three times its size: its title heads the whole card instead.
+        "lg:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] lg:gap-x-10 lg:[grid-template-areas:'header_header'_'words_media']":
+          showsMedia() && game() != null,
       }}
     >
       {props.header()}
@@ -396,11 +398,23 @@ export default function AdventDayBody(props: {
       <Show when={showsMedia()}>
         <div
           style={{ "--i": "3" }}
-          class="advent-reveal mx-auto mt-5 w-full max-w-[15rem] [grid-area:media] sm:mt-6 md:mx-0 md:mt-0 md:max-w-none"
+          class="advent-reveal mt-5 [grid-area:media] sm:mt-6"
+          classList={{
+            "mx-auto w-full max-w-[15rem] md:mx-0 md:mt-0 md:max-w-none": game() == null,
+            // On phones the game reaches a little into the card's padding, for a screen at twice its size.
+            "-mx-2 min-w-0 sm:mx-0": game() != null,
+          }}
         >
           <Show
-            when={youtube()}
-            fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
+            when={game() == null && youtube()}
+            fallback={
+              <Show
+                when={game()}
+                fallback={<Show when={props.entry.still}>{(still) => <StillFrame still={still()} />}</Show>}
+              >
+                {(entry) => <AdventGame day={props.entry.day} game={entry()} />}
+              </Show>
+            }
           >
             {(video) => (
               <Show when={props.entry.clips} fallback={<YouTubeEmbed video={video()} title={props.entry.title} />}>

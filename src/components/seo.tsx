@@ -8,6 +8,7 @@ import {
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_URL,
+  X_HANDLE,
 } from "~/data/seo";
 
 export interface SeoProps {
@@ -19,6 +20,11 @@ export interface SeoProps {
   imageAlt?: string;
   structuredData?: JsonLdNode | JsonLdNode[];
   noindex?: boolean;
+  /**
+   * A page to frame inside a post on X, in place of the large image: X's player card. `path` is the page framed, and
+   * the size is the frame's, in CSS pixels. The image still shows wherever the frame can't.
+   */
+  player?: { path: string; width: number; height: number };
 }
 
 const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
@@ -89,7 +95,15 @@ export default function Seo(props: SeoProps) {
           <Meta property="og:image:alt" content={imageAlt()} />
           <Meta property="og:image:width" content="1200" />
           <Meta property="og:image:height" content="630" />
-          <Meta name="twitter:card" content="summary_large_image" />
+          <Meta name="twitter:card" content={props.player ? "player" : "summary_large_image"} />
+          {props.player && (
+            <>
+              <Meta name="twitter:site" content={X_HANDLE} />
+              <Meta name="twitter:player" content={getCanonicalUrl(props.player.path)} />
+              <Meta name="twitter:player:width" content={String(props.player.width)} />
+              <Meta name="twitter:player:height" content={String(props.player.height)} />
+            </>
+          )}
           <Meta name="twitter:title" content={props.title} />
           <Meta name="twitter:description" content={description()} />
           <Meta name="twitter:image" content={image()} />

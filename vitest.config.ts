@@ -18,6 +18,8 @@ export default defineConfig({
     environment: "happy-dom",
     globals: true,
     setupFiles: ["./tests/setup/browser-storage.ts"],
+    // The deploy job builds with this flag set, and runs the tests in the same step. No test sends a game record.
+    env: { VITE_PUBLIC_ROUNDUP_RUNS: "" },
     server: {
       deps: {
         inline: [/@solidjs/],

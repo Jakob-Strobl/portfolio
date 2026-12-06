@@ -10,7 +10,9 @@ import { createAdventLanding } from "~/components/advent-scroll";
 import Seo from "~/components/seo";
 import {
   ADVENT_DAY_COUNT,
+  ADVENT_DAYS,
   ADVENT_PATH,
+  ADVENT_PLAYER_SIZE,
   ADVENT_SERIES_CARD_PATH,
   ADVENT_YEAR,
   type AdventDay,
@@ -18,12 +20,19 @@ import {
   getAdventCardPath,
   getAdventDayPath,
   getAdventIsoDate,
+  getAdventPlayPath,
   getYouTubeVideoId,
   LATEST_ADVENT_DAY,
 } from "~/data/advent-of-building";
 import { getCanonicalUrl, type JsonLdNode, PERSON_ID, SITE_URL } from "~/data/seo";
+import { findSantaMission } from "~/games/santa/missions";
 import CenteredLayout from "~/layouts/centered-layout";
 import TimelineLayout from "~/layouts/timeline-layout";
+
+/** The newest day with a Short: the series card lines up Shorts thumbnails, so it runs up to this day. */
+const LATEST_SHORT_DAY = Math.max(
+  ...ADVENT_DAYS.filter((day) => day.videos.some((video) => video.platform === "youtube")).map(({ day }) => day),
+);
 
 const SERIES_DESCRIPTION = "A December series by Jakob Strobl on making games, tools, and this portfolio in public.";
 
@@ -51,6 +60,30 @@ function getDayVideoStructuredData(day: AdventDay): JsonLdNode[] {
       },
     ];
   });
+}
+
+/** Describes a game day's game to search engines, as something to play on the day's own page. */
+function getDayGameStructuredData(day: AdventDay): JsonLdNode[] {
+  const mission = findSantaMission(day.game?.mission);
+  if (mission == null) return [];
+  const page = getCanonicalUrl(getAdventDayPath(day.day));
+  return [
+    {
+      "@type": "VideoGame",
+      "@id": `${page}#game`,
+      name: mission.title,
+      description: mission.goal,
+      url: page,
+      image: `${SITE_URL}${getAdventCardPath(day.day)}`,
+      datePublished: getAdventIsoDate(day.day),
+      playMode: "SinglePlayer",
+      gamePlatform: "Web browser",
+      applicationCategory: "Game",
+      operatingSystem: "Any",
+      author: { "@id": PERSON_ID },
+      isPartOf: { "@id": `${page}#webpage` },
+    },
+  ];
 }
 
 function AdventPage(props: { gift: LatestGift; children: JSX.Element }) {
@@ -125,7 +158,7 @@ export default function AdventOfBuilding() {
             path={ADVENT_PATH}
             pageType="CollectionPage"
             image={`${SITE_URL}${ADVENT_SERIES_CARD_PATH}`}
-            imageAlt={`Advent of Building: the Shorts thumbnails of Days 1 to ${LATEST_ADVENT_DAY.day}`}
+            imageAlt={`Advent of Building: the Shorts thumbnails of Days 1 to ${LATEST_SHORT_DAY}`}
           />
         }
       >
@@ -136,7 +169,9 @@ export default function AdventOfBuilding() {
             path={getAdventDayPath(day().day)}
             image={`${SITE_URL}${getAdventCardPath(day().day)}`}
             imageAlt={`Day ${day().day} of Advent of Building: ${day().title}`}
-            structuredData={getDayVideoStructuredData(day())}
+            structuredData={[...getDayVideoStructuredData(day()), ...getDayGameStructuredData(day())]}
+            // A game day's link carries the game itself into a post on X, framed in the post.
+            player={day().game && { path: getAdventPlayPath(day().day), ...ADVENT_PLAYER_SIZE }}
           />
         )}
       </Show>

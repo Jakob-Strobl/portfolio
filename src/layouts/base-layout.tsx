@@ -1,10 +1,11 @@
 import { MetaProvider, Title } from "@solidjs/meta";
 import { type RouteSectionProps, useLocation } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, on, onCleanup, Suspense } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, Show, Suspense } from "solid-js";
 
 import type { BackgroundConfig } from "~/backgrounds/types";
-import { getAdventCaptureMode, isTessellationDayPath } from "~/data/advent-of-building";
+import { getAdventCaptureMode, isAdventPlayPath, isTessellationDayPath } from "~/data/advent-of-building";
 import { BackgroundProvider, useBackground } from "~/providers/background";
+import { playBackdrop } from "~/providers/play-backdrop";
 import { PostHogProvider } from "~/providers/posthog";
 
 import IsomorphicBackground, { BACKGROUND_CROSSFADE_MS, type BackgroundLayer } from "../components/background";
@@ -80,7 +81,10 @@ export default function BaseLayout(props: RouteSectionProps) {
       <Title>Jakob Strobl | Full-stack developer &amp; indie builder</Title>
       <PostHogProvider>
         <BackgroundProvider>
-          <PageBackground capture={capture() != null} pathname={location.pathname} />
+          {/* A game-only page is framed small inside a post: its background is the visitor's to switch off. */}
+          <Show when={!isAdventPlayPath(location.pathname) || playBackdrop()}>
+            <PageBackground capture={capture() != null} pathname={location.pathname} />
+          </Show>
           <main
             class="min-w-0 w-full flex-row h-screen max-w-dvw items-center justify-center"
             classList={{ flex: capture() !== "effect", hidden: capture() === "effect" }}
