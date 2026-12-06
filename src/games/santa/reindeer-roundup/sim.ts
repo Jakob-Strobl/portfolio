@@ -1537,7 +1537,8 @@ function placeToss(cookie: Toss) {
  */
 function pickLanding(state: Roundup): Point {
   const { yard, props, pens } = state.level;
-  let spot: Point = { x: (yard.left + yard.right) / 2, y: 100 };
+  // The lane below the stable stays clear if none of the scattered spots works.
+  let spot: Point = { x: pens[0].x, y: yard.top + 34 };
   for (let attempt = 0; attempt < 10; attempt++) {
     const tried = {
       x: between(state, yard.left + 11, yard.right - 11),
@@ -1545,6 +1546,7 @@ function pickLanding(state: Roundup): Point {
     };
     // On open ground, with a step of room round it. Failing all else, it lands on the last such place tried.
     const ground =
+      inYard(state.level, tried.x, tried.y) &&
       !onLedge(state.level, tried.x, tried.y) &&
       [-6, 6].every(
         (offset) => inYard(state.level, tried.x + offset, tried.y) && inYard(state.level, tried.x, tried.y + offset),

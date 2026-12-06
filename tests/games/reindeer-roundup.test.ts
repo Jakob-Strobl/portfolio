@@ -1598,6 +1598,16 @@ describe("Reindeer Roundup ledges and streams", () => {
     }
   });
 
+  it("rejects a landing on a ledge's rock face even when the snow around it is clear", () => {
+    const state = createRoundup({ seed: 101, level: 10, cookie: "never" });
+    throwPickup(state, "carrot");
+    const [carrot] = state.pickups;
+    play(state, still, () => carrot.phase === "rest", 5);
+    expect(carrot.phase).toBe("rest");
+    expect(inYard(state.level, carrot.x, carrot.y)).toBe(true);
+    expect(onLedge(state.level, carrot.x, carrot.y)).toBe(false);
+  });
+
   it("leaves a cookie alone when it lies across the stream from Santa", () => {
     const state = withWall("stream");
     Object.assign(state.santa, { x: 30, y: 94 });
