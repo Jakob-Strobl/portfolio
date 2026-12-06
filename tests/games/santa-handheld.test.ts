@@ -400,6 +400,23 @@ describe("Santa handheld", () => {
     expect(game.inHand()).toBe("bell");
   });
 
+  it("keeps no heart gained in a level that is started over: the milk it came from is back in his pocket", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      SAVE,
+      JSON.stringify({ level: 2, seed: 11, score: 400, hearts: 2, carrots: 0, milk: true, best: 400, furthest: 2 }),
+    );
+    const game = handheld({ storage });
+    game.step(PRESS);
+    // Milk and a cookie: a heart back.
+    game.playtest("KeyC");
+    for (let step = 0; step < 60 * 8 && (game.inspect() as Roundup).eaten < 1; step++) game.step(IDLE);
+    expect(game.inspect()).toMatchObject({ hearts: 3, pocket: { milk: false } });
+
+    game.restart();
+    expect(game.inspect()).toMatchObject({ score: 400, hearts: 2, pocket: { milk: true } });
+  });
+
   it("plays on through a cookie: Santa is lost to it, the stable empties, and the level can still be cleared", () => {
     const game = handheld({ playtest: new URLSearchParams("shot=cookie") });
     const { inputs, eaten, escapes } = clearingInputs({ seed: 3, cookie: "always", stage: "gate" }, 8);

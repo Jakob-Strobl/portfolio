@@ -186,9 +186,10 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
               `Santa is out of hearts on level ${number}, ` +
               `${state.reason === "trampled" ? "run down by a startled reindeer" : "one cookie too many"}. ` +
               `Score ${state.score}. Press the bell to try ${daily ? "the daily yard" : "the level"} again.`;
-          } else if (state.events.includes("hurt") || state.events.includes("heart")) {
-            // A heart lost stays lost, even if the level is started over.
-            if (!daily) remember((current) => void (current.hearts = state.hearts));
+          } else if (state.events.includes("hurt")) {
+            // A heart lost stays lost, even if the level is started over. One gained is his to keep once the yard is
+            // cleared, and not before: starting over gives back the milk it came from.
+            if (!daily) remember((current) => void (current.hearts = Math.min(current.hearts, state.hearts)));
           }
           if (state.events.includes("cleared") && state.medal != null) {
             const { number } = state.level;
