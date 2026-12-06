@@ -253,7 +253,7 @@ const BLANKETS: Record<Temper, string | undefined> = {
   stubborn: "d",
 };
 
-function lookOf(kind: DeerKind): DeerLook {
+export function lookOf(kind: DeerKind): DeerLook {
   return { coat: kind.coat, blanket: BLANKETS[kind.temper], nose: kind.nose };
 }
 
@@ -441,11 +441,16 @@ function drawHud(screen: Screen, state: Roundup) {
 function drawToast(screen: Screen, state: Roundup) {
   const [toast] = state.toasts;
   if (toast == null) return;
-  const width = textWidth(toast.text) + 8;
+  // An achievement comes on gold, between two stars.
+  const width = textWidth(toast.text) + (toast.feat ? 20 : 8);
   const left = Math.round((SCREEN_WIDTH - width) / 2);
   screen.rect(left, 0, width, 10, INK);
-  screen.rect(left + 1, 0, width - 2, 9, WHITE);
+  screen.rect(left + 1, 0, width - 2, 9, toast.feat ? GOLD : WHITE);
   screen.text(toast.text, SCREEN_WIDTH / 2, 2, INK, { align: "center" });
+  if (toast.feat) {
+    screen.draw(STAR, left + 3, 3, { tint: WHITE });
+    screen.draw(STAR, left + width - 6, 3, { tint: WHITE });
+  }
 }
 
 /** Arrows at the screen's edge for what it has scrolled away from: loose deer below, the gate above. */

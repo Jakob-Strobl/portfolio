@@ -1,5 +1,8 @@
 import { herd, wayLength, wayToGate } from "../../src/games/santa/reindeer-roundup/bot";
+import { featById, FEATS } from "../../src/games/santa/reindeer-roundup/feats";
+import { drawRecords } from "../../src/games/santa/reindeer-roundup/records";
 import { drawRoundup } from "../../src/games/santa/reindeer-roundup/render";
+import { emptySave, type RoundupSave } from "../../src/games/santa/reindeer-roundup/save";
 import { DEER_KINDS, deerKind, NAMED_KINDS, pickHerd, PLAIN_KIND } from "../../src/games/santa/reindeer-roundup/kinds";
 import {
   herdSize,
@@ -33,7 +36,7 @@ import {
   throwPickup,
   TUNING,
 } from "../../src/games/santa/reindeer-roundup/sim";
-import { createScreen, SCREEN_HEIGHT, SCREEN_PALETTE, SCREEN_WIDTH } from "../../src/games/santa/screen";
+import { createScreen, SCREEN_HEIGHT, SCREEN_PALETTE, SCREEN_WIDTH, textWidth } from "../../src/games/santa/screen";
 
 const SECOND = 60;
 
@@ -989,7 +992,8 @@ describe("Reindeer Roundup snowman", () => {
     expect(state.heaps).toEqual([{ x: snowman.x, y: snowman.y }]);
     expect(state.pickups).toMatchObject([{ kind: "hat", phase: "rest", x: snowman.x, y: snowman.y }]);
     expect(state.score).toBe(SCORING.snowman);
-    expect(state.toasts.at(-1)?.text).toBe(`SNOWMAN DOWN! +${SCORING.snowman}`);
+    expect(state.toasts.at(-2)?.text).toBe(`SNOWMAN DOWN! +${SCORING.snowman}`);
+    expect(state.toasts.at(-1)).toMatchObject({ text: "BOWLED OVER", feat: true });
 
     // The deer stands where it stopped until its head clears.
     expect(deer.dazed).toBeGreaterThan(1);
@@ -1091,6 +1095,123 @@ describe("Reindeer Roundup snowman", () => {
   });
 });
 
+describe("Reindeer Roundup achievements", () => {
+  it("earns the first roundup once, with a line of news on gold, and not again", () => {
+    const state = createRoundup({ seed: 5, cookie: "never" });
+    const events = play(state, (run) => herd(run), isOver, 180);
+    expect(names(events).filter((event) => event === "feat").length).toBeGreaterThanOrEqual(1);
+    // No bell rung all level, so the quiet one too.
+    expect(state.feats).toEqual(expect.arrayContaining(["roundup", "quiet"]));
+    expect(state.toasts.some((toast) => toast.feat && toast.text === "FIRST ROUNDUP")).toBe(true);
+    for (const id of state.feats) expect(featById(id), id).toBeDefined();
+
+    // A device that has them already hears nothing more about them.
+    const again = createRoundup({ seed: 5, cookie: "never", feats: state.feats });
+    const quiet = play(again, (run) => herd(run), isOver, 180);
+    expect(names(quiet)).not.toContain("feat");
+    expect(again.toasts.some((toast) => toast.feat)).toBe(false);
+  });
+
+  it("does not call a level quiet if the bell rang in it", () => {
+    const state = createRoundup({ seed: 5, cookie: "never" });
+    stepRoundup(state, { x: 0, y: 0, bell: true });
+    play(state, (run) => herd(run), isOver, 180);
+    expect(state.feats).toContain("roundup");
+    expect(state.feats).not.toContain("quiet");
+  });
+
+  it("marks the red-nosed and the golden deer, the eight with names, and a full herd book", () => {
+    const pen = (state: Roundup, kind: string) => {
+      const deer = state.deer.find((other) => other.mode === "free")!;
+      Object.assign(deer, { kind, x: GATE_MOUTH.x, y: STABLE.bottom - 1, scored: false });
+      stepRoundup(state);
+      expect(deer.mode).toBe("penned");
+    };
+    const state = createRoundup({ seed: 4, cookie: "never", level: 12 });
+    pen(state, "red-nose");
+    expect(state.feats).toEqual(["red-nose"]);
+    pen(state, "gold");
+    expect(state.feats).toEqual(["red-nose", "gold"]);
+    expect(state.book).toEqual(["red-nose", "gold"]);
+
+    // Seven of the eight are in the book from earlier visits: the eighth makes the set.
+    const names = NAMED_KINDS.map(({ id }) => id);
+    const nearly = createRoundup({ seed: 4, cookie: "never", level: 12, book: names.slice(1) });
+    pen(nearly, "plain");
+    expect(nearly.feats).toEqual([]);
+    pen(nearly, names[0]);
+    expect(nearly.feats).toEqual(["eight"]);
+
+    const all = DEER_KINDS.map(({ id }) => id);
+    const last = createRoundup({ seed: 4, cookie: "never", level: 12, book: all.slice(1), feats: ["eight"] });
+    pen(last, all[0]);
+    expect(last.feats).toEqual(["eight", "book"]);
+  });
+
+  it("marks a gold medal, and the tenth level reached", () => {
+    const state = createRoundup({ seed: 5, cookie: "never", level: 9, feats: ["roundup", "quiet"] });
+    for (const deer of state.deer) Object.assign(deer, { x: GATE_MOUTH.x, y: STABLE.bottom + 1 });
+    play(state, still, isOver, 5);
+    expect(state.medal).toBe("gold");
+    expect(state.feats).toEqual(expect.arrayContaining(["gold-medal", "ten"]));
+  });
+
+  it("marks a carrot eaten, a snowman bowled over, and three deer penned under its hat", () => {
+    const fed = createRoundup({ seed: 4, cookie: "never", carrots: 1 });
+    const [deer] = fed.deer;
+    Object.assign(fed.santa, { x: 40, y: 60, facing: "down" });
+    stepRoundup(fed, { x: 0, y: 0, bell: false, swap: true });
+    stepRoundup(fed, { x: 0, y: 0, bell: true });
+    Object.assign(deer, { x: fed.baits[0].x + 4, y: fed.baits[0].y });
+    Object.assign(fed.santa, { x: 140, y: 140 });
+    play(fed, still, (run) => run.feats.length > 0, 3);
+    expect(fed.feats).toEqual(["carrot"]);
+
+    const { state } = dashAtSnowman();
+    play(state, still, (run) => run.bowled > 0, 2);
+    expect(state.feats).toEqual(["snowman"]);
+    Object.assign(state.santa, { x: state.pickups[0].x, y: state.pickups[0].y + 2 });
+    play(state, still, (run) => run.hat > 0, 1);
+    for (const follower of state.deer) Object.assign(follower, { x: GATE_MOUTH.x, y: STABLE.bottom + 1, dazed: 0 });
+    play(state, still, isOver, 3);
+    expect(state.feats).toEqual(expect.arrayContaining(["snowman", "hat", "roundup"]));
+  });
+
+  it("gives every achievement a name that fits the screen, and keeps the secret ones secret", () => {
+    expect(new Set(FEATS.map(({ id }) => id)).size).toBe(FEATS.length);
+    for (const feat of FEATS) {
+      // A name fits in a line of news between its stars; how to earn it fits a line of the records page.
+      expect(textWidth(feat.name), feat.id).toBeLessThanOrEqual(SCREEN_WIDTH - 24);
+      expect(textWidth(feat.how), feat.id).toBeLessThanOrEqual(SCREEN_WIDTH - 23);
+      expect(feat.name).toBe(feat.name.toUpperCase());
+    }
+    expect(FEATS.filter(({ secret }) => secret).map(({ id }) => id)).toEqual(["snowman", "hat", "flat", "stuffed"]);
+  });
+
+  it("draws the records page taller than the screen, for a new device and a well-used one", () => {
+    const screen = createScreen();
+    const fresh = drawRecords(screen, emptySave(), 0);
+    expect(fresh).toBeGreaterThan(40);
+    const top = [...screen.pixels];
+
+    const used: RoundupSave = {
+      ...emptySave(),
+      best: 12340,
+      furthest: 12,
+      medals: { 1: "gold", 2: "silver", 3: "silver", 4: "bronze" },
+      herd: DEER_KINDS.map(({ id }) => id),
+      feats: FEATS.map(({ id }) => id),
+    };
+    expect(drawRecords(screen, used, 0)).toBe(fresh);
+    expect([...screen.pixels]).not.toEqual(top);
+    // Scrolled to the bottom it shows something else again, under the same header.
+    const first = [...screen.pixels];
+    drawRecords(screen, used, fresh);
+    expect([...screen.pixels]).not.toEqual(first);
+    expect([...screen.pixels].slice(0, SCREEN_WIDTH * 12)).toEqual(first.slice(0, SCREEN_WIDTH * 12));
+  });
+});
+
 describe("Reindeer Roundup hearts", () => {
   it("costs a heart for every cookie, and ends the run on the last one", () => {
     const state = withCookieAtFeet(3);
@@ -1103,7 +1224,9 @@ describe("Reindeer Roundup hearts", () => {
     play(state, still, (run) => run.eaten === 2, 12);
     throwCookie(state, true);
     const events = play(state, still, (run) => run.eaten === 3, 12);
-    expect(names(events).slice(-2)).toEqual(["hurt", "over"]);
+    // The last heart, an achievement of sorts for losing it this way, and the end.
+    expect(names(events).slice(-3)).toEqual(["hurt", "feat", "over"]);
+    expect(state.feats).toContain("stuffed");
     expect(state).toMatchObject({ hearts: 0, mode: "over", reason: "cookies" });
 
     // Nothing more comes of the pad or the bell, and the clock has stopped.
@@ -1127,7 +1250,8 @@ describe("Reindeer Roundup hearts", () => {
     const score = state.score;
     const events = play(state, still, (run) => run.eaten === 1, 12);
 
-    expect(names(events)).toEqual(["land", "spot", "catch", "munch", "munch", "munch", "sip", "ahh", "heart"]);
+    expect(names(events)).toEqual(["land", "spot", "catch", "munch", "munch", "munch", "sip", "ahh", "feat", "heart"]);
+    expect(state.feats).toEqual(["milk"]);
     expect(state.hearts).toBe(3);
     expect(state.pocket.milk).toBe(false);
     expect(state.score).toBe(score + SCORING.milk);
@@ -1135,7 +1259,8 @@ describe("Reindeer Roundup hearts", () => {
     expect(state.deer[2].hurry).toBe(0);
     expect(state.santa.pose).toBe("content");
     expect(state.santa.burp).toBe(0);
-    expect(state.toasts.at(-1)?.text).toBe(`MILK AND COOKIES +${SCORING.milk}`);
+    expect(state.toasts.at(-2)?.text).toBe(`MILK AND COOKIES +${SCORING.milk}`);
+    expect(state.toasts.at(-1)).toMatchObject({ text: "GOOD MANNERS", feat: true });
 
     // The glass is empty: the next cookie is an ordinary one.
     throwCookie(state, true);
@@ -1152,7 +1277,8 @@ describe("Reindeer Roundup hearts", () => {
       Object.assign(deer, { x: state.santa.x, y: state.santa.y + 28, hurry: 0.9, hurryX: 0, hurryY: -1, vy: -90 });
     charge(runner);
     const events = play(state, still, (run) => run.santa.flat > 0, 2);
-    expect(names(events).slice(-2)).toEqual(["trample", "hurt"]);
+    expect(names(events).slice(-3)).toEqual(["trample", "feat", "hurt"]);
+    expect(state.feats).toEqual(["flat"]);
     expect(state.hearts).toBe(2);
     expect(state.santa.pose).toBe("flat");
     expect(state.imprints).toEqual([{ x: 40, y: 100 }]);

@@ -21,6 +21,10 @@ export type RoundupSave = {
   medals: Record<string, Medal>;
   /** Every kind of reindeer ever walked into the stable, by its id. */
   herd: string[];
+  /** Every achievement earned, by its id. */
+  feats: string[];
+  /** The daily yard: the day it was last played, as a date, and the best score made in any day's. */
+  daily?: { day: string; best: number };
 };
 
 const MEDAL_RANK: Record<Medal, number> = { bronze: 1, silver: 2, gold: 3 };
@@ -30,7 +34,18 @@ export function betterMedal(a: Medal | undefined, b: Medal): Medal {
 }
 
 export function emptySave(): RoundupSave {
-  return { level: 1, score: 0, hearts: 3, carrots: 0, milk: false, best: 0, furthest: 1, medals: {}, herd: [] };
+  return {
+    level: 1,
+    score: 0,
+    hearts: 3,
+    carrots: 0,
+    milk: false,
+    best: 0,
+    furthest: 1,
+    medals: {},
+    herd: [],
+    feats: [],
+  };
 }
 
 function wholeNumber(value: unknown, fallback: number, least = 0) {
@@ -57,7 +72,14 @@ export function readSave(text: string | null | undefined): RoundupSave {
         if (medal === "gold" || medal === "silver" || medal === "bronze") save.medals[level] = medal;
       }
     }
-    if (Array.isArray(fields.herd)) save.herd = fields.herd.filter((id): id is string => typeof id === "string");
+    const strings = (value: unknown) =>
+      Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+    save.herd = strings(fields.herd);
+    save.feats = strings(fields.feats);
+    if (typeof fields.daily === "object" && fields.daily != null) {
+      const daily = fields.daily as Record<string, unknown>;
+      if (typeof daily.day === "string") save.daily = { day: daily.day, best: wholeNumber(daily.best, 0) };
+    }
   } catch {
     // Not JSON: a fresh start.
   }

@@ -41,8 +41,8 @@ export type MissionRun = {
   inspect?(): unknown;
 };
 
-/** A line of a mission's menu on the title card: a way to start it. */
-export type MissionMenuItem = { id: string; label: string };
+/** A line of a mission's menu on the title card: a way to start it, or with `page`, something to read. */
+export type MissionMenuItem = { id: string; label: string; page?: boolean };
 
 /** What a mission is given to remember things with: one piece of text, kept on the device. */
 export type MissionContext = {
@@ -55,6 +55,11 @@ export type MissionGame = {
   drawTitle(screen: Screen, tick: number): void;
   /** The ways to start, top to bottom, as things stand now. The first is what a plain press starts. */
   menu(): readonly MissionMenuItem[];
+  /**
+   * Draws a page of the menu, for a line marked `page`. `scroll` is how far down it the player has gone, in pixels;
+   * returns how far down there is to go.
+   */
+  drawPage?(screen: Screen, id: string, tick: number, scroll: number): number;
   /**
    * Starts a run from a line of the menu. `again` restarts the run in play rather than choosing afresh. `playtest`
    * carries the page's query string in development, and is empty otherwise.

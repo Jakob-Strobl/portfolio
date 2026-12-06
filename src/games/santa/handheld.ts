@@ -39,6 +39,8 @@ export type Handheld = {
   /** The title's menu for the mission on screen, and which line of it is picked. */
   menu(): readonly MissionMenuItem[];
   picked(): number;
+  /** The page of the menu that is open over the title, if one is: see `MissionMenuItem.page`. */
+  page(): string | undefined;
   paused(): boolean;
   setPaused(paused: boolean): void;
   /** Moves on one sixtieth of a second. */
@@ -91,6 +93,10 @@ export function createHandheld(options: HandheldOptions): Handheld {
   /** The menu line the run in play was started from, and the line picked on the title. */
   let mode: string | undefined;
   let picked = 0;
+  /** A page of the menu open over the title, and how far down it has been scrolled. */
+  let page: string | undefined;
+  let scroll = 0;
+  let furthest = 0;
   let paused = false;
   let tick = 0;
   /** Which way the pad was leaning on the last step, so one push moves a picker one place. */
@@ -127,6 +133,7 @@ export function createHandheld(options: HandheldOptions): Handheld {
     run = undefined;
     mode = undefined;
     picked = 0;
+    page = undefined;
     paused = false;
   };
 
@@ -178,6 +185,7 @@ export function createHandheld(options: HandheldOptions): Handheld {
     slot: () => slot,
     menu,
     picked: () => picked,
+    page: () => page,
     inHand: () => (phase === "run" ? run?.inHand?.() : undefined),
     outcome: () => run?.outcome(),
     isLive: () => phase === "run" && run != null && run.outcome() == null && !run.awaitsAction(),
@@ -197,6 +205,13 @@ export function createHandheld(options: HandheldOptions): Handheld {
     step(input) {
       if (paused) return;
       tick++;
+      if (phase === "title" && page != null) {
+        // A page is read with the pad, and either button closes it.
+        if (input.action || input.second) page = undefined;
+        else scroll = Math.min(furthest, Math.max(0, scroll + input.y * 1.5));
+        leaning = { x: 0, y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0 };
+        return;
+      }
       if (phase === "title") {
         const lean = {
           x: input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0,
@@ -212,7 +227,10 @@ export function createHandheld(options: HandheldOptions): Handheld {
         }
         leaning = lean;
         const line = lines[Math.min(picked, lines.length - 1)];
-        if (input.action && line != null) start(line.id, false);
+        if (input.action && line?.page === true) {
+          page = line.id;
+          scroll = 0;
+        } else if (input.action && line != null) start(line.id, false);
         return;
       }
       if (run == null) return;
@@ -224,6 +242,12 @@ export function createHandheld(options: HandheldOptions): Handheld {
       if (report.say != null) options.onAnnounce?.(report.say);
     },
     draw() {
+      const current = mission();
+      if (phase === "title" && page != null && current != null) {
+        furthest = gameFor(current.id).drawPage?.(screen, page, tick, scroll) ?? 0;
+        scroll = Math.min(scroll, furthest);
+        return;
+      }
       if (phase === "title" || run == null) return drawTitle();
       run.draw(screen);
       if (paused) drawPaused();

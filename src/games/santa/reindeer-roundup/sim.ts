@@ -15,7 +15,8 @@
  * be gone round, or over by a bridge.
  */
 
-import { deerKind } from "./kinds";
+import { featById } from "./feats";
+import { DEER_KINDS, deerKind, NAMED_KINDS } from "./kinds";
 import {
   clamp,
   deerCanStand,
@@ -188,6 +189,7 @@ export type RoundupEvent =
   | "trample"
   | "gust"
   | "crash"
+  | "feat"
   | "hat"
   | "hat-off"
   | "cookie"
@@ -291,6 +293,9 @@ export type RoundupOptions = {
   hearts?: number;
   carrots?: number;
   milk?: boolean;
+  /** What this device has already done: the achievements earned, and the kinds of deer in its herd book. */
+  feats?: readonly string[];
+  book?: readonly string[];
   /**
    * How things come over the fence. Left to `luck`, a cookie arrives a while into each level and lands somewhere in
    * the yard, and cookies, carrots and milk follow. A playtest's `always` throws a cookie at Santa's feet straight
@@ -321,6 +326,12 @@ export type Roundup = {
    * blowing right now from 0 to 1. `lull` at or under the warning time is the warning.
    */
   wind: { lull: number; blowing: number; strength: number };
+  /** Every achievement earned, on this run or before it, and every kind of deer ever walked in. */
+  feats: string[];
+  book: string[];
+  /** How many times the bell has rung this level, and how many deer have gone in under the hat Santa has on. */
+  levelBells: number;
+  hatPens: number;
   /** Seconds left of wearing the snowman's hat. */
   hat: number;
   /** How many snowmen this run has seen knocked over. */
@@ -349,7 +360,8 @@ export type Roundup = {
   /** How far down the yard the screen has scrolled, in pixels: it follows Santa. */
   camera: number;
   /** News for the top of the screen, oldest first; the first is the one showing. */
-  toasts: { text: string; age: number }[];
+  /** News waiting to be shown at the top of the screen, a line at a time. `feat` marks an achievement. */
+  toasts: { text: string; age: number; feat: boolean }[];
   plan: CookiePlan;
   santa: Santa;
   deer: Deer[];
@@ -417,8 +429,17 @@ function makeDeer(x: number, y: number, kind = "plain"): Deer {
 const GATE_STAGE = { deer: { x: 80, y: 72 }, santa: { x: 80, y: 114 } };
 
 /** Puts a line of news at the top of the screen, after any already waiting. */
-export function toast(state: Roundup, text: string) {
-  state.toasts.push({ text, age: 0 });
+export function toast(state: Roundup, text: string, feat = false) {
+  state.toasts.push({ text, age: 0, feat });
+}
+
+/** Marks an achievement earned, the first time: a line of news, and a sound. */
+function earn(state: Roundup, id: string) {
+  const feat = featById(id);
+  if (feat == null || state.feats.includes(id)) return;
+  state.feats.push(id);
+  toast(state, feat.name, true);
+  state.events.push("feat");
 }
 
 /** Lays out a level's yard and puts Santa and a fresh herd in it. The score and the run's luck carry over. */
@@ -438,6 +459,7 @@ function enterLevel(state: Roundup, number: number) {
   state.baits = [];
   state.imprints = [];
   state.caught = [];
+  state.levelBells = 0;
   state.hat = 0;
   state.heaps = [];
   state.puffs = [];
@@ -489,6 +511,10 @@ export function createRoundup(options: RoundupOptions): Roundup {
     baits: [],
     imprints: [],
     wind: { lull: Infinity, blowing: 0, strength: 0 },
+    feats: [...(options.feats ?? [])],
+    book: [...(options.book ?? [])],
+    levelBells: 0,
+    hatPens: 0,
     hat: 0,
     bowled: 0,
     heaps: [],
@@ -627,6 +653,7 @@ function ringBell(state: Roundup) {
   const { santa } = state;
   santa.bellCooldown = TUNING.bellCooldown;
   state.bells++;
+  state.levelBells++;
   state.rings.push({ x: santa.x, y: santa.y, age: 0 });
   state.events.push("bell");
 
@@ -747,6 +774,7 @@ function collect(state: Roundup) {
     if (pickup.phase !== "rest" || distance(pickup, santa) > TUNING.pickupReach) return true;
     if (pickup.kind === "hat") {
       state.hat = TUNING.hatSeconds;
+      state.hatPens = 0;
       toast(state, "THE SNOWMAN'S HAT! THE HERD FOLLOWS");
       state.events.push("hat");
       return false;
@@ -778,6 +806,12 @@ function pen(state: Roundup, deer: Deer) {
     state.caught.push(kind.id);
     // A plain deer goes in without ceremony.
     if (kind.id !== "plain") toast(state, `${kind.name} +${kind.points}`);
+    if (!state.book.includes(kind.id)) state.book.push(kind.id);
+    if (kind.id === "red-nose") earn(state, "red-nose");
+    if (kind.id === "gold") earn(state, "gold");
+    if (NAMED_KINDS.every(({ id }) => state.book.includes(id))) earn(state, "eight");
+    if (DEER_KINDS.every(({ id }) => state.book.includes(id))) earn(state, "book");
+    if (state.hat > 0 && ++state.hatPens >= 3) earn(state, "hat");
   }
   state.events.push("penned");
 }
@@ -868,6 +902,7 @@ function bowlOver(state: Roundup, snowman: Prop, deer: Deer) {
   state.score += SCORING.snowman;
   toast(state, `SNOWMAN DOWN! +${SCORING.snowman}`);
   state.events.push("crash");
+  earn(state, "snowman");
 }
 
 /** Knocks the yard's snowman over as if the nearest loose deer had run into it. For the playtest keys. */
@@ -915,6 +950,7 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
       const before = bait.left;
       bait.left -= STEP_SECONDS;
       if (Math.floor(before / 0.45) !== Math.floor(bait.left / 0.45)) state.events.push("nibble");
+      earn(state, "carrot");
     }
   } else if (treat != null) {
     // A gingerbread deer has seen a cookie, and nothing Santa does matters until it has had it.
@@ -1106,6 +1142,7 @@ function trample(state: Roundup) {
   state.imprints.push({ x: santa.x, y: santa.y });
   if (state.imprints.length > 8) state.imprints.shift();
   state.events.push("trample");
+  earn(state, "flat");
   loseHeart(state, "trampled");
 }
 
@@ -1115,6 +1152,7 @@ function loseHeart(state: Roundup, reason: NonNullable<Roundup["reason"]>) {
   if (state.hearts > 0) return;
   state.mode = "over";
   state.reason = reason;
+  if (reason === "cookies") earn(state, "stuffed");
   state.ended = 0;
   state.santa.moving = false;
   state.events.push("over");
@@ -1319,6 +1357,7 @@ function stepCookies(state: Roundup) {
         santa.aghast = timing.content;
         state.events.push("ahh");
         toast(state, `MILK AND COOKIES +${SCORING.milk}`);
+        earn(state, "milk");
         if (state.hearts < TUNING.hearts) {
           state.hearts++;
           state.events.push("heart");
@@ -1393,6 +1432,10 @@ function clearLevel(state: Roundup) {
   santa.facing = "down";
   santa.moving = false;
   state.events.push("cleared");
+  earn(state, "roundup");
+  if (state.medal === "gold") earn(state, "gold-medal");
+  if (state.levelBells === 0) earn(state, "quiet");
+  if (state.level.number >= 9) earn(state, "ten");
 }
 
 /** The screen follows Santa down the yard, and goes back up to the stable once it is full. */

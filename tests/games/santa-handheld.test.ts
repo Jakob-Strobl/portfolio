@@ -151,6 +151,7 @@ describe("Santa handheld", () => {
     expect(game.menu()).toEqual([
       { id: "continue", label: "CONTINUE LEVEL 4" },
       { id: "new", label: "NEW GAME" },
+      { id: "records", label: "RECORDS", page: true },
     ]);
     game.draw();
 
@@ -178,6 +179,62 @@ describe("Santa handheld", () => {
     // And restarting that is still the new run, not another new one.
     fresh.restart();
     expect((fresh.inspect() as Roundup).run).toBe(77);
+  });
+
+  it("opens the records from the title's menu, scrolls them with the pad, and closes them on a button", () => {
+    const storage = memoryStorage();
+    storage.setItem(SAVE, JSON.stringify({ level: 1, best: 800, furthest: 3, feats: ["roundup"], herd: ["plain"] }));
+    const game = handheld({ storage });
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "records"]);
+
+    // Down to the second line, and in.
+    game.step({ ...IDLE, y: 1 });
+    game.step(IDLE);
+    expect(game.picked()).toBe(1);
+    game.step(PRESS);
+    expect(game.page()).toBe("records");
+    expect(game.phase()).toBe("title");
+    expect(game.awaitsStart()).toBe(true);
+    game.draw();
+    const top = [...game.screen.pixels];
+
+    for (let step = 0; step < 30; step++) game.step({ ...IDLE, y: 1 });
+    game.draw();
+    expect([...game.screen.pixels]).not.toEqual(top);
+    // However long the pad is held, it stops at the bottom, and comes back up.
+    for (let step = 0; step < 600; step++) game.step({ ...IDLE, y: 1 });
+    game.draw();
+    const bottom = [...game.screen.pixels];
+    for (let step = 0; step < 60; step++) game.step({ ...IDLE, y: 1 });
+    game.draw();
+    expect([...game.screen.pixels]).toEqual(bottom);
+    for (let step = 0; step < 600; step++) game.step({ ...IDLE, y: -1 });
+    game.draw();
+    expect([...game.screen.pixels]).toEqual(top);
+
+    game.step({ ...IDLE, second: true });
+    expect(game.page()).toBeUndefined();
+    expect(game.picked()).toBe(1);
+    // Up to START again, and the game begins.
+    game.step({ ...IDLE, y: -1 });
+    game.step(PRESS);
+    expect(game.phase()).toBe("run");
+  });
+
+  it("keeps an achievement once it is earned, and has no records to show a new player", () => {
+    const storage = memoryStorage();
+    const game = handheld({ storage });
+    expect(game.menu()).toEqual([{ id: "new", label: "START" }]);
+    game.step(PRESS);
+    // The playtest key that knocks the snowman over.
+    expect(game.playtest("Digit3")).toBe(true);
+    game.step(IDLE);
+    expect(JSON.parse(storage.items.get(SAVE)!).feats).toEqual(["snowman"]);
+
+    const later = handheld({ storage });
+    expect(later.menu().map(({ id }) => id)).toEqual(["new", "records"]);
+    later.step(PRESS);
+    expect((later.inspect() as Roundup).feats).toEqual(["snowman"]);
   });
 
   it("starts fresh from a save it cannot read, and plays without anywhere to keep one", () => {

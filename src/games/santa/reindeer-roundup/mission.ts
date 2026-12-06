@@ -2,6 +2,7 @@ import type { Note } from "../audio";
 import type { MissionContext, MissionGame } from "../game";
 import { formatSeconds } from "../stage";
 
+import { drawRecords } from "./records";
 import { drawRoundup, drawRoundupTitle } from "./render";
 import { betterMedal, readSave, type RoundupSave } from "./save";
 import {
@@ -75,6 +76,12 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
     seconds: index === 5 ? 0.5 : 0.15,
     wave: "triangle",
   })),
+  feat: [
+    { pitch: 784, at: 0.1, seconds: 0.09, wave: "triangle" },
+    { pitch: 988, at: 0.2, seconds: 0.09, wave: "triangle" },
+    { pitch: 1175, at: 0.3, seconds: 0.09, wave: "triangle" },
+    { pitch: 1568, at: 0.4, seconds: 0.3, wave: "triangle" },
+  ],
   crash: [
     { pitch: "noise", at: 0, seconds: 0.22, volume: 0.5 },
     { pitch: 196, slideTo: 82, at: 0, seconds: 0.25, volume: 0.5, wave: "triangle" },
@@ -148,12 +155,18 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
     menu() {
       const save = load();
       // Someone part way through a run picks it up where they left it, or starts over from the first yard.
-      if (save.level <= 1) return [{ id: "new", label: "START" }];
-      return [
-        { id: "continue", label: `CONTINUE LEVEL ${save.level}` },
-        { id: "new", label: "NEW GAME" },
-      ];
+      const lines =
+        save.level <= 1
+          ? [{ id: "new", label: "START" }]
+          : [
+              { id: "continue", label: `CONTINUE LEVEL ${save.level}` },
+              { id: "new", label: "NEW GAME" },
+            ];
+      // Records, once there is anything to show in them.
+      const played = save.best > 0 || save.furthest > 1 || save.herd.length > 0 || save.feats.length > 0;
+      return played ? [...lines, { id: "records", label: "RECORDS", page: true }] : lines;
     },
+    drawPage: (screen, _id, _tick, scroll) => drawRecords(screen, load(), scroll),
     start({ mode, again, seed, playtest }) {
       const save = load();
       if ((mode === "new" && !again) || save.seed == null) {
@@ -175,6 +188,8 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         hearts: playtest.has("hearts") ? Number(playtest.get("hearts")) || 1 : rehearsal ? undefined : save.hearts,
         carrots: rehearsal ? 0 : save.carrots,
         milk: !rehearsal && save.milk,
+        feats: rehearsal ? [] : save.feats,
+        book: rehearsal ? [] : save.herd,
         ...readPlaytest(playtest),
       });
       const bestBefore = save.best;
@@ -184,9 +199,12 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         change(current);
         keep(current);
       };
-      remember((current) =>
-        Object.assign(current, save, { best: current.best, furthest: current.furthest, herd: current.herd }),
-      );
+      remember((current) => {
+        const { best, furthest, herd, feats, daily } = current;
+        Object.assign(current, save, { best, furthest, herd, feats, daily });
+      });
+      /** How much of the herd book and the achievements has been written down. */
+      let booked = state.book.length + state.feats.length;
       const pocketed = (current: RoundupSave) => {
         current.hearts = state.hearts;
         current.carrots = state.pocket.carrots;
@@ -197,10 +215,16 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         step(input) {
           stepRoundup(state, { x: input.x, y: input.y, bell: input.action, swap: input.second });
           let say: string | undefined;
-          if (state.events.includes("penned")) {
-            // The herd book: every kind ever walked in.
-            const fresh = (current: RoundupSave) => state.caught.filter((id) => !current.herd.includes(id));
-            if (fresh(load()).length > 0) remember((current) => void current.herd.push(...fresh(current)));
+          if (state.book.length + state.feats.length !== booked) {
+            // The herd book and the achievements: every kind ever walked in, everything ever done.
+            booked = state.book.length + state.feats.length;
+            const add = (kept: string[], seen: readonly string[]) => {
+              kept.push(...seen.filter((id) => !kept.includes(id)));
+            };
+            remember((current) => {
+              add(current.herd, state.book);
+              add(current.feats, state.feats);
+            });
           }
           if (state.events.includes("over")) {
             const { number } = state.level;
