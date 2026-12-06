@@ -503,6 +503,11 @@ describe("Advent game days", () => {
     expect(back).toHaveAttribute("href", "/advent-of-building/day-5");
     // Out of whatever frame it is embedded in.
     expect(back).toHaveAttribute("target", "_top");
+    // It wears the day's tile and the calendar's name, with a string of lights under the bar for show.
+    expect(back).toHaveTextContent(/^5\s*Advent of Building$/);
+    const lights = page.container.querySelector(".advent-garland")!;
+    expect(lights).toHaveAttribute("aria-hidden", "true");
+    expect(lights.querySelectorAll(".advent-light").length).toBeGreaterThan(6);
 
     expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
       "href",
@@ -524,6 +529,7 @@ describe("Advent game days", () => {
 
     const toggle = page.getByRole("button", { name: "Background on" });
     expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveAttribute("title", "Moving background: on");
     fireEvent.click(toggle);
     expect(frame).toHaveAttribute("data-backdrop", "off");
     expect(page.getByRole("button", { name: "Background off" })).toHaveAttribute("aria-pressed", "false");

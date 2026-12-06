@@ -466,6 +466,33 @@
     }
   }
 
+  /* The same lights on a wire run across the top of a page: the game's own page wears one under its bar. */
+  .advent-garland {
+    position: relative;
+    height: 0.75rem;
+    pointer-events: none;
+  }
+
+  .advent-garland::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      color-mix(in oklab, var(--color-xmas-gold) 50%, transparent) 10% 90%,
+      transparent
+    );
+  }
+
+  .advent-garland > .advent-light {
+    top: 0.1rem;
+    left: var(--at);
+    width: 0.36rem;
+    height: 0.5rem;
+  }
+
   /* Without motion the wrapping is already off, and nothing glitters. */
   .advent-lid,
   .advent-glitter {
