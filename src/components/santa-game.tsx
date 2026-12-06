@@ -541,7 +541,8 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
           </Show>
           <button type="button" class={SMALL_BUTTON_CLASS} title="Restart (R)" onClick={fromButton(restart)}>
             <RotateCcw size={14} aria-hidden="true" />
-            Restart
+            {/* In a post's frame the row has to fit on one line, or the screen under it gets smaller. */}
+            <span classList={{ "sr-only": props.compact }}>Restart</span>
             <kbd class="font-sans text-white/50">R</kbd>
           </button>
           <button
@@ -564,7 +565,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
               onClick={fromButton(toggleDeck)}
             >
               <Gamepad2 size={15} aria-hidden="true" />
-              Buttons
+              <span class="sr-only">Buttons</span>
             </button>
           </Show>
         </div>
