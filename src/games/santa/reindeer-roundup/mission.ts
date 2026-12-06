@@ -65,13 +65,13 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
               { id: "continue", label: `CONTINUE LEVEL ${save.level}` },
               { id: "new", label: "NEW GAME" },
             ];
-      // A first visit has one thing to do: start. Once a run has been started there are the achievements to read,
-      // with the herd book and the records under them, and they can be read from a paused run too.
+      // A first visit has one thing to do: start. Once a run has been started there are the records to read, with
+      // the herd book and the achievements under them, and they can be read from a paused run too.
       const played = save.best > 0 || save.furthest > 1 || save.herd.length > 0 || save.feats.length > 0;
       if (save.seed == null && !played) return lines;
       // And once something has come of one, the daily yard: the same run of yards for everyone, a new one each day.
       if (played) lines.push({ id: "daily", label: "DAILY YARD" });
-      return [...lines, { id: "achievements", label: "ACHIEVEMENTS", page: true }];
+      return [...lines, { id: "records", label: "RECORDS", page: true }];
     },
     drawPage: (screen, _id, _tick, scroll) => drawRecords(screen, load(), scroll, context.today()),
     start({ mode, again, seed, playtest }) {

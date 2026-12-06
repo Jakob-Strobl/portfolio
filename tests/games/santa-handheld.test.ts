@@ -155,7 +155,7 @@ describe("Santa handheld", () => {
       { id: "continue", label: "CONTINUE LEVEL 4" },
       { id: "new", label: "NEW GAME" },
       { id: "daily", label: "DAILY YARD" },
-      { id: "achievements", label: "ACHIEVEMENTS", page: true },
+      { id: "records", label: "RECORDS", page: true },
     ]);
     game.draw();
 
@@ -189,7 +189,7 @@ describe("Santa handheld", () => {
     const storage = memoryStorage();
     storage.setItem(SAVE, JSON.stringify({ level: 1, best: 800, furthest: 3, feats: ["roundup"], herd: ["plain"] }));
     const game = handheld({ storage });
-    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "achievements"]);
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
 
     // Down to the last line, and in.
     for (let line = 0; line < 2; line++) {
@@ -198,7 +198,7 @@ describe("Santa handheld", () => {
     }
     expect(game.picked()).toBe(2);
     game.step(PRESS);
-    expect(game.page()).toBe("achievements");
+    expect(game.page()).toBe("records");
     expect(game.phase()).toBe("title");
     expect(game.awaitsStart()).toBe(true);
     game.draw();
@@ -238,7 +238,7 @@ describe("Santa handheld", () => {
     expect(JSON.parse(storage.items.get(SAVE)!).feats).toEqual(["snowman"]);
 
     const later = handheld({ storage });
-    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "achievements"]);
+    expect(later.menu().map(({ id }) => id)).toEqual(["new", "daily", "records"]);
     later.step(PRESS);
     expect((later.inspect() as Roundup).feats).toEqual(["snowman"]);
   });
@@ -533,7 +533,7 @@ describe("Santa handheld", () => {
     expect(game.isLive()).toBe(false);
     // A card is up, so a tap on the screen counts as the big button.
     expect(game.awaitsStart()).toBe(true);
-    expect(game.pauseMenu().map(({ id }) => id)).toEqual(["resume", "restart", "achievements", "title"]);
+    expect(game.pauseMenu().map(({ id }) => id)).toEqual(["resume", "restart", "records", "title"]);
     expect(game.picked()).toBe(0);
     game.draw();
     expect([...game.screen.pixels]).not.toEqual(before);
@@ -594,13 +594,13 @@ describe("Santa handheld", () => {
     expect(game.phase()).toBe("run");
     expect((game.inspect() as Roundup).tick).toBe(0);
 
-    // ACHIEVEMENTS: read over the paused run, scrolled with the pad, and closed back onto the pause menu.
+    // RECORDS: read over the paused run, scrolled with the pad, and closed back onto the pause menu.
     for (let step = 0; step < 10; step++) game.step(IDLE);
     game.setPaused(true);
     down();
     down();
     game.step(PRESS);
-    expect(game.page()).toBe("achievements");
+    expect(game.page()).toBe("records");
     expect(game.paused()).toBe(true);
     game.draw();
     const top = [...game.screen.pixels];
@@ -626,7 +626,7 @@ describe("Santa handheld", () => {
     expect(game.phase()).toBe("title");
     expect(game.paused()).toBe(false);
     expect(game.inspect()).toBeUndefined();
-    expect(game.menu().map(({ id }) => id)).toEqual(["new", "achievements"]);
+    expect(game.menu().map(({ id }) => id)).toEqual(["new", "records"]);
     game.step(IDLE);
     game.step(PRESS);
     expect(game.phase()).toBe("run");
@@ -643,7 +643,7 @@ describe("Santa handheld", () => {
       game.step(IDLE);
     }
     game.step(PRESS);
-    expect(game.page()).toBe("achievements");
+    expect(game.page()).toBe("records");
     game.setPaused(false);
     expect(game.page()).toBeUndefined();
     expect(game.isLive()).toBe(true);
