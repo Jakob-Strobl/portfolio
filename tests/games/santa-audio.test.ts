@@ -140,6 +140,36 @@ describe("Santa handheld speaker", () => {
     ]);
   });
 
+  it("gives a pitched note a mouth to be heard through, which can close as the note goes", () => {
+    const audio = fakeAudio();
+    const speaker = createSpeaker();
+    speaker.wake();
+    audio.forget();
+    speaker.play([{ pitch: 70, at: 0, seconds: 0.5, voice: "reed", mouth: 780, mouthTo: 400 }]);
+
+    const [mouth] = audio.of("filter");
+    expect(mouth.type).toBe("bandpass");
+    expect((mouth.frequency as FakeParam).calls).toEqual([
+      ["setValueAtTime", 780, 10],
+      ["linearRampToValueAtTime", 400, 10.5],
+    ]);
+    // The pitch itself is left alone.
+    const [tone] = audio.of("oscillator");
+    expect((tone.frequency as FakeParam).calls).toEqual([["setValueAtTime", 70, 10]]);
+
+    audio.forget();
+    speaker.play([{ pitch: 70, at: 0, seconds: 0.5, voice: "reed" }]);
+    expect(audio.of("filter")).toHaveLength(0);
+  });
+
+  it("rings the bell softly: small bells, none of them held", () => {
+    for (const each of SOUNDS.bell) {
+      expect(each.voice).toBe("jingle");
+      expect(each.volume ?? 1).toBeLessThanOrEqual(0.3);
+    }
+    expect(VOICES.jingle.ring).toBeLessThan(VOICES.bell.ring / 2);
+  });
+
   it("can play every sound of Reindeer Roundup: short, in range, and never louder than full", () => {
     const audio = fakeAudio();
     const speaker = createSpeaker();

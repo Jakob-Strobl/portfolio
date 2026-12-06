@@ -30,29 +30,50 @@ const JINGLE: readonly Note[] = [
 ];
 
 /**
- * From the boots up: a low reed that flutters between two notes as it sinks, with its octave on top so a phone's
- * small speaker has something to say, a wet hiss through the middle, and a last low note to finish. The one sound
- * in the game that is not meant to be nice.
+ * From the boots up. A belch is a slow, uneven flutter heard through a mouth, so that is how this one is made: a low
+ * reed that climbs a little and then sinks, each beat of it a different length, through a mouth that starts open and
+ * closes. Under it a rumble, on top its octave so that a phone's small speaker has something to say, a wet pop on
+ * every beat, and a last low note as the mouth shuts. The one sound in the game that is not meant to be nice.
  */
+const BELCH_BEATS = [0.05, 0.04, 0.056, 0.042, 0.06, 0.044, 0.058, 0.046, 0.064, 0.05, 0.068, 0.054, 0.074];
+const BELCH_SECONDS = BELCH_BEATS.reduce((sum, beat) => sum + beat, 0);
 const BELCH: readonly Note[] = [
-  ...Array.from({ length: 10 }, (_, index): Note => {
-    const pitch = (index % 2 === 0 ? 86 : 64) - index * 2.4;
-    return { pitch, slideTo: pitch - 6, at: index * 0.045, seconds: 0.055, voice: "reed", volume: 0.8 };
+  ...BELCH_BEATS.flatMap((beat, index): Note[] => {
+    const at = BELCH_BEATS.slice(0, index).reduce((sum, each) => sum + each, 0);
+    const along = at / BELCH_SECONDS;
+    // Up for the first quarter, then down and down.
+    const pitch = (along < 0.25 ? 72 + along * 96 : 96 - (along - 0.25) * 68) + (index % 2 === 0 ? 7 : -9);
+    const mouth = 780 - along * 380;
+    return [
+      { pitch, slideTo: pitch - 7, at, seconds: beat + 0.012, voice: "reed", volume: 0.68, mouth, mouthTo: mouth - 40 },
+      { pitch: "noise", at, seconds: 0.02, volume: 0.22, tone: 1300 },
+    ];
   }),
-  { pitch: 168, slideTo: 104, at: 0, seconds: 0.45, voice: "chip", volume: 0.3 },
-  { pitch: "noise", at: 0.03, seconds: 0.34, volume: 0.3, tone: 900, slideTo: 400 },
-  { pitch: 49, slideTo: 37, at: 0.45, seconds: 0.2, voice: "reed", volume: 0.8 },
+  { pitch: 46, slideTo: 36, at: 0, seconds: BELCH_SECONDS, voice: "reed", volume: 0.3, mouth: 420, mouthTo: 300 },
+  { pitch: 176, slideTo: 98, at: 0, seconds: BELCH_SECONDS, voice: "chip", volume: 0.22, mouth: 900, mouthTo: 480 },
+  { pitch: "noise", at: 0.03, seconds: BELCH_SECONDS - 0.1, volume: 0.16, tone: 1000, slideTo: 420 },
+  { pitch: 47, slideTo: 31, at: BELCH_SECONDS, seconds: 0.24, voice: "reed", volume: 0.62, mouth: 390, mouthTo: 240 },
 ];
+
+/**
+ * Santa's bell is a strap of sleigh bells: three shakes, each fainter, and in each a few small bells that do not
+ * quite land together.
+ */
+const SLEIGH_BELLS = [2093, 2637, 3136];
+const SHAKE: readonly Note[] = [0, 0.085, 0.17].flatMap((at, shake) =>
+  SLEIGH_BELLS.map((pitch, index): Note => ({
+    pitch,
+    // The second shake is the strap coming back: the same bells, the other way round.
+    at: at + (shake === 1 ? 2 - index : index) * 0.012,
+    seconds: 0.03,
+    voice: "jingle",
+    volume: 0.26 - shake * 0.05,
+  })),
+);
 
 /** What each thing that happens in a run sounds like. */
 export const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
-  // A hand bell: two notes, twice.
-  bell: [
-    { pitch: 1568, at: 0, seconds: 0.07, voice: "bell", volume: 0.5 },
-    { pitch: 2093, at: 0.07, seconds: 0.1, voice: "bell", volume: 0.45 },
-    { pitch: 1568, at: 0.18, seconds: 0.07, voice: "bell", volume: 0.4 },
-    { pitch: 2093, at: 0.25, seconds: 0.16, voice: "bell", volume: 0.4 },
-  ],
+  bell: SHAKE,
   "bell-wait": [{ pitch: 196, at: 0, seconds: 0.05, voice: "pluck", volume: 0.4 }],
   penned: tune("bell", [523, 659, 784], 0.07, { volume: 0.5 }),
   spooked: [{ pitch: 880, slideTo: 392, at: 0, seconds: 0.22, volume: 0.45 }],

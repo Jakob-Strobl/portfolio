@@ -8,10 +8,11 @@
 
 /**
  * The instruments. `soft` is the plain one: a rounded tone that holds for the length of its note. `pure` is a bare
- * whistle. `bell` and `pluck` are struck and ring on after their note: a glockenspiel and a low wooden thump. `reed`
- * is the rude one, for a belch. `chip` is the old square wave, kept for an accent here and there.
+ * whistle. `bell` and `pluck` are struck and ring on after their note: a glockenspiel and a low wooden thump. `jingle`
+ * is struck too: one small bell of a sleigh's harness, tinny and soon gone. `reed` is the rude one, for a belch.
+ * `chip` is the old square wave, kept for an accent here and there.
  */
-export type Voice = "soft" | "pure" | "bell" | "pluck" | "reed" | "chip";
+export type Voice = "soft" | "pure" | "bell" | "jingle" | "pluck" | "reed" | "chip";
 
 export type Note = {
   /** Pitch in hertz, or `noise` for a hiss. */
@@ -28,6 +29,12 @@ export type Note = {
   tone?: number;
   /** Seconds to swell from nothing, if not the instrument's own. */
   attack?: number;
+  /**
+   * A mouth to hear a pitched note through: a resonance at this many hertz, as a vowel has, which slides to `mouthTo`
+   * by the end of the note. A low reed with a mouth that closes is most of a belch.
+   */
+  mouth?: number;
+  mouthTo?: number;
 };
 
 export type Speaker = {
@@ -67,6 +74,17 @@ export const VOICES: Record<Voice, Shape> = {
     attack: 0.003,
     ring: 0.45,
   },
+  // Overtones that fit no scale, and gone in a moment: a bell the size of a walnut.
+  jingle: {
+    partials: [
+      ["sine", 1, 1],
+      ["sine", 1.34, 0.55],
+      ["sine", 1.79, 0.3],
+      ["triangle", 2.37, 0.1],
+    ],
+    attack: 0.002,
+    ring: 0.12,
+  },
   pluck: {
     partials: [
       ["triangle", 1, 1],
@@ -85,6 +103,8 @@ const WARMTH_HZ = 6800;
 /** The echo: how late, how loud, and how much of it comes round again, darker each time. */
 const ECHO = { seconds: 0.17, level: 0.2, feedback: 0.3, toneHz: 2200 };
 const HISS_TONE_HZ = 1800;
+/** A mouth: how narrow its resonance is, how much louder that is made, and how much of the plain note goes with it. */
+const MOUTH = { q: 2.4, level: 3.2, plain: 0.3 };
 /** How long a held note takes to let go at its end, and a silence too small to hear. */
 const RELEASE_SECONDS = 0.03;
 const SILENCE = 0.0001;
@@ -194,6 +214,25 @@ export function createSpeaker(): Speaker {
           source.stop(stop);
           continue;
         }
+        let into: AudioNode = envelope;
+        if (note.mouth != null) {
+          const throat = context.createGain();
+          const mouth = context.createBiquadFilter();
+          mouth.type = "bandpass";
+          mouth.Q.value = MOUTH.q;
+          mouth.frequency.setValueAtTime(note.mouth, start);
+          if (note.mouthTo != null) mouth.frequency.linearRampToValueAtTime(note.mouthTo, end);
+          const voiced = context.createGain();
+          voiced.gain.value = MOUTH.level;
+          const plain = context.createGain();
+          plain.gain.value = MOUTH.plain;
+          throat.connect(mouth);
+          mouth.connect(voiced);
+          voiced.connect(envelope);
+          throat.connect(plain);
+          plain.connect(envelope);
+          into = throat;
+        }
         for (const [wave, ratio, level] of shape.partials) {
           const tone = context.createOscillator();
           tone.type = wave;
@@ -202,7 +241,7 @@ export function createSpeaker(): Speaker {
           const mix = context.createGain();
           mix.gain.value = level;
           tone.connect(mix);
-          mix.connect(envelope);
+          mix.connect(into);
           tone.start(start);
           tone.stop(stop);
         }
