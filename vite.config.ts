@@ -12,7 +12,9 @@ export default defineConfig({
     solidStart({ devOverlay: process.env.VITE_PORTFOLIO_CAPTURE !== "1", solid: { ssr: true } }),
     nitro(),
   ],
-  resolve: { conditions: ["development", "browser"] },
+  // No `resolve.conditions` here. SolidStart and the Solid plugin set them for each environment; a list of our own
+  // puts `development` on the production client, which then ships Solid's development build, and `browser` on the
+  // dev client, where the dev toolbar's source-map reader then loads a UMD file that a browser cannot import.
   define: {
     "process.env.PROJECT_VERSION": JSON.stringify(Package.version),
   },
