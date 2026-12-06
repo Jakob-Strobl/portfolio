@@ -924,8 +924,9 @@ describe("Reindeer Roundup ground and weather", () => {
       for (let step = 0; step < SECOND / 2; step++) stepRoundup(state);
       return state.santa.x - x;
     };
+    // A stretch of the first yard with nothing standing in it: he stops dead, and nothing nudges him after.
     const onSnow = createRoundup({ seed: 4, cookie: "never" });
-    Object.assign(onSnow.santa, { x: 60, y: 100 });
+    Object.assign(onSnow.santa, { x: 30, y: 86 });
     expect(slideAfter(onSnow)).toBe(0);
 
     const onIce = withPatch("ice");

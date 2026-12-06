@@ -5,6 +5,7 @@
  */
 
 import { pickHerd } from "./kinds";
+import { PortableMath } from "./portable-math";
 
 export const STEP_SECONDS = 1 / 60;
 
@@ -143,7 +144,7 @@ export function seedFromText(text: string) {
 }
 
 export function distance(a: Point, b: Point) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+  return PortableMath.hypot(a.x - b.x, a.y - b.y);
 }
 
 export function clamp(value: number, low: number, high: number) {
@@ -282,7 +283,8 @@ function carve(line: readonly Point[], width: number, pond?: Point & { rx: numbe
       bottom = Math.max(bottom, point.y + reach);
     }
     if (pond != null && Math.abs(x - pond.x) < pond.rx) {
-      const reach = pond.ry * Math.sqrt(1 - ((x - pond.x) / pond.rx) ** 2);
+      const across = (x - pond.x) / pond.rx;
+      const reach = pond.ry * Math.sqrt(1 - across * across);
       top = Math.min(top, pond.y - reach);
       bottom = Math.max(bottom, pond.y + reach);
     }

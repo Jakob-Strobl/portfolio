@@ -47,6 +47,7 @@ import {
   VIEW_WIDTH,
   YARD_TOP,
 } from "./level";
+import { PortableMath } from "./portable-math";
 
 export { GATE, GATE_MOUTH, type Level, type Point, STABLE, STALLS, STEP_SECONDS, YARD_TOP };
 
@@ -703,11 +704,11 @@ function spook(state: Roundup, deer: Deer) {
 function startle(state: Roundup, deer: Deer, spread = 1) {
   const { santa } = state;
   const gap = distance(deer, santa);
-  const away = gap > 0.5 ? Math.atan2(deer.y - santa.y, deer.x - santa.x) : between(state, 0, Math.PI * 2);
+  const away = gap > 0.5 ? PortableMath.atan2(deer.y - santa.y, deer.x - santa.x) : between(state, 0, Math.PI * 2);
   const veer = between(state, TUNING.scatterMin, TUNING.scatterMax) * spread * (random(state) < 0.5 ? -1 : 1);
   deer.hurry = TUNING.hurrySeconds;
-  deer.hurryX = Math.cos(away + veer);
-  deer.hurryY = Math.sin(away + veer);
+  deer.hurryX = PortableMath.cos(away + veer);
+  deer.hurryY = PortableMath.sin(away + veer);
   deer.alarm = 0.35;
 }
 
@@ -738,7 +739,7 @@ function stepSanta(state: Roundup, input: RoundupInput) {
   const { santa } = state;
   santa.bellCooldown = Math.max(0, santa.bellCooldown - STEP_SECONDS);
   let { x, y } = input;
-  const push = Math.hypot(x, y);
+  const push = PortableMath.hypot(x, y);
   if (push > 1) {
     x /= push;
     y /= push;
@@ -751,7 +752,7 @@ function stepSanta(state: Roundup, input: RoundupInput) {
   // On snow he goes where the pad says, at once. On ice his feet come round to it slowly; in a drift he wades.
   const surface = surfaceAt(state.level, santa.x, santa.y);
   const pace = TUNING.santaSpeed * (surface === "drift" ? TUNING.driftPace : 1);
-  const grip = surface === "ice" ? 1 - Math.exp(-STEP_SECONDS * TUNING.gripIce) : 1;
+  const grip = surface === "ice" ? 1 - PortableMath.exp(-STEP_SECONDS * TUNING.gripIce) : 1;
   santa.vx += (x * pace - santa.vx) * grip;
   santa.vy += (y * pace - santa.vy) * grip;
   const before = { x: santa.x, y: santa.y };
@@ -1147,18 +1148,18 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
       pressed = true;
       const fear = clamp(1 - (gap - TUNING.fearNear) / (reach - TUNING.fearNear), 0, 1);
       const pace = (TUNING.deerWalk + (TUNING.deerTrot - TUNING.deerWalk) * fear) * traits.trot;
-      const away = gap > 0.01 ? Math.atan2(deer.y - santa.y, deer.x - santa.x) : Math.PI / 2;
-      const weave = traits.weave * Math.sin(state.time * 5 + deer.quirk);
-      wantX = Math.cos(away + weave) * pace;
-      wantY = Math.sin(away + weave) * pace;
+      const away = gap > 0.01 ? PortableMath.atan2(deer.y - santa.y, deer.x - santa.x) : Math.PI / 2;
+      const weave = traits.weave * PortableMath.sin(state.time * 5 + deer.quirk);
+      wantX = PortableMath.cos(away + weave) * pace;
+      wantY = PortableMath.sin(away + weave) * pace;
     } else {
       deer.idle -= STEP_SECONDS;
       if (deer.idle <= 0) {
         // A restless kind ambles more often, further, and stands about less.
         if (random(state) < Math.min(0.9, 0.4 * traits.restless)) {
           const angle = between(state, 0, Math.PI * 2);
-          deer.wanderX = Math.cos(angle) * 8 * Math.sqrt(traits.restless);
-          deer.wanderY = Math.sin(angle) * 8 * Math.sqrt(traits.restless);
+          deer.wanderX = PortableMath.cos(angle) * 8 * Math.sqrt(traits.restless);
+          deer.wanderY = PortableMath.sin(angle) * 8 * Math.sqrt(traits.restless);
           deer.idle = between(state, 0.5, 1.3);
         } else {
           deer.wanderX = 0;
@@ -1188,7 +1189,7 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
   // kind is on ice wherever it stands. A drift slows whatever it wants.
   const surface = surfaceAt(state.level, deer.x, deer.y);
   const grip = surface === "ice" || traits.glide ? TUNING.gripIce : TUNING.gripSnow;
-  const ease = 1 - Math.exp(-STEP_SECONDS * grip);
+  const ease = 1 - PortableMath.exp(-STEP_SECONDS * grip);
   const wade = surface === "drift" ? TUNING.driftPace : 1;
   deer.vx += (wantX * wade - deer.vx) * ease;
   deer.vy += (wantY * wade - deer.vy) * ease;
@@ -1207,7 +1208,7 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
         distance(prop, deer) < prop.radius + 5.5 &&
         (prop.x - deer.x) * deer.vx + (prop.y - deer.y) * deer.vy > 0,
     );
-    if (snowman != null && Math.hypot(deer.vx, deer.vy) >= TUNING.snowmanSpeed) bowlOver(state, snowman, deer);
+    if (snowman != null && PortableMath.hypot(deer.vx, deer.vy) >= TUNING.snowmanSpeed) bowlOver(state, snowman, deer);
   }
   const moved = distance(before, deer);
   deer.stride += moved;
@@ -1215,17 +1216,17 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
   face(deer, deer.x - before.x, deer.y - before.y);
 
   // Cornered with Santa bearing down: it breaks for the middle of the yard, past him if it has to.
-  const wanted = Math.hypot(deer.vx, deer.vy) * STEP_SECONDS;
+  const wanted = PortableMath.hypot(deer.vx, deer.vy) * STEP_SECONDS;
   if (pressed && wanted > 0.2 && moved < wanted * 0.3) deer.stuck += STEP_SECONDS;
   else deer.stuck = Math.max(0, deer.stuck - STEP_SECONDS * 2);
   if (deer.stuck > 0.45) {
     const { yard } = state.level;
     const out =
-      Math.atan2((yard.top + yard.bottom) / 2 - deer.y, (yard.left + yard.right) / 2 - deer.x) +
+      PortableMath.atan2((yard.top + yard.bottom) / 2 - deer.y, (yard.left + yard.right) / 2 - deer.x) +
       between(state, -0.5, 0.5);
     deer.hurry = TUNING.hurrySeconds * 0.7;
-    deer.hurryX = Math.cos(out);
-    deer.hurryY = Math.sin(out);
+    deer.hurryX = PortableMath.cos(out);
+    deer.hurryY = PortableMath.sin(out);
     deer.alarm = 0.35;
     deer.stuck = 0;
     state.events.push("dash");
@@ -1304,7 +1305,7 @@ function trample(state: Roundup) {
     (deer) =>
       deer.mode === "free" &&
       deer.hurry > 0 &&
-      Math.hypot(deer.vx, deer.vy) >= TUNING.trampleSpeed &&
+      PortableMath.hypot(deer.vx, deer.vy) >= TUNING.trampleSpeed &&
       distance(deer, santa) < TUNING.trampleReach,
   );
   if (runner == null) return;
@@ -1340,7 +1341,7 @@ const COOKIE_SKIP = 13;
 function placeToss(cookie: Toss) {
   const { flight, firstBounce, secondBounce } = COOKIE_TIMING;
   const run = { x: cookie.to.x - cookie.from.x, y: cookie.to.y - cookie.from.y };
-  const length = Math.hypot(run.x, run.y);
+  const length = PortableMath.hypot(run.x, run.y);
   const along = (extra: number) => ({
     x: cookie.to.x + (run.x / length) * extra,
     y: cookie.to.y + (run.y / length) * extra,
@@ -1350,15 +1351,15 @@ function placeToss(cookie: Toss) {
   if (t < flight) {
     const u = t / flight;
     spot = { x: cookie.from.x + run.x * u, y: cookie.from.y + run.y * u };
-    cookie.z = 14 * (1 - u) + 22 * Math.sin(Math.PI * u);
+    cookie.z = 14 * (1 - u) + 22 * PortableMath.sin(Math.PI * u);
   } else if (t < flight + firstBounce) {
     const u = (t - flight) / firstBounce;
     spot = along(9 * u);
-    cookie.z = 7 * Math.sin(Math.PI * u);
+    cookie.z = 7 * PortableMath.sin(Math.PI * u);
   } else if (t < flight + firstBounce + secondBounce) {
     const u = (t - flight - firstBounce) / secondBounce;
     spot = along(9 + 4 * u);
-    cookie.z = 3 * Math.sin(Math.PI * u);
+    cookie.z = 3 * PortableMath.sin(Math.PI * u);
   } else {
     spot = along(COOKIE_SKIP);
     cookie.z = 0;
@@ -1412,10 +1413,10 @@ function launch(state: Roundup, atSanta: boolean): Toss {
   const { yard } = state.level;
   const fromRight = random(state) < 0.5;
   // At his feet means a few steps toward the middle of the yard, where there is room for it.
-  const lean = Math.atan2((yard.top + yard.bottom) / 2 - santa.y, (yard.left + yard.right) / 2 - santa.x);
+  const lean = PortableMath.atan2((yard.top + yard.bottom) / 2 - santa.y, (yard.left + yard.right) / 2 - santa.x);
   const beside = {
-    x: santa.x + Math.cos(lean) * 9,
-    y: clamp(santa.y + Math.sin(lean) * 9, yard.top + 6, yard.bottom - 2),
+    x: santa.x + PortableMath.cos(lean) * 9,
+    y: clamp(santa.y + PortableMath.sin(lean) * 9, yard.top + 6, yard.bottom - 2),
   };
   const landing = !atSanta ? pickLanding(state) : inYard(state.level, beside.x, beside.y) ? beside : { ...santa };
   // Over the fence at one side or the other; in a wide yard, never the whole way across it.
@@ -1423,7 +1424,7 @@ function launch(state: Roundup, atSanta: boolean): Toss {
   const side = fromRight ? (right - landing.x > 200 ? -10 : right) : landing.x + 10 > 200 ? right : -10;
   const from = { x: side, y: clamp(landing.y - 24, yard.top + 4, yard.bottom - 30) };
   // It skips on a little after it first touches down; aim short by that much.
-  const run = Math.hypot(landing.x - from.x, landing.y - from.y);
+  const run = PortableMath.hypot(landing.x - from.x, landing.y - from.y);
   const to = {
     x: landing.x - ((landing.x - from.x) / run) * COOKIE_SKIP,
     y: landing.y - ((landing.y - from.y) / run) * COOKIE_SKIP,
@@ -1632,7 +1633,7 @@ function cameraFor(level: Level, santa: Point, cleared: boolean): Point {
 /** The screen follows Santa about the yard, and goes back up to the stables once they are full. */
 function stepCamera(state: Roundup) {
   const target = cameraFor(state.level, state.santa, state.mode === "cleared");
-  const ease = 1 - Math.exp(-STEP_SECONDS * 6);
+  const ease = 1 - PortableMath.exp(-STEP_SECONDS * 6);
   for (const axis of ["x", "y"] as const) {
     state.camera[axis] += (target[axis] - state.camera[axis]) * ease;
     if (Math.abs(target[axis] - state.camera[axis]) < 0.05) state.camera[axis] = target[axis];
