@@ -1,5 +1,5 @@
 import { createHandheld, type HandheldOptions } from "../../src/games/santa/handheld";
-import { SANTA_MISSION_COUNT, SANTA_MISSIONS } from "../../src/games/santa/missions";
+import { SANTA_MISSION_COUNT, SANTA_MISSION_DAYS, SANTA_MISSIONS } from "../../src/games/santa/missions";
 import { herd } from "../../src/games/santa/reindeer-roundup/bot";
 import { dailySeed } from "../../src/games/santa/reindeer-roundup/mission";
 import { quantiseInput } from "../../src/games/santa/reindeer-roundup/run-record";
@@ -11,6 +11,7 @@ import {
   type RoundupOptions,
   stepRoundup,
 } from "../../src/games/santa/reindeer-roundup/sim";
+import { DARK, RED } from "../../src/games/santa/screen";
 
 const IDLE = { x: 0, y: 0, action: false, second: false };
 const PRESS = { x: 0, y: 0, action: true, second: false };
@@ -87,6 +88,23 @@ describe("Santa handheld", () => {
     expect(SANTA_MISSIONS.map(({ number }) => number)).toEqual(SANTA_MISSIONS.map((_, index) => index + 1));
     expect(SANTA_MISSIONS.length).toBeLessThanOrEqual(SANTA_MISSION_COUNT);
     expect(SANTA_MISSIONS[0].id).toBe("reindeer-roundup");
+  });
+
+  it("says which day of the calendar each mission still to come opens on", () => {
+    expect(SANTA_MISSION_DAYS).toEqual([5, 10, 15, 20, 25]);
+    // Each slot still wrapped names a day of its own, so no two of their screens are the same.
+    const game = handheld();
+    const screens = new Set<string>();
+    for (let slot = 2; slot <= SANTA_MISSION_COUNT; slot++) {
+      game.step({ x: 1, y: 0, action: false, second: false });
+      game.step(IDLE);
+      expect(game.slot()).toBe(slot);
+      expect(game.mission()).toBeUndefined();
+      game.draw();
+      // The snow falls behind the words; the words are in the darker shades.
+      screens.add([...game.screen.pixels].map((shade) => (shade === DARK || shade === RED ? shade : 0)).join(""));
+    }
+    expect(screens.size).toBe(SANTA_MISSION_COUNT - 1);
   });
 
   it("restarts at once from the middle of a run, with the same yard as it began", () => {
@@ -631,6 +649,47 @@ describe("Santa handheld", () => {
     game.step(PRESS);
     expect(game.phase()).toBe("run");
     expect((game.inspect() as Roundup).level.number).toBe(1);
+  });
+
+  it("takes a push to the left for back: out of a page, and out of the pause menu", () => {
+    const LEFT = { ...IDLE, x: -1 };
+    const storage = memoryStorage();
+    storage.setItem(SAVE, JSON.stringify({ level: 1, seed: 11, best: 100, furthest: 1 }));
+    const game = handheld({ storage });
+    // On the title, left and right pick the mission, so a page is closed without the mission changing under it.
+    const lines = game.menu().map(({ id }) => id);
+    for (let line = 0; line < lines.indexOf("records"); line++) {
+      game.step({ ...IDLE, y: 1 });
+      game.step(IDLE);
+    }
+    game.step(PRESS);
+    expect(game.page()).toBe("records");
+    for (let step = 0; step < 5; step++) game.step(LEFT);
+    expect(game.page()).toBeUndefined();
+    expect(game.slot()).toBe(1);
+    game.step(IDLE);
+
+    // Paused while walking left: the run stays paused until the pad is let go and pushed again.
+    game.restart();
+    for (let step = 0; step < 5; step++) game.step(LEFT);
+    game.setPaused(true);
+    for (let step = 0; step < 5; step++) game.step(LEFT);
+    expect(game.paused()).toBe(true);
+    game.step(IDLE);
+    // Out of a page onto the pause menu, and with another push, back to the run.
+    for (let line = 0; line < 2; line++) {
+      game.step({ ...IDLE, y: 1 });
+      game.step(IDLE);
+    }
+    game.step(PRESS);
+    expect(game.page()).toBe("records");
+    for (let step = 0; step < 5; step++) game.step(LEFT);
+    expect(game.page()).toBeUndefined();
+    expect(game.paused()).toBe(true);
+    game.step(IDLE);
+    game.step(LEFT);
+    expect(game.paused()).toBe(false);
+    expect(game.isLive()).toBe(true);
   });
 
   it("closes a page left open when the pause is lifted from outside, by the page's own pause key", () => {

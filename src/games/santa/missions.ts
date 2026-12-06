@@ -25,6 +25,8 @@ export type SantaMission = {
 };
 
 export const SANTA_MISSION_COUNT = 5;
+/** The day of the calendar each mission opens on, first to last. */
+export const SANTA_MISSION_DAYS = [5, 10, 15, 20, 25] as const;
 
 /** The missions that can be played, in order. A new mission is added here and to `MISSION_GAMES`. */
 export const SANTA_MISSIONS: readonly SantaMission[] = [

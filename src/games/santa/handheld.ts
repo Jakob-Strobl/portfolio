@@ -1,6 +1,6 @@
 import type { Note } from "./audio";
 import { MISSION_GAMES, type MissionGame, type MissionInput, type MissionMenuItem, type MissionRun } from "./game";
-import { SANTA_MISSION_COUNT, SANTA_MISSIONS, type SantaMissionId } from "./missions";
+import { SANTA_MISSION_COUNT, SANTA_MISSION_DAYS, SANTA_MISSIONS, type SantaMissionId } from "./missions";
 import { createScreen, DARK, ICE, INK, RED, type Screen, SCREEN_WIDTH, SNOW, textWidth, WHITE } from "./screen";
 import { drawSnowfall, HUD_TOP } from "./stage";
 
@@ -111,6 +111,12 @@ export function createHandheld(options: HandheldOptions): Handheld {
   let tick = 0;
   /** Which way the pad was leaning on the last step, so one push moves a picker one place. */
   let leaning = { x: 0, y: 0 };
+  /** The pause menu takes the pad as it finds it: the way Santa was walking when it went up is not a push back. */
+  let settled = true;
+  const leanOf = (input: MissionInput) => ({
+    x: input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0,
+    y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0,
+  });
 
   const mission = () => SANTA_MISSIONS.find(({ number }) => number === slot);
   const menu = () => {
@@ -157,7 +163,7 @@ export function createHandheld(options: HandheldOptions): Handheld {
       drawSnowfall(screen, tick);
       screen.text(`MISSION ${slot}`, middle, 44, RED, { scale: 2, align: "center" });
       screen.text("STILL BEING WRAPPED", middle, 64, DARK, { align: "center" });
-      screen.text("OPENS ON A LATER DAY", middle, 72, DARK, { align: "center" });
+      screen.text(`OPENS ON DAY ${SANTA_MISSION_DAYS[slot - 1]}`, middle, 72, DARK, { align: "center" });
     } else {
       const game = gameFor(current.id);
       const lines = game.menu();
@@ -205,11 +211,12 @@ export function createHandheld(options: HandheldOptions): Handheld {
     });
   };
 
-  /** A page of the menu is read with the pad, and either button closes it. */
+  /** A page of the menu is read with the pad, and either button closes it, or a push to the left: back. */
   const readPage = (input: MissionInput) => {
-    if (input.action || input.second) page = undefined;
+    const lean = leanOf(input);
+    if (input.action || input.second || (lean.x < 0 && leaning.x >= 0)) page = undefined;
     else scroll = Math.min(furthest, Math.max(0, scroll + input.y * 1.5));
-    leaning = { x: 0, y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0 };
+    leaning = lean;
   };
 
   return {
@@ -229,7 +236,10 @@ export function createHandheld(options: HandheldOptions): Handheld {
     setPaused(next) {
       // Only a run in play has anything to hold still.
       const held = next && phase === "run" && run != null && run.outcome() == null && !run.awaitsAction();
-      if (held && !paused) pausePicked = 0;
+      if (held && !paused) {
+        pausePicked = 0;
+        settled = false;
+      }
       if (!held) page = undefined;
       paused = held;
     },
@@ -244,13 +254,17 @@ export function createHandheld(options: HandheldOptions): Handheld {
       tick++;
       if (page != null) return readPage(input);
       if (paused) {
-        // The run holds still under its menu: the pad picks a line, the big button takes it, the small one carries on.
+        // The run holds still under its menu: the pad picks a line, the big button takes it, and the small one, or a
+        // push to the left, carries on. Whatever way he was walking when it was paused is not a push.
         const lines = pauseMenu();
-        const lean = input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0;
-        if (lean !== 0 && lean !== leaning.y) pausePicked = (pausePicked + lean + lines.length) % lines.length;
-        leaning = { x: 0, y: lean };
+        const lean = leanOf(input);
+        if (!settled) leaning = { x: lean.x, y: leaning.y };
+        settled = true;
+        if (lean.y !== 0 && lean.y !== leaning.y) pausePicked = (pausePicked + lean.y + lines.length) % lines.length;
+        const back = lean.x < 0 && leaning.x >= 0;
+        leaning = lean;
         const line = lines[pausePicked];
-        if (input.second || (input.action && line.id === "resume")) paused = false;
+        if (input.second || back || (input.action && line.id === "resume")) paused = false;
         else if (!input.action) return;
         else if (line.id === "restart") restart();
         else if (line.id === "title") toTitle();
@@ -261,10 +275,7 @@ export function createHandheld(options: HandheldOptions): Handheld {
         return;
       }
       if (phase === "title") {
-        const lean = {
-          x: input.x > 0.5 ? 1 : input.x < -0.5 ? -1 : 0,
-          y: input.y > 0.5 ? 1 : input.y < -0.5 ? -1 : 0,
-        };
+        const lean = leanOf(input);
         if (lean.x !== 0 && lean.x !== leaning.x) {
           slot = ((slot - 1 + lean.x + SANTA_MISSION_COUNT) % SANTA_MISSION_COUNT) + 1;
           picked = 0;
