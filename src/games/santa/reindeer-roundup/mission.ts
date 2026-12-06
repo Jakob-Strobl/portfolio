@@ -12,6 +12,8 @@ import {
   type RoundupOptions,
   stepRoundup,
   throwCookie,
+  throwPickup,
+  TUNING,
 } from "./sim";
 
 const EIGHTH = 0.13;
@@ -66,6 +68,42 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
   ],
   munch: [{ pitch: "noise", at: 0, seconds: 0.07, volume: 0.8 }],
   belch: BELCH,
+  over: [262, 247, 233, 220, 196, 165].map((pitch, index): Note => ({
+    pitch,
+    at: index * 0.16,
+    seconds: index === 5 ? 0.5 : 0.15,
+    wave: "triangle",
+  })),
+  swap: [{ pitch: 880, at: 0, seconds: 0.04, volume: 0.5 }],
+  toss: [{ pitch: 932, slideTo: 440, at: 0, seconds: 0.5, volume: 0.5, wave: "triangle" }],
+  pickup: [
+    { pitch: 784, at: 0, seconds: 0.05 },
+    { pitch: 1175, at: 0.05, seconds: 0.09 },
+  ],
+  drop: [{ pitch: 330, slideTo: 220, at: 0, seconds: 0.08, wave: "triangle" }],
+  nibble: [{ pitch: "noise", at: 0, seconds: 0.04, volume: 0.45 }],
+  sip: [0, 0.2, 0.4, 0.6].map((at): Note => ({
+    pitch: 392,
+    slideTo: 330,
+    at,
+    seconds: 0.11,
+    wave: "sine",
+    volume: 0.8,
+  })),
+  ahh: [
+    { pitch: 659, at: 0, seconds: 0.1, wave: "triangle" },
+    { pitch: 784, at: 0.1, seconds: 0.1, wave: "triangle" },
+    { pitch: 1047, at: 0.2, seconds: 0.25, wave: "triangle" },
+  ],
+  heart: [
+    { pitch: 1047, at: 0.45, seconds: 0.07 },
+    { pitch: 1319, at: 0.52, seconds: 0.14 },
+  ],
+  hurt: [{ pitch: 311, slideTo: 196, at: 0.05, seconds: 0.22, wave: "triangle" }],
+  trample: [
+    { pitch: "noise", at: 0, seconds: 0.12, volume: 0.9 },
+    { pitch: 110, slideTo: 55, at: 0, seconds: 0.18, wave: "triangle" },
+  ],
   scatter: [
     ...[1047, 784, 659, 523, 392, 330].map((pitch, index): Note => ({ pitch, at: index * 0.05, seconds: 0.05 })),
     { pitch: "noise", at: 0.05, seconds: 0.35, volume: 0.35 },
@@ -73,6 +111,7 @@ const SOUNDS: Record<RoundupEvent, readonly Note[]> = {
 };
 
 function readPlaytest(playtest: URLSearchParams): Pick<RoundupOptions, "cookie" | "stage"> {
+  // `?shot=cookie` and the rest only ever arrive in development: the page passes an empty query otherwise.
   // `?shot=cookie` is the whole gag in one link: two deer in, the third at the gate, and a cookie at Santa's feet.
   if (playtest.get("shot") === "cookie") return { cookie: "always", stage: "gate" };
   const cookie = playtest.get("cookie");
@@ -104,6 +143,9 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         save.seed = seed;
         save.level = 1;
         save.score = 0;
+        save.hearts = TUNING.hearts;
+        save.carrots = 0;
+        save.milk = false;
       }
       // A playtest may ask for a seed and a level of its own; nothing it does is kept.
       const rehearsal = playtest.has("seed") || playtest.has("level");
@@ -112,6 +154,9 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         seed: playtest.has("seed") ? seed : save.seed,
         level,
         score: rehearsal ? 0 : save.score,
+        hearts: playtest.has("hearts") ? Number(playtest.get("hearts")) || 1 : rehearsal ? undefined : save.hearts,
+        carrots: rehearsal ? 0 : save.carrots,
+        milk: !rehearsal && save.milk,
         ...readPlaytest(playtest),
       });
       const bestBefore = save.best;
@@ -121,12 +166,35 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
         change(current);
         keep(current);
       };
-      remember((current) => Object.assign(current, { seed: save.seed, level: save.level, score: save.score }));
+      remember((current) => Object.assign(current, save, { best: current.best, furthest: current.furthest }));
+      const pocketed = (current: RoundupSave) => {
+        current.hearts = state.hearts;
+        current.carrots = state.pocket.carrots;
+        current.milk = state.pocket.milk;
+      };
 
       return {
         step(input) {
-          stepRoundup(state, { x: input.x, y: input.y, bell: input.action });
+          stepRoundup(state, { x: input.x, y: input.y, bell: input.action, swap: input.second });
           let say: string | undefined;
+          if (state.events.includes("over")) {
+            const { number } = state.level;
+            // The next go starts this level over, fresh: full hearts, empty pockets, and the score from nothing.
+            remember((current) => {
+              current.best = Math.max(current.best, state.score);
+              current.score = 0;
+              current.hearts = TUNING.hearts;
+              current.carrots = 0;
+              current.milk = false;
+            });
+            say =
+              `Santa is out of hearts on level ${number}, ` +
+              `${state.reason === "trampled" ? "run down by a startled reindeer" : "one cookie too many"}. ` +
+              `Score ${state.score}. Press the bell to try the level again.`;
+          } else if (state.events.includes("hurt") || state.events.includes("heart")) {
+            // A heart lost stays lost, even if the level is started over.
+            remember((current) => void (current.hearts = state.hearts));
+          }
           if (state.events.includes("cleared") && state.medal != null) {
             const { number } = state.level;
             const medal = state.medal;
@@ -134,6 +202,7 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
             remember((current) => {
               current.level = number + 1;
               current.score = state.score;
+              pocketed(current);
               current.furthest = Math.max(current.furthest, number + 1);
               current.best = Math.max(current.best, state.score);
               current.medals[number] = betterMedal(current.medals[number], medal);
@@ -145,14 +214,21 @@ export function createReindeerRoundup(context: MissionContext): MissionGame {
           return { cues: state.events.map((event) => SOUNDS[event]), say };
         },
         draw: (screen) => drawRoundup(screen, state, { best: bestBefore, action: "BELL" }),
-        // The yards go on for as long as the player does.
-        outcome: () => undefined,
+        // The yards go on for as long as Santa's hearts do.
+        outcome: () => (state.mode === "over" ? "lost" : undefined),
         awaitsAction: () => state.mode === "cleared" && state.ended > CARD_SECONDS,
-        canRestart: () => false,
+        canRestart: () => state.mode === "over" && state.ended > CARD_SECONDS,
+        inHand: () => (state.mode === "play" ? state.tool : undefined),
         inspect: () => state,
         playtest: {
-          // C for cookie: one lands at Santa's feet, wherever he is.
+          // C for cookie, then carrot and milk: each lands at Santa's feet, wherever he is.
           KeyC: () => throwCookie(state, true),
+          Digit1: () => throwPickup(state, "carrot", true),
+          Digit2: () => throwPickup(state, "milk", true),
+          // And 0 walks the whole herd in, to see the next yard.
+          Digit0: () => {
+            for (const deer of state.deer) if (deer.mode === "free") Object.assign(deer, { x: 80, y: 33, hurry: 0 });
+          },
         },
       };
     },

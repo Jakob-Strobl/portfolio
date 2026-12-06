@@ -155,6 +155,41 @@ export const DEER = {
   backStill: sprite([...DEER_BACK_BODY, ...DEER_LEGS.both]),
 };
 
+/** Santa after a deer has gone over him, and the print he leaves in the snow when he gets up. */
+export const SANTA_FLAT = sprite([
+  "..kkkkkkkkkkkk..",
+  ".kwrrrppppwwrrk.",
+  "kwwrrrpkpkwwyrrk",
+  "kwwrrrppppwwrrrk",
+  ".kkkkkkkkkkkkkk.",
+]);
+export const IMPRINT = sprite([
+  "....iiii....",
+  "...iiiiii...",
+  "i...iiii...i",
+  "iii.iiii.iii",
+  ".iiiiiiiiii.",
+  "...iiiiii...",
+  "...iiiiii...",
+  "...ii..ii...",
+  "..iii..iii..",
+]);
+
+/** A carrot, and a glass of milk that has somehow not spilled. */
+export const CARROT = sprite([
+  "....l.d.",
+  ".....dd.",
+  "....kyk.",
+  "...kyyk.",
+  "..kyybk.",
+  ".kyyk...",
+  ".kbk....",
+  "..k.....",
+]);
+export const MILK = sprite([".kkkk.", "kiiiik", "kwwwwk", "kwwwwk", "kwwwwk", "kwwwwk", ".kwwk.", ".kkkk."]);
+export const HEART = sprite([".kk.kk.", "krrkrrk", "krrrrrk", ".krrrk.", "..krk..", "...k..."]);
+export const STAR = sprite([".y.", "yyy", ".y."]);
+
 /** The cookie whole, then after each bite. */
 export const COOKIE = [
   sprite(["..kkk..", ".kyyyk.", "kyuyyyk", "kyyyyuk", "kyyuyyk", ".kyyyk.", "..kkk.."]),
@@ -209,6 +244,9 @@ export const SWEAT = sprite([".k.", ".k.", "kik", "kik", ".k."]);
 /** Small marks for a status strip, drawn in one colour with `tint`. */
 export const BELL_ICON = sprite(["..k..", ".kkk.", ".kkk.", "kkkkk", "..k.."]);
 export const DEER_ICON = sprite(["k.k.k.k", ".kk.kk.", "..kkk..", "..kkk..", "...k..."]);
+export const CARROT_ICON = sprite(["...kk", "..kk.", ".kkk.", "kkk..", "kk..."]);
+export const MILK_ICON = sprite([".kkk.", "kkkkk", "kkkkk", "kkkkk", ".kkk."]);
+export const HEART_ICON = sprite(["kk.kk", "kkkkk", "kkkkk", ".kkk.", "..k.."]);
 
 /** A medal on its ribbon, in each of the three metals. */
 function medal(metal: string) {

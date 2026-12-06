@@ -34,6 +34,8 @@ export type Handheld = {
   isLive(): boolean;
   /** The action button answers a card on screen (the title, a level cleared), so a tap anywhere counts as a press. */
   awaitsStart(): boolean;
+  /** What the action button would use right now, in a run of a mission that swaps it: see `SantaMission.hands`. */
+  inHand(): string | undefined;
   /** The title's menu for the mission on screen, and which line of it is picked. */
   menu(): readonly MissionMenuItem[];
   picked(): number;
@@ -176,6 +178,7 @@ export function createHandheld(options: HandheldOptions): Handheld {
     slot: () => slot,
     menu,
     picked: () => picked,
+    inHand: () => (phase === "run" ? run?.inHand?.() : undefined),
     outcome: () => run?.outcome(),
     isLive: () => phase === "run" && run != null && run.outcome() == null && !run.awaitsAction(),
     awaitsStart: () => phase === "title" || run?.canRestart() === true || run?.awaitsAction() === true,

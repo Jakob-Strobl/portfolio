@@ -9,6 +9,10 @@ export type RoundupSave = {
   level: number;
   seed?: number;
   score: number;
+  /** The hearts Santa has left in that run, and what he was carrying. */
+  hearts: number;
+  carrots: number;
+  milk: boolean;
   /** The best score of any run. */
   best: number;
   /** The furthest level any run has reached. */
@@ -24,7 +28,7 @@ export function betterMedal(a: Medal | undefined, b: Medal): Medal {
 }
 
 export function emptySave(): RoundupSave {
-  return { level: 1, score: 0, best: 0, furthest: 1, medals: {} };
+  return { level: 1, score: 0, hearts: 3, carrots: 0, milk: false, best: 0, furthest: 1, medals: {} };
 }
 
 function wholeNumber(value: unknown, fallback: number, least = 0) {
@@ -40,6 +44,9 @@ export function readSave(text: string | null | undefined): RoundupSave {
     const fields = kept as Record<string, unknown>;
     save.level = wholeNumber(fields.level, 1, 1);
     save.score = wholeNumber(fields.score, 0);
+    save.hearts = Math.min(3, wholeNumber(fields.hearts, 3, 1));
+    save.carrots = wholeNumber(fields.carrots, 0);
+    save.milk = fields.milk === true;
     save.best = wholeNumber(fields.best, 0);
     save.furthest = Math.max(save.level, wholeNumber(fields.furthest, 1, 1));
     if (typeof fields.seed === "number" && Number.isFinite(fields.seed)) save.seed = fields.seed | 0;

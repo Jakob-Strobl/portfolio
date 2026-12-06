@@ -209,6 +209,64 @@ describe("Santa handheld", () => {
     expect(game.menu()[0]).toEqual({ id: "continue", label: "CONTINUE LEVEL 2" });
   });
 
+  it("ends the run when the hearts are gone: says so, keeps the best score, and tries the level again on the bell", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      SAVE,
+      JSON.stringify({ level: 3, seed: 11, score: 900, hearts: 1, best: 500, furthest: 3, medals: {} }),
+    );
+    const onAnnounce = vi.fn();
+    const game = handheld({ storage, onAnnounce });
+    game.step(PRESS);
+    expect((game.inspect() as Roundup).hearts).toBe(1);
+    expect(game.playtest("KeyC")).toBe(true);
+    for (let step = 0; step < 60 * 8 && game.outcome() == null; step++) game.step(IDLE);
+
+    expect(game.outcome()).toBe("lost");
+    expect(game.isLive()).toBe(false);
+    expect(onAnnounce).toHaveBeenCalledWith(expect.stringContaining("out of hearts on level 3, one cookie too many"));
+    // The score is banked as a best, and the level waits to be tried again from scratch.
+    expect(JSON.parse(storage.items.get(SAVE)!)).toMatchObject({ level: 3, seed: 11, score: 0, hearts: 3, best: 900 });
+
+    game.step(PRESS);
+    expect(game.outcome()).toBe("lost");
+    for (let step = 0; step < 60; step++) game.step(IDLE);
+    expect(game.awaitsStart()).toBe(true);
+    game.draw();
+    game.step(PRESS);
+    const state = game.inspect() as Roundup;
+    expect(game.outcome()).toBeUndefined();
+    expect(state).toMatchObject({ run: 11, score: 0, hearts: 3 });
+    expect(state.level.number).toBe(3);
+  });
+
+  it("keeps a lost heart lost when a level is started over, and what he carried from the level before", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      SAVE,
+      JSON.stringify({ level: 2, seed: 11, score: 400, hearts: 3, carrots: 2, milk: true, best: 400, furthest: 2 }),
+    );
+    const game = handheld({ storage });
+    game.step(PRESS);
+    expect(game.inHand()).toBe("bell");
+    game.step({ x: 0, y: 0, action: false, second: true });
+    expect(game.inHand()).toBe("carrot");
+    game.step(PRESS);
+    expect((game.inspect() as Roundup).pocket).toEqual({ carrots: 1, milk: true });
+
+    // Milk in hand, so the first cookie is free; the second costs a heart.
+    for (const eaten of [1, 2]) {
+      game.playtest("KeyC");
+      for (let step = 0; step < 60 * 8 && (game.inspect() as Roundup).eaten < eaten; step++) game.step(IDLE);
+    }
+    expect((game.inspect() as Roundup).hearts).toBe(2);
+
+    game.restart();
+    const state = game.inspect() as Roundup;
+    expect(state).toMatchObject({ score: 400, hearts: 2, pocket: { carrots: 2, milk: true }, tick: 0 });
+    expect(game.inHand()).toBe("bell");
+  });
+
   it("plays on through a cookie: Santa is lost to it, the stable empties, and the level can still be cleared", () => {
     const game = handheld({ playtest: new URLSearchParams("shot=cookie") });
     const { inputs, eaten, escapes } = clearingInputs({ seed: 3, cookie: "always", stage: "gate" }, 8);

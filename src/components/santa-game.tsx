@@ -1,4 +1,6 @@
+import ArrowLeftRight from "lucide-solid/icons/arrow-left-right";
 import Bell from "lucide-solid/icons/bell";
+import Carrot from "lucide-solid/icons/carrot";
 import Gamepad2 from "lucide-solid/icons/gamepad-2";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Volume2 from "lucide-solid/icons/volume-2";
@@ -8,7 +10,7 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { createSpeaker } from "~/games/santa/audio";
 import { bindFocusLoss, bindGameKeys, createControls } from "~/games/santa/controls";
 import { createHandheld } from "~/games/santa/handheld";
-import type { SantaMissionId } from "~/games/santa/missions";
+import { findSantaMission, type SantaMissionId } from "~/games/santa/missions";
 import { paintScreen, SCREEN_HEIGHT, SCREEN_WIDTH } from "~/games/santa/screen";
 
 const STEP_MS = 1000 / 60;
@@ -42,9 +44,9 @@ function readStored(key: string) {
 }
 
 /**
- * Santa's handheld: a 160 by 144 screen, a pad and one button. Keys work once the game has focus, and a drag across
- * the screen steers too. On a touch screen it grows a deck of buttons to press: a cross pad, the bell, restart and
- * sound, under the screen, or either side of it on a phone held sideways. `compact` fills whatever frame it is given,
+ * Santa's handheld: a 160 by 144 screen, a pad and two buttons. Keys work once the game has focus, and a drag across
+ * the screen steers too. On a touch screen it grows a deck of buttons to press: a cross pad, the two buttons, restart
+ * and sound, under the screen, or either side of it on a phone held sideways. `compact` fills whatever frame it is given,
  * for the game-only page, and there the deck can be switched on and off by hand.
  */
 export default function SantaGame(props: { mission: SantaMissionId; compact?: boolean }) {
@@ -65,6 +67,11 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
   const [live, setLive] = createSignal(false);
   const [knob, setKnob] = createSignal({ x: 0, y: 0 });
   const [announcement, setAnnouncement] = createSignal("");
+  /** What the big button would use right now, when the mission swaps it: a carrot, say, in place of the bell. */
+  const [hand, setHand] = createSignal<string>();
+  const mission = () => findSantaMission(props.mission);
+  const action = () => mission()?.hands?.[hand() ?? ""] ?? mission()?.action ?? { label: "Go", hint: "Go" };
+  const second = () => mission()?.second;
 
   const controls = createControls();
   const speaker = createSpeaker();
@@ -143,6 +150,9 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
   const pressAction = () => {
     if (!touched()) controls.pressAction();
   };
+  const pressSecond = () => {
+    if (!touched()) controls.pressSecond();
+  };
 
   onMount(() => {
     const context = canvas.getContext("2d");
@@ -217,6 +227,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
       paintScreen(handheld.screen, image.data);
       context.putImageData(image, 0, 0);
       setLive(handheld.isLive());
+      setHand(handheld.inHand());
     };
     frame = requestAnimationFrame(loop);
 
@@ -295,6 +306,11 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
     </Show>
   );
   const deckLabel = () => (deck() ? "Hide the on-screen buttons" : "Show on-screen buttons");
+  const actionIcon = (size: number) => (
+    <Show when={hand() === "carrot"} fallback={<Bell size={size} aria-hidden="true" />}>
+      <Carrot size={size} aria-hidden="true" />
+    </Show>
+  );
 
   return (
     <div
@@ -442,9 +458,29 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
                 </button>
               </Show>
             </div>
+            <Show when={second()}>
+              {(button) => (
+                <button
+                  type="button"
+                  aria-label={button().hint}
+                  title={button().hint}
+                  data-santa-second
+                  class="flex size-13 shrink-0 touch-none flex-col items-center justify-center rounded-full border border-white/25 bg-xmas-gold text-night-900 shadow-[inset_0_-0.2rem_0_rgb(0_0_0/0.22),0_0.25rem_0.75rem_rgb(0_0_0/0.4)] select-none active:translate-y-px active:shadow-[inset_0_-0.1rem_0_rgb(0_0_0/0.22)] active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-xmas-gold"
+                  classList={{ "self-end": !sideways() }}
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    pressSecond();
+                  }}
+                  onClick={(event) => event.detail === 0 && pressSecond()}
+                >
+                  <ArrowLeftRight size={16} aria-hidden="true" />
+                  <span class="text-[0.55rem] font-semibold tracking-[0.1em] uppercase">{button().label}</span>
+                </button>
+              )}
+            </Show>
             <button
               type="button"
-              aria-label="Ring the bell"
+              aria-label={action().hint}
               data-santa-bell
               class="flex size-20 shrink-0 touch-none flex-col items-center justify-center rounded-full border border-white/30 bg-xmas-red text-white shadow-[inset_0_-0.25rem_0_rgb(0_0_0/0.22),0_0.25rem_0.75rem_rgb(0_0_0/0.4)] select-none active:translate-y-px active:shadow-[inset_0_-0.1rem_0_rgb(0_0_0/0.22)] active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-xmas-gold"
               onPointerDown={(event) => {
@@ -454,8 +490,8 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
               // A press from the keyboard has no pointer behind it.
               onClick={(event) => event.detail === 0 && pressAction()}
             >
-              <Bell size={22} aria-hidden="true" />
-              <span class="mt-0.5 text-[0.65rem] font-semibold tracking-[0.12em] uppercase">Bell</span>
+              {actionIcon(22)}
+              <span class="mt-0.5 text-[0.65rem] font-semibold tracking-[0.12em] uppercase">{action().label}</span>
             </button>
           </div>
         </div>
@@ -470,7 +506,7 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
           <button
             type="button"
             class={SMALL_BUTTON_CLASS}
-            title="Ring the bell (Space)"
+            title={`${action().hint} (Space)`}
             // The click keeps focus on the game, so the keys go on working.
             onPointerDown={(event) => {
               event.preventDefault();
@@ -479,10 +515,30 @@ export default function SantaGame(props: { mission: SantaMissionId; compact?: bo
             }}
             onClick={(event) => event.detail === 0 && pressAction()}
           >
-            <Bell size={14} aria-hidden="true" />
-            Bell
+            {actionIcon(14)}
+            {action().label}
             <kbd class="font-sans text-white/50">Space</kbd>
           </button>
+          <Show when={second()}>
+            {(button) => (
+              <button
+                type="button"
+                class={SMALL_BUTTON_CLASS}
+                title={`${button().hint} (X)`}
+                data-santa-second
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  root.focus({ preventScroll: true });
+                  pressSecond();
+                }}
+                onClick={(event) => event.detail === 0 && pressSecond()}
+              >
+                <ArrowLeftRight size={14} aria-hidden="true" />
+                {button().label}
+                <kbd class="font-sans text-white/50">X</kbd>
+              </button>
+            )}
+          </Show>
           <button type="button" class={SMALL_BUTTON_CLASS} title="Restart (R)" onClick={fromButton(restart)}>
             <RotateCcw size={14} aria-hidden="true" />
             Restart

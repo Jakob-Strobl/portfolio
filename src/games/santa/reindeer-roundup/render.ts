@@ -1,14 +1,23 @@
 import {
   ALARM,
   BELL_ICON,
+  CARROT,
+  CARROT_ICON,
   COOKIE,
   DEER,
   DEER_ICON,
+  HEART,
+  HEART_ICON,
+  IMPRINT,
   MARK_DOWN,
   MARK_UP,
   MEDAL,
+  MILK,
+  MILK_ICON,
   SANTA,
+  SANTA_FLAT,
   SNOWMAN,
+  STAR,
   SWEAT,
   TREE,
 } from "../cast";
@@ -42,12 +51,15 @@ import {
 
 import { type Level, VIEW_HEIGHT } from "./level";
 import {
+  type Bait,
   CARD_SECONDS,
-  COOKIE_TIMING,
+  carrotSpot,
   type Cookie,
+  COOKIE_TIMING,
   type Deer,
   findSnack,
   GATE,
+  type Pickup,
   type Roundup,
   type Santa,
   TUNING,
@@ -134,11 +146,25 @@ function drawSanta(screen: Screen, state: Roundup) {
   const santa: Santa = state.santa;
   const snack = findSnack(state);
   const step = santa.moving ? Math.floor(santa.stride / 4) % 2 : -1;
+
+  if (santa.pose === "flat") {
+    // Pressed into the snow, with stars going round where his head was.
+    screen.draw(SANTA_FLAT, santa.x - 8, santa.y - 4);
+    for (let star = 0; star < 3; star++) {
+      const turn = state.tick / 9 + (star * Math.PI * 2) / 3;
+      screen.draw(STAR, santa.x - 1 + Math.cos(turn) * 7, santa.y - 11 + Math.sin(turn) * 2.5);
+    }
+    return;
+  }
+  // Just back on his feet, he flickers: nothing can flatten him again yet.
+  if (santa.safe > 0 && state.mode === "play" && Math.floor(state.tick / 4) % 2 === 0) return;
+
   let image: Sprite;
   let lift = 0;
   if (santa.pose === "eat") image = SANTA.chew[Math.floor((snack?.t ?? 0) / 0.15) % 2];
   else if (santa.pose === "belch") image = SANTA.belch;
-  else if (santa.pose === "full") image = SANTA.frontStill;
+  else if (santa.pose === "sip") image = SANTA.chew[0];
+  else if (santa.pose === "full" || santa.pose === "content") image = SANTA.frontStill;
   else if (santa.pose === "cheer") {
     image = SANTA.frontStill;
     lift = state.ended < 1.6 ? Math.round(Math.abs(Math.sin(state.ended * 9)) * 4) : 0;
@@ -146,14 +172,18 @@ function drawSanta(screen: Screen, state: Roundup) {
   else if (santa.facing === "up") image = step < 0 ? SANTA.backStill : SANTA.back[step];
   else image = step < 0 ? SANTA.sideStill : SANTA.side[step];
 
+  const facesFront = santa.pose === "cheer" || santa.pose === "sip" || santa.pose === "content";
   drawShadow(screen, santa.x, santa.y, 10);
-  drawBody(screen, image, santa.x, santa.y, santa.facing === "left" && santa.pose !== "cheer", lift);
+  drawBody(screen, image, santa.x, santa.y, santa.facing === "left" && !facesFront, lift);
 
   if (santa.pose === "spot") screen.draw(ALARM, santa.x - 2, santa.y - 24);
   if (santa.pose === "aghast") screen.draw(SWEAT, santa.x + (santa.facing === "left" ? 5 : -8), santa.y - 16);
   if (santa.pose === "eat" && snack != null && snack.bites < COOKIE.length) {
     screen.draw(COOKIE[snack.bites], santa.x - 3, santa.y - 7);
   }
+  // The glass goes up as he drinks, and a heart goes up after it.
+  if (santa.pose === "sip" && snack != null) screen.draw(MILK, santa.x - 3, santa.y - 9 - Math.min(2, snack.t * 4));
+  if (santa.pose === "content") screen.draw(HEART, santa.x - 3, santa.y - 23 - Math.round((1 - santa.aghast) * 5));
   if (santa.burp > 0) {
     // The word for it, drifting up from his beard, and it is not a small one. It goes with him when he walks off.
     const rise = Math.min(4, Math.floor((COOKIE_TIMING.bubble - santa.burp) * 12));
@@ -162,6 +192,33 @@ function drawSanta(screen: Screen, state: Roundup) {
     screen.rect(left, santa.y - 20 - rise, 21, 7, WHITE);
     screen.text("BURP!", left + 1, santa.y - 19 - rise, DARK);
   }
+}
+
+/** A carrot or a glass of milk, in the air or waiting on the snow with a glint on it. */
+function drawPickup(screen: Screen, pickup: Pickup, tick: number) {
+  const image = pickup.kind === "carrot" ? CARROT : MILK;
+  const width = pickup.z > 12 ? 3 : 5;
+  screen.rect(pickup.x - Math.floor(width / 2), pickup.y + 1, width, 1, UMBER);
+  screen.draw(image, pickup.x - image.width / 2, pickup.y - image.height + 1 - pickup.z);
+  if (pickup.phase === "rest" && Math.floor(tick / 6) % 9 === 0) {
+    screen.set(pickup.x + 3, pickup.y - image.height - 1, WHITE);
+    screen.set(pickup.x + 4, pickup.y - image.height, WHITE);
+    screen.set(pickup.x + 2, pickup.y - image.height, WHITE);
+  }
+}
+
+/** A carrot put down, a little smaller for every bite out of it. */
+function drawBait(screen: Screen, bait: Bait) {
+  screen.rect(bait.x - 2, bait.y + 1, 5, 1, UMBER);
+  screen.draw(CARROT, bait.x - 4, bait.y - 6 + (bait.left < TUNING.carrotSeconds / 2 ? 1 : 0));
+}
+
+/** How far a carrot's smell carries: round each one on the snow, and round where the one in hand would go. */
+function drawCarrotReach(screen: Screen, state: Roundup) {
+  for (const bait of state.baits) screen.ring(bait.x, bait.y, TUNING.carrotReach, BROWN, 3);
+  if (state.mode !== "play" || state.tool !== "carrot" || Math.floor(state.tick / 20) % 2 === 1) return;
+  const spot = carrotSpot(state);
+  screen.ring(spot.x, spot.y, TUNING.carrotReach, GOLD, 5);
 }
 
 /** A cookie in the air or lying on the snow. One Santa is eating is drawn at his mouth instead. */
@@ -183,14 +240,27 @@ function drawRings(screen: Screen, state: Roundup) {
 }
 
 function drawHud(screen: Screen, state: Roundup) {
-  screen.rect(0, HUD_TOP, SCREEN_WIDTH, HUD_HEIGHT, INK);
+  const top = HUD_TOP + 2;
   const y = HUD_TOP + 3;
+  screen.rect(0, HUD_TOP, SCREEN_WIDTH, HUD_HEIGHT, INK);
   const penned = state.deer.filter((deer) => deer.mode === "penned").length;
-  screen.draw(DEER_ICON, 2, HUD_TOP + 2, { tint: penned === state.deer.length ? GOLD : WHITE });
+  screen.draw(DEER_ICON, 2, top, { tint: penned === state.deer.length ? GOLD : WHITE });
   screen.text(`${penned}/${state.deer.length}`, 11, y, WHITE);
+
+  // What Santa has in hand is boxed: the bell, or a carrot once he has one.
+  const boxed = state.tool === "carrot" ? 36 : 27;
+  screen.rect(boxed - 2, HUD_TOP + 1, 9, 8, DARK);
+  screen.rect(boxed - 1, HUD_TOP + 2, 7, 6, INK);
   // The bell goes dim while it's still ringing out, and while a cookie has Santa's attention.
   const ready = state.santa.bellCooldown <= 0 && state.mode === "play" && findSnack(state) == null;
-  screen.draw(BELL_ICON, 27, HUD_TOP + 2, { tint: ready ? GOLD : DARK });
+  screen.draw(BELL_ICON, 27, top, { tint: ready ? GOLD : DARK });
+  const { carrots, milk } = state.pocket;
+  screen.draw(CARROT_ICON, 36, top, { tint: carrots > 0 ? GOLD : DARK });
+  if (carrots > 0) screen.text(String(carrots), 44, y, WHITE);
+  screen.draw(MILK_ICON, 51, top, { tint: milk ? WHITE : DARK });
+  for (let heart = 0; heart < TUNING.hearts; heart++) {
+    screen.draw(HEART_ICON, 60 + heart * 6, top, { tint: heart < state.hearts ? RED : DARK });
+  }
 
   screen.text(`L${state.level.number}`, 84, y, GOLD);
   const clock = formatSeconds(state.time);
@@ -226,9 +296,25 @@ const MEDAL_NAMES = { gold: "GOLD", silver: "SILVER", bronze: "BRONZE" } as cons
 
 /** How the level ended, across the middle of the screen: the gate and the full stable stay in view above it. */
 function drawOutcome(screen: Screen, state: Roundup, view: RoundupView) {
-  if (state.mode !== "cleared" || state.ended <= 0.7 || state.medal == null) return;
+  if (state.mode === "play" || state.ended <= 0.7) return;
   const blink = Math.floor(state.ended * 2.5) % 2 === 0;
   const middle = SCREEN_WIDTH / 2;
+  const number = state.level.number;
+  if (state.mode === "over") {
+    const isBest = view.best != null && state.score > view.best;
+    drawPanel(screen, 57, 108, 56);
+    screen.text(state.reason === "trampled" ? "FLATTENED!" : "STUFFED!", middle, 62, RED, {
+      scale: 2,
+      align: "center",
+    });
+    screen.text(`OUT OF HEARTS ON LEVEL ${number}`, middle, 77, DARK, { align: "center" });
+    screen.text(isBest ? `SCORE ${state.score} BEST!` : `SCORE ${state.score}`, middle, 86, DARK, { align: "center" });
+    if (blink && state.ended > CARD_SECONDS && view.action) {
+      screen.text(`${view.action} = TRY LEVEL ${number} AGAIN`, middle, 100, INK, { align: "center" });
+    }
+    return;
+  }
+  if (state.medal == null) return;
   drawPanel(screen, 57, 104, 56);
   screen.text("ROUNDUP!", middle, 62, RED, { scale: 2, align: "center" });
   screen.text(`LEVEL ${state.level.number} IN ${formatSeconds(state.time)}`, middle, 76, DARK, { align: "center" });
@@ -248,6 +334,8 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
   screen.shift(0, -state.camera);
   drawGround(screen, state.level);
 
+  for (const print of state.imprints) screen.draw(IMPRINT, print.x - 6, print.y - 7);
+
   // Back to front, by where each thing's feet are: the stable's fence stands among them.
   type Drawable = { y: number; draw: () => void };
   const scene: Drawable[] = [
@@ -263,9 +351,14 @@ export function drawRoundup(screen: Screen, state: Roundup, view: RoundupView = 
     })),
   ];
   for (const cookie of state.cookies) scene.push({ y: cookie.y + 0.5, draw: () => drawCookie(screen, cookie) });
+  for (const pickup of state.pickups) {
+    scene.push({ y: pickup.y + 0.5, draw: () => drawPickup(screen, pickup, state.tick) });
+  }
+  for (const bait of state.baits) scene.push({ y: bait.y - 0.5, draw: () => drawBait(screen, bait) });
   scene.sort((a, b) => a.y - b.y);
   for (const item of scene) item.draw();
 
+  drawCarrotReach(screen, state);
   drawRings(screen, state);
   screen.shift(0, 0);
 

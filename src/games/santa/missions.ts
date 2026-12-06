@@ -20,6 +20,8 @@ export type SantaMission = {
   action: SantaButton;
   /** The small one, if the mission has a use for it. */
   second?: SantaButton;
+  /** What the big button becomes while Santa has something else in hand, by the name the game gives it. */
+  hands?: Record<string, SantaButton>;
 };
 
 export const SANTA_MISSION_COUNT = 5;
@@ -38,6 +40,8 @@ export const SANTA_MISSIONS: readonly SantaMission[] = [
       "Restarting is instant.",
     ],
     action: { label: "Bell", hint: "Ring the bell" },
+    second: { label: "Swap", hint: "Swap between the bell and a carrot" },
+    hands: { carrot: { label: "Carrot", hint: "Put a carrot down" } },
   },
 ];
 

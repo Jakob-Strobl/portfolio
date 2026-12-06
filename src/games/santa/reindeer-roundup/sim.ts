@@ -5,6 +5,10 @@
  *
  * A run is one yard after another (see `level.ts`). Filling the stable clears a level and earns a medal for the time
  * it took; the bell then opens the next yard, and the score carries on.
+ *
+ * Santa has three hearts. A cookie eaten costs one, and so does being run down by a startled deer; a cookie eaten with
+ * a glass of milk in hand gives one back. With none left the run is over. Cookies, carrots and milk all come over the
+ * fence: a carrot put down draws the deer to it.
  */
 
 import {
@@ -58,6 +62,22 @@ export const TUNING = {
   belchEscape: 0.5,
   /** How far the belch carries to loose deer. Further than the bell. */
   belchRadius: 72,
+  hearts: 3,
+  /** Santa picks up what he walks this close to. He carries one glass of milk and a few carrots. */
+  pickupReach: 8,
+  carrotMax: 3,
+  /** No more than this many carrots and glasses lie in the yard waiting to be picked up. */
+  pickupMax: 2,
+  /** A carrot on the snow draws every loose deer within this far, at this pace, and lasts this long once one is at it. */
+  carrotReach: 58,
+  carrotPace: 30,
+  carrotSeconds: 3.5,
+  /** A dashing deer flattens Santa if it passes this close at this speed or more. A deer he is only walking never does. */
+  trampleReach: 7,
+  trampleSpeed: 60,
+  /** How long he lies flat, and how long after getting up nothing else can flatten him. */
+  flatSeconds: 1,
+  safeSeconds: 2,
 } as const;
 
 /** How the cookie gag is timed, in seconds. */
@@ -75,6 +95,9 @@ export const COOKIE_TIMING = {
   belch: 0.25,
   /** How long the word for it hangs over him, wherever he walks meanwhile. */
   bubble: 1.3,
+  /** With milk in hand there is no belch: a long drink instead, and a moment of contentment. */
+  sip: 0.9,
+  content: 1,
   /** How long he stands appalled afterwards; he can be walked again at once. */
   aghast: 1,
 } as const;
@@ -86,6 +109,8 @@ export const SCORING = {
   medal: { gold: 500, silver: 250, bronze: 100 },
   /** For every whole second under the silver time. */
   second: 10,
+  /** A cookie eaten properly, with milk. */
+  milk: 200,
 } as const;
 
 /** How long a cleared level's card is up before the bell opens the next yard, in seconds. */
@@ -99,8 +124,10 @@ export type RoundupInput = {
   /** Which way Santa walks, each from -1 to 1. Half a push is half speed. */
   x: number;
   y: number;
-  /** The bell was pressed on this step. */
+  /** The action button was pressed on this step: it rings the bell, or puts a carrot down if he has one in hand. */
   bell: boolean;
+  /** The second button was pressed on this step: it swaps what he has in hand, the bell or a carrot. */
+  swap?: boolean;
 };
 
 export const NO_INPUT: RoundupInput = { x: 0, y: 0, bell: false };
@@ -114,6 +141,17 @@ export type RoundupEvent =
   | "dash"
   | "cleared"
   | "next"
+  | "over"
+  | "swap"
+  | "toss"
+  | "pickup"
+  | "drop"
+  | "nibble"
+  | "sip"
+  | "ahh"
+  | "heart"
+  | "hurt"
+  | "trample"
   | "cookie"
   | "land"
   | "spot"
@@ -149,6 +187,8 @@ export type Deer = Point & {
   moving: boolean;
   /** It has been walked in once this level, and has paid for it: getting out and coming back earns nothing more. */
   scored: boolean;
+  /** It has its nose in a carrot. */
+  eating: boolean;
 };
 
 export type Santa = Point & {
@@ -156,25 +196,39 @@ export type Santa = Point & {
   stride: number;
   moving: boolean;
   bellCooldown: number;
-  pose: "walk" | "spot" | "eat" | "full" | "belch" | "aghast" | "cheer";
+  pose: "walk" | "spot" | "eat" | "full" | "belch" | "aghast" | "sip" | "content" | "flat" | "cheer";
   /** Seconds of standing appalled left. */
   aghast: number;
   /** Seconds the belch's speech bubble has left. It follows him once he can walk again. */
   burp: number;
+  /** Seconds he has left to lie flat after a deer ran him down, and seconds until another can. */
+  flat: number;
+  safe: number;
 };
 
-export type Cookie = Point & {
-  /**
-   * `sail` over the fence, then `rest` on the snow until Santa strays too close. From there it is his, and he is not
-   * the player's: `lure` as he walks up to it, `eat`, a quiet `beat`, and the `belch`.
-   */
-  phase: "sail" | "rest" | "lure" | "eat" | "beat" | "belch";
+/** Something that came over the fence and is in the air or on the snow. */
+type Toss = Point & {
   /** Seconds into the phase. */
   t: number;
   /** Height off the ground. */
   z: number;
   from: Point;
   to: Point;
+};
+
+/** A carrot or a glass of milk for Santa to pick up. */
+export type Pickup = Toss & { kind: "carrot" | "milk"; phase: "sail" | "rest" };
+
+/** A carrot Santa has put down, and how many seconds of eating are left in it. */
+export type Bait = Point & { left: number };
+
+export type Cookie = Toss & {
+  /**
+   * `sail` over the fence, then `rest` on the snow until Santa strays too close. From there it is his, and he is not
+   * the player's: `lure` as he walks up to it, `eat`, a quiet `beat`, and the `belch`. With milk in hand the last two
+   * are a `sip` instead.
+   */
+  phase: "sail" | "rest" | "lure" | "eat" | "beat" | "belch" | "sip";
   bites: number;
 };
 
@@ -186,9 +240,14 @@ export type RoundupOptions = {
   /** The level to start on, from 1, and the score to start with: where an earlier visit left off. */
   level?: number;
   score?: number;
+  /** What Santa has left and what he carries, from the same visit. */
+  hearts?: number;
+  carrots?: number;
+  milk?: boolean;
   /**
-   * How cookies come. Left to `luck`, the first arrives a while into the run and lands somewhere in the yard. A
-   * playtest's `always` throws one at Santa's feet straight away, and its belch empties the stable every time.
+   * How things come over the fence. Left to `luck`, a cookie arrives a while into each level and lands somewhere in
+   * the yard, and cookies, carrots and milk follow. A playtest's `always` throws a cookie at Santa's feet straight
+   * away, and its belch empties the stable every time. With `never`, nothing comes at all.
    */
   cookie?: CookiePlan;
   /** `gate` starts with two deer in, the third a few steps from the gate and Santa down the yard: a run nearly won. */
@@ -196,8 +255,22 @@ export type RoundupOptions = {
 };
 
 export type Roundup = {
-  /** `cleared`: the stable is full and the level's card is up, until the bell opens the next yard. */
-  mode: "play" | "cleared";
+  /**
+   * `cleared`: the stable is full and the level's card is up, until the bell opens the next yard. `over`: Santa is out
+   * of hearts, and `reason` says what took the last one.
+   */
+  mode: "play" | "cleared" | "over";
+  reason?: "cookies" | "trampled";
+  hearts: number;
+  pocket: { carrots: number; milk: boolean };
+  /** What the action button uses. It goes back to the bell when the carrots run out. */
+  tool: "bell" | "carrot";
+  pickups: Pickup[];
+  baits: Bait[];
+  /** Where Santa has been flattened into the snow this level. */
+  imprints: Point[];
+  /** Which hints this run has already given. */
+  hinted: string[];
   /** The seed the run began with: each level's yard is laid out from it. */
   run: number;
   level: Level;
@@ -272,6 +345,7 @@ function makeDeer(x: number, y: number): Deer {
     stride: 0,
     moving: false,
     scored: false,
+    eating: false,
   };
 }
 
@@ -296,6 +370,9 @@ function enterLevel(state: Roundup, number: number) {
   state.gate = 0;
   state.rings = [];
   state.cookies = [];
+  state.pickups = [];
+  state.baits = [];
+  state.imprints = [];
   state.santa = {
     ...level.santa,
     facing: "down",
@@ -305,6 +382,8 @@ function enterLevel(state: Roundup, number: number) {
     pose: "walk",
     aghast: 0,
     burp: 0,
+    flat: 0,
+    safe: 0,
   };
   state.deer = level.starts.map((spot) => {
     const deer = makeDeer(spot.x, spot.y);
@@ -324,6 +403,13 @@ export function createRoundup(options: RoundupOptions): Roundup {
   const start = Math.max(1, Math.floor(options.level ?? 1));
   const state: Roundup = {
     mode: "play",
+    hearts: clamp(Math.floor(options.hearts ?? TUNING.hearts), 1, Math.max(TUNING.hearts, options.hearts ?? 0)),
+    pocket: { carrots: clamp(Math.floor(options.carrots ?? 0), 0, TUNING.carrotMax), milk: options.milk === true },
+    tool: "bell",
+    pickups: [],
+    baits: [],
+    imprints: [],
+    hinted: [],
     run,
     level: makeLevel(run, start),
     score: Math.max(0, Math.floor(options.score ?? 0)),
@@ -345,6 +431,8 @@ export function createRoundup(options: RoundupOptions): Roundup {
       pose: "walk",
       aghast: 0,
       burp: 0,
+      flat: 0,
+      safe: 0,
     },
     deer: [],
     cookies: [],
@@ -466,10 +554,60 @@ function stepSanta(state: Roundup, input: RoundupInput) {
     santa.stride += distance(before, santa);
     face(santa, x, y);
   }
+  if (input.swap) {
+    // With no carrot there is nothing to swap to.
+    if (state.pocket.carrots > 0) {
+      state.tool = state.tool === "bell" ? "carrot" : "bell";
+      state.events.push("swap");
+    } else state.events.push("bell-wait");
+  }
   if (input.bell) {
-    if (santa.bellCooldown <= 0) ringBell(state);
+    if (state.tool === "carrot" && state.pocket.carrots > 0) putDownCarrot(state);
+    else if (santa.bellCooldown <= 0) ringBell(state);
     else state.events.push("bell-wait");
   }
+  collect(state);
+}
+
+/** Where a carrot put down now would land: a step in front of Santa, if there is ground there. */
+export function carrotSpot(state: Roundup): Point {
+  const { santa } = state;
+  const ahead = { up: [0, -7], down: [0, 7], left: [-7, 0], right: [7, 0] }[santa.facing];
+  const spot = { x: santa.x + ahead[0], y: santa.y + ahead[1] };
+  return deerCanStand(state.level, spot.x, spot.y) ? spot : { x: santa.x, y: santa.y };
+}
+
+function putDownCarrot(state: Roundup) {
+  state.baits.push({ ...carrotSpot(state), left: TUNING.carrotSeconds });
+  state.pocket.carrots--;
+  if (state.pocket.carrots === 0) state.tool = "bell";
+  state.events.push("drop");
+}
+
+/** Says something once a run, the first time it comes up. */
+function hint(state: Roundup, id: string, text: string) {
+  if (state.hinted.includes(id)) return;
+  state.hinted.push(id);
+  toast(state, text);
+}
+
+/** Santa pockets whatever he has walked up to, if he has room for it. */
+function collect(state: Roundup) {
+  const { santa, pocket } = state;
+  state.pickups = state.pickups.filter((pickup) => {
+    if (pickup.phase !== "rest" || distance(pickup, santa) > TUNING.pickupReach) return true;
+    if (pickup.kind === "milk") {
+      if (pocket.milk) return true;
+      pocket.milk = true;
+      hint(state, "milk", "MILK! THE NEXT COOKIE IS SAFE");
+    } else {
+      if (pocket.carrots >= TUNING.carrotMax) return true;
+      pocket.carrots++;
+      hint(state, "carrot", "A CARROT! SWAP TO IT, PUT IT DOWN");
+    }
+    state.events.push("pickup");
+    return false;
+  });
 }
 
 function pen(state: Roundup, deer: Deer) {
@@ -504,17 +642,45 @@ function walkTo(body: Deer | Santa, target: Point, speed: number) {
   return false;
 }
 
+/** The nearest carrot on the snow within a deer's reach, if there is one. */
+function findBait(state: Roundup, deer: Deer) {
+  let bait: Bait | undefined;
+  let gap: number = TUNING.carrotReach;
+  for (const other of state.baits) {
+    const far = distance(deer, other);
+    if (far < gap) {
+      bait = other;
+      gap = far;
+    }
+  }
+  return bait;
+}
+
 function stepFreeDeer(state: Roundup, deer: Deer) {
   const { santa } = state;
   let wantX = 0;
   let wantY = 0;
   let pressed = false;
+  const bait = deer.hurry > 0 ? undefined : findBait(state, deer);
 
   if (deer.hurry > 0) {
     deer.hurry -= STEP_SECONDS;
     const pace = TUNING.hurrySpeed * (0.45 + 0.55 * Math.max(0, deer.hurry / TUNING.hurrySeconds));
     wantX = deer.hurryX * pace;
     wantY = deer.hurryY * pace;
+  } else if (bait != null) {
+    // A carrot beats being afraid of Santa: he can walk right up to a deer with its nose in one.
+    const gap = distance(deer, bait);
+    // Near enough to get its nose in, with room for the rest of the herd around it.
+    if (gap > 8) {
+      wantX = ((bait.x - deer.x) / gap) * TUNING.carrotPace;
+      wantY = ((bait.y - deer.y) / gap) * TUNING.carrotPace;
+    } else {
+      deer.eating = true;
+      const before = bait.left;
+      bait.left -= STEP_SECONDS;
+      if (Math.floor(before / 0.45) !== Math.floor(bait.left / 0.45)) state.events.push("nibble");
+    }
   } else {
     const gap = distance(deer, santa);
     if (gap < TUNING.fearRadius) {
@@ -543,10 +709,10 @@ function stepFreeDeer(state: Roundup, deer: Deer) {
       wantX = deer.wanderX;
       wantY = deer.wanderY;
     }
-    if (Math.abs(deer.x - GATE.x) <= GATE.halfWidth + 2 && deer.y <= 52) {
-      wantY -= TUNING.gatePull;
-      wantX += clamp((GATE.x - deer.x) * 3, -14, 14);
-    }
+  }
+  if (deer.hurry <= 0 && Math.abs(deer.x - GATE.x) <= GATE.halfWidth + 2 && deer.y <= 52) {
+    wantY -= TUNING.gatePull;
+    wantX += clamp((GATE.x - deer.x) * 3, -14, 14);
   }
 
   // Deer don't turn on a sixpence: their pace eases toward what they want.
@@ -598,9 +764,15 @@ function stepSpookedDeer(state: Roundup, deer: Deer) {
 function stepDeer(state: Roundup, watching = false) {
   for (const deer of state.deer) {
     deer.moving = false;
+    deer.eating = false;
     if (deer.alarm > 0) deer.alarm -= STEP_SECONDS;
     if (deer.mode === "free") {
-      if (watching) {
+      if (watching && state.mode === "over") {
+        // Nothing left to run from.
+        deer.hurry = 0;
+        deer.vx *= 0.9;
+        deer.vy *= 0.9;
+      } else if (watching) {
         deer.vx = 0;
         deer.vy = 0;
         deer.hurry = 0;
@@ -610,6 +782,9 @@ function stepDeer(state: Roundup, watching = false) {
       if (walkTo(deer, STALLS[deer.stall], 30)) deer.facing = "down";
     } else stepSpookedDeer(state, deer);
   }
+
+  state.baits = state.baits.filter((bait) => bait.left > 0);
+  trample(state);
 
   // Deer in the yard keep a body's width apart.
   const yard = state.deer.filter((deer) => deer.mode === "free");
@@ -634,11 +809,44 @@ function stepDeer(state: Roundup, watching = false) {
   }
 }
 
+/** A dashing deer that runs into Santa goes straight over him, and takes a heart with it. */
+function trample(state: Roundup) {
+  const { santa } = state;
+  if (state.mode !== "play" || santa.safe > 0 || findSnack(state) != null) return;
+  const runner = state.deer.find(
+    (deer) =>
+      deer.mode === "free" &&
+      deer.hurry > 0 &&
+      Math.hypot(deer.vx, deer.vy) >= TUNING.trampleSpeed &&
+      distance(deer, santa) < TUNING.trampleReach,
+  );
+  if (runner == null) return;
+  santa.flat = TUNING.flatSeconds;
+  santa.safe = TUNING.flatSeconds + TUNING.safeSeconds;
+  santa.pose = "flat";
+  santa.moving = false;
+  state.imprints.push({ x: santa.x, y: santa.y });
+  if (state.imprints.length > 8) state.imprints.shift();
+  state.events.push("trample");
+  loseHeart(state, "trampled");
+}
+
+function loseHeart(state: Roundup, reason: NonNullable<Roundup["reason"]>) {
+  state.hearts--;
+  state.events.push("hurt");
+  if (state.hearts > 0) return;
+  state.mode = "over";
+  state.reason = reason;
+  state.ended = 0;
+  state.santa.moving = false;
+  state.events.push("over");
+}
+
 /** How far a cookie skips on, over its two hops, from where it first touches down. */
 const COOKIE_SKIP = 13;
 
 /** Where the cookie is `t` seconds after it came over the fence: one long arc, two hops, then still. */
-function placeCookie(cookie: Cookie) {
+function placeToss(cookie: Toss) {
   const { flight, firstBounce, secondBounce } = COOKIE_TIMING;
   const run = { x: cookie.to.x - cookie.from.x, y: cookie.to.y - cookie.from.y };
   const length = Math.hypot(run.x, run.y);
@@ -678,7 +886,8 @@ function pickLanding(state: Roundup): Point {
       distance(spot, state.santa) > 30 &&
       distance(spot, GATE_MOUTH) > 26 &&
       props.every((obstacle) => distance(spot, obstacle) > 14) &&
-      state.cookies.every((cookie) => distance(spot, cookie.to) > 24);
+      [...state.cookies, ...state.pickups].every((other) => distance(spot, other.to) > 24) &&
+      state.baits.every((bait) => distance(spot, bait) > 24);
     if (clear) break;
   }
   return spot;
@@ -690,6 +899,20 @@ function pickLanding(state: Roundup): Point {
  */
 export function throwCookie(state: Roundup, atSanta = false) {
   if (state.mode !== "play") return;
+  const cookie: Cookie = { phase: "sail", bites: 0, ...launch(state, atSanta) };
+  state.cookies.push(cookie);
+  state.events.push("cookie");
+}
+
+/** Throws a carrot or a glass of milk over the fence, for Santa to pick up. Somehow the milk lands upright. */
+export function throwPickup(state: Roundup, kind: Pickup["kind"], atSanta = false) {
+  if (state.mode !== "play") return;
+  state.pickups.push({ kind, phase: "sail", ...launch(state, atSanta) });
+  state.events.push("toss");
+}
+
+/** The flight of something thrown over the fence, to a clear spot in the yard or to Santa's feet. */
+function launch(state: Roundup, atSanta: boolean): Toss {
   const { santa } = state;
   const { yard } = state.level;
   const fromRight = random(state) < 0.5;
@@ -705,10 +928,9 @@ export function throwCookie(state: Roundup, atSanta = false) {
     x: landing.x - ((landing.x - from.x) / run) * COOKIE_SKIP,
     y: landing.y - ((landing.y - from.y) / run) * COOKIE_SKIP,
   };
-  const cookie: Cookie = { phase: "sail", t: 0, x: 0, y: 0, z: 0, from, to, bites: 0 };
-  placeCookie(cookie);
-  state.cookies.push(cookie);
-  state.events.push("cookie");
+  const toss: Toss = { t: 0, x: 0, y: 0, z: 0, from, to };
+  placeToss(toss);
+  return toss;
 }
 
 /** The cookie that has Santa, if one does. */
@@ -740,6 +962,16 @@ function stepCookies(state: Roundup) {
   const landed = timing.flight + timing.firstBounce + timing.secondBounce;
   let snack = findSnack(state);
 
+  for (const pickup of state.pickups) {
+    if (pickup.phase !== "sail") continue;
+    pickup.t += STEP_SECONDS;
+    placeToss(pickup);
+    if (pickup.t >= landed) {
+      pickup.phase = "rest";
+      state.events.push("land");
+    }
+  }
+
   for (const cookie of state.cookies) {
     const before = cookie.t;
     cookie.t += STEP_SECONDS;
@@ -750,7 +982,7 @@ function stepCookies(state: Roundup) {
     };
 
     if (cookie.phase === "sail") {
-      placeCookie(cookie);
+      placeToss(cookie);
       if (cookie.t >= landed) {
         next("rest");
         state.events.push("land");
@@ -780,8 +1012,30 @@ function stepCookies(state: Roundup) {
         state.events.push("munch");
       }
       if (cookie.t >= timing.eat) {
-        next("beat");
-        santa.pose = "full";
+        if (state.pocket.milk) {
+          next("sip");
+          santa.pose = "sip";
+          state.events.push("sip");
+        } else {
+          next("beat");
+          santa.pose = "full";
+        }
+      }
+    } else if (cookie.phase === "sip") {
+      if (cookie.t >= timing.sip) {
+        // Milk and a cookie, as it should be: nothing for the deer to mind, and he feels the better for it.
+        state.cookies = state.cookies.filter((other) => other !== cookie);
+        state.eaten++;
+        state.pocket.milk = false;
+        state.score += SCORING.milk;
+        santa.pose = "content";
+        santa.aghast = timing.content;
+        state.events.push("ahh");
+        toast(state, `MILK AND COOKIES +${SCORING.milk}`);
+        if (state.hearts < TUNING.hearts) {
+          state.hearts++;
+          state.events.push("heart");
+        }
       }
     } else if (cookie.phase === "beat") {
       if (cookie.t >= timing.beat) {
@@ -797,8 +1051,39 @@ function stepCookies(state: Roundup) {
       santa.pose = "aghast";
       santa.aghast = timing.aghast;
       belch(state);
+      loseHeart(state, "cookies");
     }
   }
+}
+
+/** How often each thing comes over the fence, against the others. */
+const TOSS_ODDS = { cookie: 5, carrot: 3, milk: 1.5 } as const;
+
+/** Throws the next thing over the fence: a cookie, a carrot or milk, by luck and by what the yard has room for. */
+function throwSomething(state: Roundup) {
+  const { pocket } = state;
+  const cookieRoom = state.cookies.length < TUNING.cookieMax;
+  const pickupRoom = state.pickups.length < TUNING.pickupMax;
+  const lying = (kind: Pickup["kind"]) => state.pickups.some((pickup) => pickup.kind === kind);
+  // The first thing over the fence in a level is always a cookie. A rigged run's first is aimed at him.
+  const opening = state.cookies.length === 0 && state.time < TUNING.cookieFirst[1] + 1;
+  if (state.rigged && opening && state.eaten === 0) return throwCookie(state, true);
+  const odds = {
+    cookie: cookieRoom ? TOSS_ODDS.cookie : 0,
+    carrot: pickupRoom && !opening ? (pocket.carrots >= TUNING.carrotMax ? 1 : TOSS_ODDS.carrot) : 0,
+    // Milk comes more readily to a man who needs it, and not at all while he has a glass or one is lying about.
+    milk:
+      pickupRoom && !opening && !pocket.milk && !lying("milk")
+        ? TOSS_ODDS.milk * (state.hearts < TUNING.hearts ? 2 : 1)
+        : 0,
+  };
+  const total = odds.cookie + odds.carrot + odds.milk;
+  // Drawn whatever the odds, so the run's luck stays in step.
+  let pick = random(state) * total;
+  if (total === 0) return;
+  if ((pick -= odds.cookie) < 0) return throwCookie(state);
+  if ((pick -= odds.carrot) < 0) return throwPickup(state, "carrot");
+  throwPickup(state, "milk");
 }
 
 /** The stable is full: stops the clock, hands out the medal, and puts the level's card up. */
@@ -812,6 +1097,8 @@ function clearLevel(state: Roundup) {
   state.score += state.bonus;
   // A cookie half eaten is dropped; the ones still lying about stay where they are.
   state.cookies = state.cookies.filter((cookie) => cookie.phase === "rest");
+  santa.flat = 0;
+  santa.safe = 0;
   santa.pose = "cheer";
   santa.facing = "down";
   santa.moving = false;
@@ -821,7 +1108,7 @@ function clearLevel(state: Roundup) {
 /** The screen follows Santa down the yard, and goes back up to the stable once it is full. */
 function stepCamera(state: Roundup) {
   const lowest = Math.max(0, state.level.yard.bottom + 7 - VIEW_HEIGHT);
-  const target = state.mode === "play" ? clamp(state.santa.y - 78, 0, lowest) : 0;
+  const target = state.mode === "cleared" ? 0 : clamp(state.santa.y - 78, 0, lowest);
   state.camera += (target - state.camera) * (1 - Math.exp(-STEP_SECONDS * 6));
   if (Math.abs(target - state.camera) < 0.05) state.camera = target;
 }
@@ -838,14 +1125,20 @@ export function stepRoundup(state: Roundup, input: RoundupInput = NO_INPUT) {
     state.time += STEP_SECONDS;
     const { santa } = state;
     const snack = findSnack(state);
-    if (snack == null) stepSanta(state, input);
+    santa.safe = Math.max(0, santa.safe - STEP_SECONDS);
+    if (santa.flat > 0) {
+      // Flat on his back in the snow: nothing to be done until he peels himself up.
+      santa.flat -= STEP_SECONDS;
+      santa.bellCooldown = Math.max(0, santa.bellCooldown - STEP_SECONDS);
+      if (santa.flat <= 0) santa.pose = "walk";
+    } else if (snack == null) stepSanta(state, input);
     else {
       // The pad and the bell do nothing: the cookie has him.
       santa.moving = false;
       santa.bellCooldown = Math.max(0, santa.bellCooldown - STEP_SECONDS);
     }
     santa.burp = Math.max(0, santa.burp - STEP_SECONDS);
-    if (santa.pose === "aghast") {
+    if (santa.pose === "aghast" || santa.pose === "content") {
       santa.aghast -= STEP_SECONDS;
       if (santa.aghast <= 0) santa.pose = "walk";
     }
@@ -854,13 +1147,21 @@ export function stepRoundup(state: Roundup, input: RoundupInput = NO_INPUT) {
     stepDeer(state, phase === "beat" || phase === "belch");
 
     state.cookieIn -= STEP_SECONDS;
-    if (state.cookieIn <= 0 && state.cookies.length < TUNING.cookieMax) {
-      // A rigged run's first cookie is the only one aimed at him.
-      throwCookie(state, state.rigged && state.eaten === 0 && state.cookies.length === 0);
+    if (state.cookieIn <= 0) {
+      throwSomething(state);
       state.cookieIn = between(state, TUNING.cookieEvery[0], TUNING.cookieEvery[1]);
     }
 
-    if (state.deer.every((deer) => deer.mode === "penned")) clearLevel(state);
+    if (state.mode === "play" && state.deer.every((deer) => deer.mode === "penned")) clearLevel(state);
+    stepCamera(state);
+    return;
+  }
+
+  if (state.mode === "over") {
+    // The herd mills about a man who is not getting up.
+    state.ended += STEP_SECONDS;
+    state.santa.burp = Math.max(0, state.santa.burp - STEP_SECONDS);
+    stepDeer(state, true);
     stepCamera(state);
     return;
   }

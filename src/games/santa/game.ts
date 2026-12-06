@@ -33,6 +33,8 @@ export type MissionRun = {
   awaitsAction(): boolean;
   /** The run is over and has shown how it ended: the action button may start another. */
   canRestart(): boolean;
+  /** What the action button would use right now, if the mission has more than one thing for it: e.g. `carrot`. */
+  inHand?(): string | undefined;
   /** Extra buttons for a development playtest, by key code, e.g. `KeyC`. */
   playtest?: Record<string, () => void>;
   /** The run's own state, for playtest tools to read. */
