@@ -1,3 +1,5 @@
+import type { SantaMissionId } from "~/games/santa/missions";
+
 export const ADVENT_PATH = "/advent-of-building";
 export const ADVENT_YEAR = 2026;
 export const ADVENT_DAY_COUNT = 25;
@@ -31,6 +33,15 @@ export type AdventStill = {
   caption: string;
 };
 
+/** A day that is a game to play rather than a video to watch. */
+export type AdventGame = {
+  /**
+   * The Santa mission this day opens, for good: its page, its game-only page and any post that links to them keep
+   * opening this one, whichever missions ship later.
+   */
+  mission: SantaMissionId;
+};
+
 export type AdventDay = {
   day: number;
   title: string;
@@ -49,6 +60,8 @@ export type AdventDay = {
   videos: readonly AdventVideoLink[];
   /** Shown in the media slot while a published day has no video yet. */
   still?: AdventStill;
+  /** A game played on the page, in the media slot. Its day can go up before its posts: the game is the day. */
+  game?: AdventGame;
   /** Older videos for context, stacked behind the day's Short as tabs; `heading` names the set. */
   clips?: { heading: string; videos: readonly AdventClip[] };
 };
@@ -129,6 +142,16 @@ export const ADVENT_DAYS: readonly AdventDay[] = [
       ],
     },
   },
+  {
+    day: 5,
+    title: "Reindeer Roundup: a tiny Santa game",
+    project: "Santa's Mission",
+    spoiler: "Ho ho hold on",
+    summary:
+      "A tiny handheld-style game you can play right here: Santa herds three reindeer through the stable gate, with one bell that hurries them along and scatters them a little.",
+    videos: [],
+    game: { mission: "reindeer-roundup" },
+  },
 ];
 
 export const LATEST_ADVENT_DAY = ADVENT_DAYS.reduce((latest, day) => (day.day > latest.day ? day : latest));
@@ -193,6 +216,21 @@ export const ADVENT_FINALE_DAY = ADVENT_DAY_COUNT;
 export function getAdventDayPath(day: number) {
   return `${ADVENT_PATH}/day-${day}`;
 }
+
+/** A game day's game on a page of its own, with nothing around it: what a post's player card frames. */
+export function getAdventPlayPath(day: number) {
+  return `${getAdventDayPath(day)}/play`;
+}
+
+export function isAdventPlayPath(pathname: string) {
+  return /^\/advent-of-building\/day-\d{1,2}\/play\/?$/.test(pathname);
+}
+
+/**
+ * The frame a player card gives the game-only page, in CSS pixels: room for the screen at three times its size
+ * (480 by 432) with its buttons and the link back to the day underneath.
+ */
+export const ADVENT_PLAYER_SIZE = { width: 480, height: 540 } as const;
 
 /**
  * The link preview card (1200x630) of a day's page: its Shorts thumbnail beside its title. Every published day has

@@ -3,6 +3,8 @@ export const SITE_NAME = "Jakob Strobl";
 export const SITE_DESCRIPTION =
   "Building privacy-first web products in TypeScript, Rust, and Cloudflare—fluent across modern frontend frameworks, with roots in compilers, game dev, and systems programming.";
 export const PERSON_ID = `${SITE_URL}/#person`;
+/** The account a player card is attributed to on X: the one the Advent posts go out from. */
+export const X_HANDLE = "@jstroblll";
 
 const SOCIAL_PROFILES = ["https://github.com/Jakob-Strobl", "https://www.linkedin.com/in/jakob-strobl"] as const;
 

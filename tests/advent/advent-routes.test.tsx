@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { MetaProvider } from "@solidjs/meta";
 import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router";
 import { fireEvent, render } from "@solidjs/testing-library";
 
@@ -9,12 +10,16 @@ import {
   ADVENT_DAYS,
   ADVENT_LATE_DAYS,
   ADVENT_SERIES_CARD_PATH,
+  ADVENT_PLAYER_SIZE,
   findAdventDay,
   getAdventCardPath,
+  getAdventDayPath,
   getAdventLongDate,
+  getAdventPlayPath,
   getAdventWeekday,
   getXPostId,
   getYouTubeVideoId,
+  isAdventPlayPath,
   LATEST_ADVENT_DAY,
   UPCOMING_ADVENT_DAYS,
 } from "../../src/data/advent-of-building";
@@ -22,7 +27,9 @@ import {
   BACKGROUND_PREFERENCES_STORAGE_KEY as BACKGROUND_PREFERENCES_KEY,
   BackgroundProvider,
 } from "../../src/providers/background";
+import { findSantaMission, SANTA_MISSIONS } from "../../src/games/santa/missions";
 import AdventOfBuilding from "../../src/routes/advent-of-building/[[day]]";
+import AdventPlay from "../../src/routes/advent-of-building/[day]/play";
 import { PAGE_SECTION_ATTRIBUTE } from "../../src/components/page-bar";
 import { waitForShadowAnimations } from "../helpers/test-utils";
 
@@ -36,19 +43,32 @@ function articleFor(day: number) {
   return document.querySelector(`#day-${day} article`);
 }
 
-async function renderAdvent(route = "/advent-of-building", options: { background?: boolean } = {}) {
+async function renderAdvent(route = "/advent-of-building", options: { background?: boolean; meta?: boolean } = {}) {
   const history = createMemoryHistory();
   history.set({ value: route, replace: false, scroll: false, state: undefined });
 
   const routes = () => (
     <MemoryRouter history={history}>
       <Route path="/advent-of-building/:day?" component={AdventOfBuilding} />
+      <Route path="/advent-of-building/:day/play" component={AdventPlay} />
     </MemoryRouter>
   );
-  const page = render(() => (options.background ? <BackgroundProvider>{routes()}</BackgroundProvider> : routes()));
+  const page = render(() => {
+    if (options.background) return <BackgroundProvider>{routes()}</BackgroundProvider>;
+    // With a meta provider, the page's tags land in the document's head, as they do on the site.
+    if (options.meta) return <MetaProvider>{routes()}</MetaProvider>;
+    return routes();
+  });
   await waitForShadowAnimations();
   return page;
 }
+
+/** The content of a meta tag in the document's head, by `name` or `property`. */
+function meta(key: string) {
+  return document.head.querySelector(`meta[name="${key}"], meta[property="${key}"]`)?.getAttribute("content");
+}
+
+const GAME_DAYS = ADVENT_DAYS.filter((entry) => entry.game != null);
 
 describe("Advent of Building calendar", () => {
   beforeEach(() => localStorage.clear());
@@ -155,7 +175,7 @@ describe("Advent of Building calendar", () => {
 
     const next = page.container.querySelector(`#day-${LATEST_ADVENT_DAY.day + 1}[data-advent-door]`);
     expect(next).toHaveTextContent(`Up next · Day ${LATEST_ADVENT_DAY.day + 1}`);
-    expect(next).toHaveTextContent("Opens Sunday, December 6");
+    expect(next).toHaveTextContent(`Opens ${getAdventLongDate(LATEST_ADVENT_DAY.day + 1)}`);
   });
 
   it("layers the next few days behind tomorrow's card and fans them out", async () => {
@@ -168,7 +188,9 @@ describe("Advent of Building calendar", () => {
     expect(layers.map((layer) => layer.id)).toEqual(behind.map((day) => `day-${day}`));
     const peeks = layers.map((layer) => parseFloat(layer.style.getPropertyValue("--peek")));
     expect(peeks).toEqual([...peeks].sort((a, b) => b - a));
-    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent("Day 6, opens Monday, December 7");
+    expect(stack.querySelector(`#day-${behind[0]}`)).toHaveTextContent(
+      `Day ${behind[0]}, opens ${getAdventLongDate(behind[0])}`,
+    );
 
     // The count covers every day left, not only the ones in the stack, so the rows trail off.
     const daysLeft = ADVENT_DAY_COUNT - (LATEST_ADVENT_DAY.day + 1);
@@ -191,7 +213,7 @@ describe("Advent of Building calendar", () => {
     const card = page.container.querySelector(`#day-${next}`)!;
     expect(card.querySelector(".advent-tile-present")).toHaveClass("advent-nudge");
     const first = card.querySelector("[aria-live]")!.textContent;
-    expect(first).toContain("Sunday");
+    expect(first).toContain(getAdventLongDate(next).split(",")[0]);
     fireEvent.click(present);
     // Trying again gets a different line.
     expect(card.querySelector("[aria-live]")!.textContent).not.toBe(first);
@@ -389,11 +411,132 @@ describe("Advent of Building calendar", () => {
   });
 });
 
+describe("Advent game days", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("has Reindeer Roundup on Day 5, for good", () => {
+    // Day 5's page and its game-only page name this mission in the data, not "the newest one".
+    expect(findAdventDay("day-5")?.game).toEqual({ mission: "reindeer-roundup" });
+    expect(findSantaMission("reindeer-roundup")?.title).toBe("Reindeer Roundup");
+    expect(GAME_DAYS.length).toBeGreaterThan(0);
+    for (const entry of GAME_DAYS) {
+      expect(SANTA_MISSIONS.map(({ id }) => id)).toContain(entry.game!.mission);
+    }
+    // No two days share a mission: each day's link opens its own.
+    expect(new Set(GAME_DAYS.map((entry) => entry.game!.mission)).size).toBe(GAME_DAYS.length);
+  });
+
+  it("puts the game in its day's card, with how to play and a link to the game on its own", async () => {
+    for (const entry of GAME_DAYS) {
+      localStorage.setItem(OPENED_DAY_KEY, String(LATEST_ADVENT_DAY.day));
+      const page = await renderAdvent();
+      const card = page.container.querySelector(`#day-${entry.day}`)!;
+      const mission = findSantaMission(entry.game!.mission)!;
+
+      const media = card.querySelector("[class*='grid-area:media']")!;
+      // Without IntersectionObserver the game never loads, so its stand-in links to the game's own page.
+      const links = [...media.querySelectorAll<HTMLAnchorElement>(`a[href="${getAdventPlayPath(entry.day)}"]`)];
+      expect(links.map((link) => link.textContent)).toEqual([`Play ${mission.title}`, "Open the game on its own"]);
+      for (const line of mission.howTo) expect(card).toHaveTextContent(line);
+      page.unmount();
+    }
+  });
+
+  it("frames the game in a post on X from the day's own link: a player card", async () => {
+    for (const entry of GAME_DAYS) {
+      const page = await renderAdvent(getAdventDayPath(entry.day), { meta: true });
+      const play = `https://jstrobl.dev/advent-of-building/day-${entry.day}/play`;
+
+      expect(meta("twitter:card")).toBe("player");
+      expect(meta("twitter:player")).toBe(play);
+      // The account the posts go out from, the same one the day's X post will be on.
+      expect(meta("twitter:site")).toBe("@jstroblll");
+      expect(meta("twitter:player:width")).toBe(String(ADVENT_PLAYER_SIZE.width));
+      expect(meta("twitter:player:height")).toBe(String(ADVENT_PLAYER_SIZE.height));
+      // The image shows wherever the frame can't, and in every other app's preview.
+      const card = `https://jstrobl.dev${getAdventCardPath(entry.day)}`;
+      expect(meta("twitter:image")).toBe(card);
+      expect(meta("og:image")).toBe(card);
+      expect(meta("og:url")).toBe(`https://jstrobl.dev/advent-of-building/day-${entry.day}`);
+      expect(meta("twitter:title")).toBe(`Day ${entry.day}: ${entry.title} | Advent of Building`);
+      expect(meta("twitter:description")).toBe(entry.summary);
+      expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+        "href",
+        `https://jstrobl.dev/advent-of-building/day-${entry.day}`,
+      );
+      page.unmount();
+    }
+  });
+
+  it("keeps the large image card on days that are videos, and on the series page", async () => {
+    for (const route of ["/advent-of-building/day-1", "/advent-of-building"]) {
+      const page = await renderAdvent(route, { meta: true });
+      expect(meta("twitter:card")).toBe("summary_large_image");
+      expect(meta("twitter:player")).toBeUndefined();
+      page.unmount();
+    }
+  });
+
+  it("describes the game to search engines on its day's page", async () => {
+    await renderAdvent("/advent-of-building/day-5");
+
+    const graph = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(
+      (script) => JSON.parse(script.textContent ?? "{}")["@graph"] ?? [],
+    );
+    const game = graph.find((node: { "@type"?: string }) => node["@type"] === "VideoGame");
+    expect(game).toMatchObject({
+      name: "Reindeer Roundup",
+      url: "https://jstrobl.dev/advent-of-building/day-5",
+      playMode: "SinglePlayer",
+    });
+  });
+
+  it("opens the game on its own when its URL is opened directly, pointing search at the day's page", async () => {
+    const page = await renderAdvent("/advent-of-building/day-5/play", { meta: true });
+
+    expect(page.getByRole("heading", { level: 1, name: "Reindeer Roundup" })).toBeInTheDocument();
+    // Nothing of the calendar around it.
+    expect(page.queryByRole("navigation", { name: "December days" })).toBeNull();
+    expect(page.queryByRole("list", { name: "Days so far" })).toBeNull();
+    const back = page.getByRole("link", { name: "Day 5 of Advent of Building" });
+    expect(back).toHaveAttribute("href", "/advent-of-building/day-5");
+    // Out of whatever frame it is embedded in.
+    expect(back).toHaveAttribute("target", "_top");
+
+    expect(document.head.querySelector('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      "https://jstrobl.dev/advent-of-building/day-5",
+    );
+    expect(meta("twitter:card")).toBe("player");
+    expect(meta("twitter:player")).toBe("https://jstrobl.dev/advent-of-building/day-5/play");
+  });
+
+  it("has no game-only page for a day without a game, or for a day that isn't out", async () => {
+    for (const route of ["/advent-of-building/day-1/play", "/advent-of-building/day-25/play"]) {
+      const page = await renderAdvent(route, { meta: true });
+      expect(page.getByRole("heading", { level: 1, name: "There’s no game behind this door" })).toBeInTheDocument();
+      expect(meta("robots")).toBe("noindex, follow");
+      expect(meta("twitter:player")).toBeUndefined();
+      page.unmount();
+    }
+  });
+
+  it("tells a game-only path from every other page", () => {
+    expect(getAdventPlayPath(5)).toBe("/advent-of-building/day-5/play");
+    expect(isAdventPlayPath("/advent-of-building/day-5/play")).toBe(true);
+    expect(isAdventPlayPath("/advent-of-building/day-5/play/")).toBe(true);
+    expect(isAdventPlayPath("/advent-of-building/day-5")).toBe(false);
+    expect(isAdventPlayPath("/advent-of-building")).toBe(false);
+    expect(isAdventPlayPath("/play")).toBe(false);
+  });
+});
+
 describe("Advent data", () => {
-  it("gives every day one YouTube Short and one X post, or a still while they're on the way", () => {
+  it("gives every day one YouTube Short and one X post, or a still or a game while they're on the way", () => {
     for (const entry of ADVENT_DAYS) {
       if (entry.videos.length === 0) {
-        expect(entry.still, `Day ${entry.day} has no posts and no still`).toBeDefined();
+        // A game is its day, so it can go up before its posts: the post links to it.
+        expect(entry.still ?? entry.game, `Day ${entry.day} has no posts, no still and no game`).toBeDefined();
         continue;
       }
       const shorts = entry.videos.filter((video) => video.platform === "youtube");
